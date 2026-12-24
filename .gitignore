@@ -6,3 +6,6 @@ __pycache__/
 
 # Downloaded source data: large, and TennisMyLife files may not be redistributed
 data/raw/
+
+# Built on each machine from TennisMyLife files: never commit
+data/live/

@@ -1,209 +1,108 @@
-body {
-    background-color: rgb(17,17,17);
-    font-family: Candara;
-    color: #A0AABA;
+/* TennisVis: near-black page, gold title, sky-blue links. Colours mirror tennisvis/charts/theme.py. */
+:root {
+  --page: #111111; --card: #1a1a1a; --raised: #262626; --line: #303030; --edge: #474747;
+  --ink: #efefef; --muted: #a0aaba; --gold: #ffd700; --sky: #87ceeb;
+  --font: Candara, "TennisVis Sans", "Segoe UI", system-ui, sans-serif;
+
+  /* Dash 4 components read these */
+  --Dash-Fill-Interactive-Strong: #338ced;
+  --Dash-Fill-Interactive-Weak: rgba(135, 206, 235, 0.10);
+  --Dash-Fill-Inverse-Strong: var(--card);
+  --Dash-Fill-Primary-Hover: rgba(135, 206, 235, 0.10);
+  --Dash-Fill-Primary-Active: rgba(135, 206, 235, 0.18);
+  --Dash-Fill-Disabled: rgba(255, 255, 255, 0.08);
+  --Dash-Stroke-Strong: var(--edge);
+  --Dash-Stroke-Weak: var(--line);
+  --Dash-Text-Primary: var(--ink);
+  --Dash-Text-Strong: var(--ink);
+  --Dash-Text-Weak: var(--muted);
+  --Dash-Text-Disabled: #7a828e;
 }
 
-input {
-  color: #A0AABA;
-}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body { margin: 0; background: var(--page); color: var(--muted); font-family: var(--font); font-size: 17px; line-height: 1.5; }
+h1, h2, h3 { color: var(--ink); line-height: 1.25; text-wrap: balance; }
+h2 { font-size: 24px; margin: 0 0 4px; }
+h3 { font-size: 18px; margin: 0 0 8px; }
+a { color: var(--sky); text-decoration: none; }
+a:hover { text-decoration: underline; }
+:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+.skip { position: absolute; left: -999px; }
+.skip:focus { left: 12px; top: 12px; z-index: 30; background: var(--page); padding: 8px 12px; }
 
-a {
-  color: skyblue !important;
-  padding-left: 10px;
-  font-size: 25px;
-  text-decoration: none;
-}
-
-a:hover {
-  cursor: pointer;
-  text-decoration: underline;
-}
-
-.label {
-  font-weight: bold;
-}
-
+/* header and navigation */
+.masthead { position: relative; text-align: center; padding: 18px 16px 10px; }
+.masthead img { position: absolute; left: 8px; top: 8px; width: 150px; }
+.masthead .brand { color: var(--gold); font-size: clamp(48px, 9vw, 96px); line-height: 1; }
+.masthead .brand:hover { text-decoration: none; }
+.masthead .updated { font-size: 18px; font-style: italic; margin-top: 8px; }
 #menu {
-  position: sticky;
-  top: 14px;
-  background-color: black;
-  border: 2px solid white;
-  z-index: 1;
-  max-width: 1250px;
-  text-align: center;
-  margin: auto;
-  margin-top: 20px;
+  position: sticky; top: 8px; z-index: 20; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px;
+  max-width: 1250px; margin: 8px auto 20px; padding: 6px 10px; background: #000; border: 2px solid #fff;
+}
+#menu a { font-size: 20px; padding: 3px 14px; border-radius: 6px; white-space: nowrap; }
+#menu a:hover { background: var(--card); text-decoration: none; }
+#menu a.active { color: var(--gold); }
+
+/* page layout */
+main { max-width: 1480px; margin: 0 auto; padding: 0 16px 48px; }
+.lede { margin: 0 0 16px; max-width: 80ch; }
+.grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.grid.thirds { grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
+.card.wide { grid-column: 1 / -1; }
+.stack > * + * { margin-top: 16px; }
+.note { font-size: 14px; color: var(--muted); margin: 8px 0 0; }
+
+/* one filter row above everything it controls */
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-bottom: 16px; }
+.field { flex: 1 1 180px; min-width: 150px; }
+.field.wide { flex: 3 1 380px; }
+.field.auto { flex: 0 1 auto; }
+.field > label, .field > .label { display: block; font-size: 14px; margin-bottom: 4px; color: var(--muted); }
+button.primary {
+  font: inherit; font-size: 18px; color: var(--gold); background: var(--page); border: 2px solid var(--gold);
+  border-radius: 12px; padding: 6px 20px; min-height: 42px; cursor: pointer;
+}
+button.primary:hover { background: #2a2500; }
+
+/* stat tiles */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.tile .label { font-size: 14px; }
+.tile .value { font-size: 30px; font-weight: 600; color: var(--ink); line-height: 1.2; }
+.tile .sub { font-size: 13px; }
+
+/* tables */
+.scroll { overflow-x: auto; }
+table.data { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+table.data th { text-align: left; color: var(--muted); font-weight: 600; background: var(--card); position: sticky; top: 0; }
+table.data th, table.data td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.data td { color: var(--ink); }
+table.data .num { text-align: right; }
+table.data tr:hover td { background: var(--raised); }
+details.table-view { margin-top: 8px; font-size: 15px; }
+details.table-view summary { cursor: pointer; color: var(--sky); }
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner td,
+.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner th {
+  font-family: var(--font); color: var(--ink); background: var(--card) !important; border-color: var(--line) !important; text-align: left;
 }
 
-.DateRangePickerInput {
-  border-color: #A0AABA;
-  border-radius: 30px;
-  background-color: rgb(17,17,17);
-  margin-left: 10px;
+/* Dash components */
+.dash-dropdown, .dash-datepicker-input-wrapper { background: var(--page); border-radius: 8px; font-family: var(--font); }
+.dash-dropdown-content, .dash-datepicker-content { background: var(--card); border: 1px solid var(--edge); z-index: 25; }
+.tab-parent, .tabs { border: 0 !important; }
+.tab { font-family: var(--font); font-weight: 600; font-size: 16px !important; padding: 7px 8px !important;
+  color: var(--muted) !important; background: var(--page) !important; border: 1px solid var(--line) !important; }
+.tab--selected { color: var(--gold) !important; background: #14406e !important; border-color: var(--gold) !important; }
+
+footer { max-width: 1250px; margin: 0 auto; padding: 20px 16px 40px; border-top: 1px solid var(--line); font-size: 15px; text-align: center; }
+
+@media (max-width: 760px) {
+  .masthead img { position: static; width: 120px; display: block; margin: 0 auto 4px; }
+  #menu { position: static; border-width: 1px; }
+  #menu a { font-size: 17px; padding: 6px 10px; }
+  main { padding: 0 10px 40px; }
 }
-
-.DateInput {
-  width: 90px;
-  background: rgb(17,17,17) !important;
-  border-radius: 30px;
-}
-
-.DateInput_input {
-  background: rgb(17,17,17) !important;
-  font-family: Candara;
-  font-weight: bold;
-  font-size: 16px;
-  padding: 5px;
-  padding-left: 8px;
-  color: #A0AABA !important;
-  border-radius: 30px;
-}
-
-.DateInput_input__disabled {
-  font-style: normal;
-}
-
-.DateInput_input__abled {
-  color: #A0AABA;
-}
-
-#h2hinput1, #h2hinput2{
-  display: inline-block;
-  width: 50%;
-  padding-left: 20px;
-  padding-right: 20px;
-  color: #A0AABA !important;
-
-}
-
-#records {
-  margin: 10px;
-}
-
-.dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner td, .dash-table-container .dash-spreadsheet-container .dash-spreadsheet-inner th {
-  font-family: Candara;
-  color: #A0AABA;
-  background-color: rgb(17,17,17) !important;
-  text-align: left;
-}
-
-.Select-value-label {
-  color: #A0AABA !important;
-  font-weight: bold;
-  text-align: center !important;
-}
-
-.tabs_styles {
-  height: auto !important;
-}
-
-.tab_style {
-  color: #A0AABA !important;
-  background-color: rgb(17,17,17) !important;
-  font-weight: bold;
-  font-size: 18px;
-  padding: 5px !important;
-}
-
-.tab_selected_style {
-  background-color: #007eff !important;
-  color: gold !important;
-  padding: 5px !important;
-  border-color: gold !important;
-}
-
-.selection-area {
-  border-style: solid;
-  border-color: gold !important;
-  border-radius: 10px;
-  border-width: 1px;
-}
-
-* {
-    box-sizing: border-box;
-  }
-  
-  /* Create two equal columns that floats next to each other */
-  .column2 {
-    float: left;
-    width: 50%;
-    padding: 10px;
-  }
-  
-  /* Clear floats after the columns */
-  .row2:after {
-    content: "";
-    display: table;
-    clear: both;
-  }
-  
-  /* Responsive layout - makes the two columns stack on top of each other instead of next to each other */
-  @media screen and (max-width: 900px) {
-    .column2 {
-      width: 100%;
-    }
-  }
-
-   /* Create three equal columns that floats next to each other */
-   .column3 {
-    float: left;
-    width: 33.33%;
-    padding: 10px;
-  }
-  
-  /* Clear floats after the columns */
-  .row3:after {
-    content: "";
-    display: table;
-    clear: both;
-  }
-  
-  /* Responsive layout - makes the two columns stack on top of each other instead of next to each other */
-  @media screen and (max-width: 1370px) {
-    .column3 {
-      width: 100%;
-    }
-  }
-
-    /* Create 5 equal columns that floats next to each other */
-    .column5 {
-      float: left;
-      width: 20%;
-      padding: 10px;
-    }
-    
-    /* Clear floats after the columns */
-    .row5:after {
-      content: "";
-      display: table;
-      clear: both;
-    }
-    
-    /* Responsive layout - makes the ten columns stack on top of each other instead of next to each other */
-    @media screen and (max-width: 1300px) {
-      .column5 {
-        width: 100%;
-      }
-    }
-
-
-    /* Create 6 equal columns that floats next to each other */
-    .column6 {
-      float: left;
-      padding: 5px 20px 5px 20px;
-    }
-    
-    /* Clear floats after the columns */
-    .row6:after {
-      content: "";
-      display: table;
-      clear: both;
-    }
-    
-    /* Responsive layout - makes the 6 columns stack on top of each other instead of next to each other */
-    @media screen and (max-width: 500px) {
-      .column6 {
-        width: 100%;
-      }
-    }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }

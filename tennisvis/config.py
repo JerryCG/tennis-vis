@@ -9,6 +9,8 @@ RAW_TML = RAW / "tml"
 BASE = ROOT / "data" / "base"        # built from the CC BY-NC-SA archive, committed
 LIVE = ROOT / "data" / "live"        # built from TennisMyLife files, never committed
 
+RECENT_FROM = 2025                   # seasons that newer files may still change; older ones are sealed
+
 # The archive is pinned, so a rebuild always starts from the same bytes.
 ARCHIVE_REPO = "Aneeshers/tennis-sackmann-archive"
 ARCHIVE_REVISION = "8ac86f7c62889b5d5c4cfec4c6403edcb8c5d993"

@@ -12,10 +12,9 @@ from email.utils import parsedate_to_datetime
 from pathlib import Path
 
 from .. import __version__
-from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, RAW_ARCHIVE, RAW_TML, TML_URL
+from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
 
 AGENT = f"tennisvis/{__version__}"
-FIRST_LIVE_YEAR = 2026      # the pinned archive stops in June 2026; newer results come from TML
 
 
 def download(url: str, dest: Path, *, retries=3, timeout=60) -> str:
@@ -66,10 +65,10 @@ def fetch_live(year: int | None = None, folder: Path = RAW_TML) -> dict:
     """Current TennisMyLife results. A new season's files may not exist yet, so 404 is allowed."""
     year = year or dt.date.today().year
     names = ["ATP_Database.csv", "ongoing_tourneys.csv", "challenger_ongoing_tourneys.csv", "wta_ongoing_tourneys.csv"]
-    for y in range(FIRST_LIVE_YEAR, year + 1):
+    for y in range(RECENT_FROM, year + 1):
         names += [f"{y}.csv", f"{y}_challenger.csv", f"{y}_wta.csv", f"atp_quali/{y}_atp_quali.csv"]
     status = _run({n: (TML_URL + n, folder / n) for n in names})
-    gone = [f"{FIRST_LIVE_YEAR}.csv", f"{FIRST_LIVE_YEAR}_wta.csv", "ATP_Database.csv"]
+    gone = [f"{RECENT_FROM}.csv", f"{RECENT_FROM}_wta.csv", "ATP_Database.csv"]
     if lost := [n for n in gone if status[n] == "missing"]:
         raise RuntimeError(f"TennisMyLife no longer serves {lost}; check {TML_URL} before rebuilding")
     return status

@@ -1,0 +1,268 @@
+"""Putting the steps together.
+
+build_base()  archive + old scrape -> data/base (committed). Run it only when a source or a rule changes.
+build_live()  data/base + TennisMyLife files -> data/live (never committed). Runs on every update.
+
+Both end in finish(), so the recent seasons are always computed by the same code.
+"""
+
+import datetime as dt
+import json
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+
+from ..config import BASE, LIVE, RAW, RECENT_FROM
+from ..countries import to_ioc
+from . import archive, common, derive, legacy, ranks, tiers, tml
+from .names import repair
+
+TABLES = ["apps", "events", "seasons", "ratings", "players", "estimates"]
+WORK = RAW / "_work"
+
+
+def _write(con, query, path, group=60_000):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    con.execute("set preserve_insertion_order=true")
+    con.execute(f"copy ({query}) to '{Path(path).as_posix()}' (format parquet, compression zstd, compression_level 12, row_group_size {group})")
+    con.execute("set preserve_insertion_order=false")
+
+
+def _pq(path):
+    return f"read_parquet('{Path(path).as_posix()}')"
+
+
+def _people(con, tour):
+    """Biographical facts for everyone who played or was ranked."""
+    con.execute(f"""create or replace table people as
+        with used as (select winner_id id, winner_name nm from wide union all select loser_id, loser_name from wide
+              union all select player_id, null from ranks_{tour}),
+          u as (select id, mode(nm) nm from used group by 1),
+          alt as (select a.tour||canonical_id id, max(height) height, mode(hand) hand, mode(ioc) ioc
+              from player_alias a join raw_players p on p.tour=a.tour and p.player_id=a.alias_id group by 1),
+          prof as (select * from {common.read(common.MAPS / 'men_profiles.csv')})
+        select u.id player_id, '{tour}' tour, coalesce(nullif(concat_ws(' ',p.name_first,p.name_last),''),u.nm,u.id) as name,
+          coalesce(p.hand,alt.hand) hand, prof.backhand, b.dob, coalesce(p.ioc,alt.ioc) ioc,
+          coalesce(case when num(prof.height) between 150 and 215 then num(prof.height) end, p.height, alt.height)::int2 height,
+          nullif(prof.birthplace,'') birthplace, try_cast(prof.lat as float) lat, try_cast(prof.lon as float) lon,
+          case when num(prof.turned_pro)>1960 then num(prof.turned_pro) end::int2 turned_pro
+        from u left join raw_players p on p.tour='{tour}' and p.tour||p.player_id=u.id
+          left join birthdate b on b.tour='{tour}' and b.tour||b.player_id=u.id
+          left join alt on alt.id=u.id left join prof on '{tour}'='M' and 'M'||prof.player_id=u.id""")
+    rows = con.execute("select player_id, name, ioc from people").fetchall()
+    clean = [(i, repair(n).replace(" Ii", " II").strip(), to_ioc(c)) for i, n, c in rows]
+    con.register("clean", pa.table({"id": [c[0] for c in clean], "name": [c[1] for c in clean], "ioc": pa.array([c[2] for c in clean], pa.string())}))
+    con.execute("update people p set name=c.name, ioc=c.ioc from clean c where c.id=p.player_id")
+    con.unregister("clean")
+
+
+def base_tour(tour):
+    """Everything of one tour up to its sealed tables and its recent match rows."""
+    t0 = time.time()
+    out = WORK / tour
+    shutil.rmtree(out, ignore_errors=True)
+    out.mkdir(parents=True)
+    con = common.connect(threads=3, memory="2500MB")
+    common.load_maps(con)
+    archive.players(con)
+    (archive.men if tour == "M" else archive.women)(con)
+    report = {"legacy": legacy.add(con, tour)}
+    con.execute(f"create table wide as select * from archive_{tour} union all select * from legacy_{tour}")
+    con.execute(f"drop table archive_{tour}; drop table legacy_{tour}")
+    ranks.official(con, tour)
+    _people(con, tour)
+    _write(con, "select * from people order by player_id", out / "people.parquet")
+    _write(con, f"select * from ranks_{tour} order by player_id, date", out / "ranks.parquet", 100_000)
+    _write(con, f"select {', '.join(common.WIDE)} from wide where season>={RECENT_FROM} order by event_id, match_num, winner_id", out / "recent.parquet")
+    con.execute(f"delete from wide where season>={RECENT_FROM}")
+    con.execute("create table sealed as select * from wide")        # compact row ids again
+    tiers.events(con, tour, "sealed", "events")
+    report["finals added"] = derive.patch_finals(con, tour, "sealed")
+    state = derive.rate(con, "sealed")
+    con.register("state_arrow", derive.state_table(state))
+    derive.champions(con, "sealed")
+    derive.apps(con, "sealed", "apps")
+    derive.seasons(con, "apps", "seasons")
+    _write(con, "select * from apps order by player_id, start, round_no, match_num", out / "apps.parquet", 40_000)
+    for name in ("events", "seasons"):
+        _write(con, f"select * from {name} order by all", out / f"{name}.parquet")
+    _write(con, "select * from state_arrow order by player_id, surface", out / "ratings.parquet")
+    report["seconds"] = round(time.time() - t0, 1)
+    (out / "report.json").write_text(json.dumps(report, indent=1))
+    print(tour, json.dumps(report), flush=True)
+
+
+def build_base():
+    """Build data/base from scratch. The two tours run as separate processes, side by side."""
+    jobs = [subprocess.Popen([sys.executable, "-m", "tennisvis.pipeline.build", tour]) for tour in "MW"]
+    if any([job.wait() for job in jobs]):
+        raise SystemExit("base build failed")
+    return assemble()
+
+
+def assemble():
+    """Join the two tours' files into data/base and compute the recent seasons."""
+    new = BASE.with_name("base.new")
+    shutil.rmtree(new, ignore_errors=True)
+    con = common.connect()
+    both = f"read_parquet(['{(WORK / 'M').as_posix()}/{{0}}.parquet','{(WORK / 'W').as_posix()}/{{0}}.parquet'])"
+    for tour in "MW":
+        for name in ("apps", "ranks"):
+            (new / "sealed").mkdir(parents=True, exist_ok=True)
+            shutil.copy(WORK / tour / f"{name}.parquet", new / "sealed" / f"{name}_{tour.lower()}.parquet")
+    for name in ("events", "seasons", "ratings", "people"):
+        _write(con, f"select * from {both.format(name)}", new / "sealed" / f"{name}.parquet")
+    _write(con, f"select * from {both.format('ranks')} where rank<=100 order by tour, date, rank", new / "sealed" / "top.parquet")
+    _write(con, f"select * from {both.format('recent')}", new / "sealed" / "recent.parquet")
+    con.close()
+    con = common.connect()
+    common.load_maps(con)
+    meta = finish(con, new, new / "recent", fresh=[], source="archive")
+    if BASE.exists():
+        shutil.rmtree(BASE)
+    new.rename(BASE)
+    return meta
+
+
+def _load_recent(con, base):
+    con.execute(f"create or replace table recent as select * from {_pq(base / 'sealed' / 'recent.parquet')}")
+
+
+def finish(con, base, out, fresh, source, calibration=None):
+    """Compute the recent seasons on top of the sealed ones and write the tables the site reads."""
+    s = base / "sealed"
+    if not con.execute("select count(*) from duckdb_tables() where table_name='recent'").fetchone()[0]:
+        _load_recent(con, base)
+    parts = []
+    for tour in "MW":
+        con.execute(f"create or replace temp table one as select * from recent where tour='{tour}'")
+        tiers.events(con, tour, "one", f"events_{tour}")
+        parts.append(f"select * from events_{tour}")
+    con.execute(f"create or replace table events as {' union all '.join(parts)}")
+    con.execute(f"""create or replace temp table before as select * from {_pq(s / 'ratings.parquet')}
+        where player_id in (select winner_id from recent union select loser_id from recent)""")
+    state = derive.rate(con, "recent", derive.read_state(con, "before"))
+    con.register("state_arrow", derive.state_table(state))
+    con.execute(f"""create or replace table ratings as select * from state_arrow union all
+        select * from {_pq(s / 'ratings.parquet')} where (surface,player_id) not in (select surface,player_id from state_arrow)""")
+    con.unregister("state_arrow")
+    con.execute("create or replace table raw_players as select 'M' tour,'100058'::varchar player_id,'Ilie' name_first,'Nastase' name_last limit 0")
+    derive.champions(con, "recent")
+    derive.apps(con, "recent", "apps")
+    derive.seasons(con, "apps", "seasons")
+    con.execute("drop table if exists elo_rows; drop table if exists score_parts; drop table if exists one; drop table if exists before")
+
+    con.execute(f"create or replace view ranks as select * from {_pq(s / 'ranks_m.parquet')} union all select * from {_pq(s / 'ranks_w.parquet')}")
+    guess = ranks.estimate(con)
+    if guess is None:
+        guess = pa.table({"tour": pa.array([], pa.string()), "player_id": pa.array([], pa.string()), "date": pa.array([], pa.date32()),
+                          "rank": pa.array([], pa.int16()), "points": pa.array([], pa.int32()), "kind": pa.array([], pa.string())})
+    con.register("guess", guess)
+    con.execute("create or replace table estimates as select * from guess")
+    _players(con, s, fresh)
+
+    for name, order in (("apps", "player_id, start, round_no, match_num"), ("events", "start, event_id"), ("seasons", "all"),
+                        ("ratings", "player_id, surface"), ("players", "tour, weight desc, player_id"), ("estimates", "date, rank")):
+        _write(con, f"select * from {name} order by {order}", out / f"{name}.parquet", 40_000)
+    meta = _meta(con, s, source, calibration or _calibration(con, s))
+    (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
+    return meta
+
+
+def _players(con, s, fresh):
+    """One row per player: who they are and their career in numbers."""
+    cols = "player_id, tour, name, dob, ioc, hand, height"
+    con.register("fresh", pa.table({c.strip(): pa.array([f[i] for f in fresh], t) for (i, c), t in zip(
+        enumerate(cols.split(",")), (pa.string(), pa.string(), pa.string(), pa.date32(), pa.string(), pa.string(), pa.int32()), strict=True)}))
+    tour_tiers = tiers.TOUR_TIERS
+    con.execute(f"""create or replace table players as
+        with person as (select * from {_pq(s / 'people.parquet')} union all by name select * from fresh),
+        se as (select * from {_pq(s / 'seasons.parquet')} union all by name select * from seasons),
+        ev as (select * from {_pq(s / 'events.parquet')} union all by name select * from events),
+        c as (select player_id, sum(wins)::int all_wins, sum(losses)::int all_losses, min(season)::int2 first_season, max(season)::int2 last_season,
+            coalesce(sum(wins) filter(tier in {tour_tiers}),0)::int wins, coalesce(sum(losses) filter(tier in {tour_tiers}),0)::int losses from se group by 1),
+        t as (select champion_id player_id, count(*)::int2 titles, count(*) filter(tier='G')::int2 slams, count(*) filter(tier='M')::int2 masters
+            from ev where counts and champion_id is not null group by 1),
+        r as (select player_id, min(rank) best_rank, min_by(date,(rank,date)) best_rank_date, count(*) filter(rank=1)::int2 weeks_no1 from ranks group by 1),
+        latest as (select tour, max(date) d from ranks group by 1), latest_guess as (select max(date) d from estimates),
+        now as (select player_id, rank, 'official' kind from ranks join latest l on l.tour=ranks.tour and l.d=ranks.date
+              where ranks.tour='W' or not exists (select 1 from estimates) or rank>100
+            union all select player_id, rank, kind from estimates, latest_guess where date=d),
+        e as (select player_id, round(rating)::int2 elo, round(peak)::int2 elo_peak, peak_date elo_peak_date, played, last_date from ratings where surface='All')
+        select p.*, coalesce(c.wins,0) wins, coalesce(c.losses,0) losses, coalesce(c.all_wins,0) all_wins, coalesce(c.all_losses,0) all_losses,
+          c.first_season, c.last_season, coalesce(t.titles,0) titles, coalesce(t.slams,0) slams, coalesce(t.masters,0) masters,
+          r.best_rank, r.best_rank_date, coalesce(r.weeks_no1,0) lists_no1, n.rank rank_now, n.kind rank_kind,
+          e.elo, e.elo_peak, e.elo_peak_date, e.last_date,
+          -- order of search results: achievements first, then activity
+          (coalesce(t.slams,0)*200+coalesce(t.titles,0)*20+coalesce(c.wins,0)+300.0/coalesce(n.rank,9999)*10+300.0/coalesce(r.best_rank,9999)*3+coalesce(c.all_wins,0)*0.05)::float weight
+        from person p left join c using(player_id) left join t using(player_id) left join r using(player_id)
+          left join (select player_id, min(rank) rank, any_value(kind) kind from now group by 1) n using(player_id) left join e using(player_id)""")
+    con.unregister("fresh")
+
+
+def _calibration(con, s):
+    """How much to trust an Elo gap. A raw Elo expectation is too sure of favourites, so scale the gap
+    by the factor that fits the results since 2015 best. Separate for best of three and best of five."""
+    out = {}
+    for tour in "MW":
+        for sets in ((3, 5) if tour == "M" else (3,)):
+            d = con.execute(f"""select elo-opp_elo d from (select * from {_pq(s / f'apps_{tour.lower()}.parquet')} where season>=2015 union all select * from apps)
+                where won and status='' and player_id like '{tour}%' and best_of={sets} and tier in ('G','F','M','O','500','250')""").fetchnumpy()["d"]
+            d = np.asarray(d, float)
+            grid = np.arange(0.4, 1.31, 0.01)
+            loss = [np.log1p(10 ** (-k * d / 400)).mean() for k in grid]
+            out[f"{tour}{sets}"] = {"factor": round(float(grid[int(np.argmin(loss))]), 2), "matches": len(d)}
+    return out
+
+
+def _meta(con, s, source, calibration):
+    one = lambda q: con.execute(q).fetchone()       # noqa: E731
+    through = {}
+    for tour in "MW":
+        day = "greatest(coalesce(played,start), start)"
+        through[tour] = {
+            "tour": one(f"select max({day}) from apps where player_id like '{tour}%' and tier in {tiers.TOUR_TIERS}")[0],
+            "challenger": one(f"select max({day}) from apps where player_id like '{tour}%' and tier='C'")[0],
+            "itf": one(f"select max({day}) from apps where player_id like '{tour}%' and tier='I'")[0],
+            "ranking": one(f"select max(date) from ranks where tour='{tour}'")[0],
+        }
+    through["M"]["estimated ranking"] = one("select max(date) from estimates")[0]
+    old = sum(one(f"select count(*) from {_pq(s / f'apps_{t}.parquet')} where won")[0] for t in "mw")
+    return {
+        "source": source, "built": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "through": through,
+        "matches": old + one("select count(*) from apps where won")[0], "players": one("select count(*) from players")[0],
+        "calibration": calibration,
+    }
+
+
+def build_live(out=None):
+    """Merge the downloaded TennisMyLife files into the recent seasons and write data/live/<stamp>."""
+    # The web server has 512 MB for everything, so DuckDB gets little and spills to disk if it must.
+    con = common.connect(threads=1, memory="100MB")
+    known = json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))
+    common.load_maps(con)
+    _load_recent(con, BASE)
+    con.execute(f"""create or replace table players as select player_id,name,tour,dob,ioc,last_date from {_pq(BASE / 'recent' / 'players.parquet')}""")
+    fresh, counts, tables = [], {}, []
+    for tour in "MW":
+        con.execute(f"create or replace table recent_{tour} as select * from recent where tour='{tour}'")
+        new, counts[tour] = tml.merge(con, tour, f"recent_{tour}")
+        fresh += [(p, t, n, d, to_ioc(c), h, ht) for p, t, n, d, c, h, ht in new]
+        con.execute(f"delete from recent where tour='{tour}'")
+        tables.append(f"select * from recent_{tour}")
+    con.execute(f"create or replace table recent as {' union all by name '.join(tables)}")
+    con.execute("drop table recent_M; drop table recent_W")
+    out = Path(out or LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S"))
+    meta = finish(con, BASE, out, fresh, "archive + TennisMyLife", known["calibration"])
+    meta["merge"] = counts
+    (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
+    return out, meta
+
+
+if __name__ == "__main__":
+    base_tour(sys.argv[1])

@@ -1,0 +1,575 @@
+tour,alias_id,canonical_id,strength,name
+M,202515,100002,medium,Pancho Segura
+M,112391,100027,medium,Gene Scott
+M,109856,100054,strong,Edison Mandarino
+M,111136,100065,strong,Terry Ryan
+M,109833,100104,strong,Richard Russell
+M,125583,100172,strong,Tito Vazquez
+M,116824,100209,medium,George Taylor
+M,202541,100263,medium,John Andrews
+M,108077,100601,strong,Ricardo Sanchez
+M,201470,100775,medium,Tian C Viljoen
+M,110847,101078,strong,Luis Arturo Gonzalez
+M,101289,101288,strong,Fernando Garcia Lleo
+M,102320,102321,strong,Lazaro Navarro Batles
+M,110477,102355,strong,Marcos Roy Girardi
+M,108922,103022,strong,Will Farah Lebar
+M,110478,103192,strong,Ferran Ventura Martell
+M,210679,103288,strong,Francisco Javier Martinez Baena
+M,109254,103473,strong,Rodrigo Antonio Grilli
+M,209376,103590,strong,Michael Quintero Aguilar
+M,103806,103805,strong,Catalin Ionut Gard
+M,103816,103815,strong,Eduardo Magadan
+M,103906,103905,strong,Ricardo Chile
+M,119014,103951,medium,Ravi Shankar Pathanjali
+M,104156,104155,strong,Sunil Kumar
+M,109643,105232,strong,Andre Pinheiro
+M,210079,106227,strong,Jisung Nam
+M,111177,106258,strong,Arkadiusz Kocyla
+M,119154,106644,strong,Borja Martinez Lejarza
+M,112715,106791,strong,Crawford Henry
+M,122777,106920,strong,Eduardo Henrique Gomes Barbosa
+M,106992,106993,medium,Federico Berro Garcia
+M,118406,106995,strong,Felipe Lemos
+M,112494,107072,strong,Gene Russo
+M,101752,107113,strong,Gonzalo Lopez
+M,122695,107155,strong,Gustavo Jorge Re
+M,113036,107217,strong,Ian Crookenden
+M,111008,107380,strong,John Erik Rustad
+M,201773,107380,strong,John Rustad
+M,112299,107383,strong,John Fraser
+M,123143,107479,strong,Karathozuvu Ramesh
+M,123201,107497,strong,Kenichi Kiyomiya
+M,110939,107628,strong,Manuel De Sousa
+M,202953,107684,medium,Mark Andrews
+M,126009,107826,medium,Khalid Mohammed
+M,127345,108008,strong,Phillip Williamson
+M,202703,108052,medium,Rauty Krog
+M,204675,108090,medium,Richard O'Farrell
+M,111485,108353,strong,Tal Harel Ben Simon
+M,107610,108373,medium,Ly Thierno
+M,122747,108381,strong,Thomas G Andersen
+M,108823,108403,strong,Tintus Arianto Wibowo
+M,112301,108519,medium,Will Coghlan
+M,122721,108524,medium,William Oneil
+M,123624,108572,medium,Yves Ngoran
+M,201328,108854,medium,George Mcgill
+M,110706,108925,strong,Ahmad Rabeea
+M,124758,109174,strong,Jose Manuel Zea
+M,124579,109175,strong,Juny P Anand
+M,117420,109179,strong,Jose Antelo
+M,117555,109267,strong,Miguel Angel Casal Arantes
+M,108621,109282,strong,Seyed Akbar Taheri Rahaghi
+M,108807,109340,strong,Juan Francisco Barragan
+M,123461,109453,strong,Gregg Prudhomme
+M,119086,109525,strong,Ivan Estevez Caballero
+M,118727,109526,strong,Marc Xavier Pijoan Gasso
+M,122994,109548,strong,Guillermo Genovart Puerto
+M,118444,109599,strong,Unai Corujo Rodriguez
+M,119175,109624,medium,Antunes Vasco
+M,122977,109647,strong,Aziz Oubari
+M,119547,109702,strong,Hugo Taracido Loureiro
+M,108651,109731,strong,Sandor Martinez Breijo
+M,126549,109732,strong,Enrique Bianchini Bogo
+M,112493,109799,medium,Geoff Pollard
+M,112437,109804,medium,Rod Brent
+M,114612,109811,strong,Chum Steele Iii
+M,209449,109890,medium,A Macdonald
+M,112966,109948,strong,Clive Brebnor
+M,112983,109999,strong,Peter Van Lingen
+M,112440,110017,strong,John McDonald
+M,115147,110071,medium,Ned Weld
+M,202579,110071,medium,Ned Weld
+M,126113,110600,strong,Quentin Robert Rb04
+M,121033,110608,strong,Javier Peris Inigo
+M,125794,110647,strong,Filip Bergevi Bl61
+M,104711,110685,strong,G Jones
+M,117093,112006,medium,Pao Hua Lum
+M,117021,112085,strong,Adrian Quist
+M,115596,112217,medium,Bill Robertson
+M,204611,112390,medium,Brian Bowman
+M,117309,112497,medium,Omar Pabst
+M,125771,112522,medium,Petko Milojkovic
+M,117284,112583,medium,Ivko Plecevic
+M,117266,112585,medium,Jean Claude Molinari
+M,117247,112602,medium,Gino Mezzi
+M,117301,112625,strong,Gaetan Koenig
+M,117246,112628,medium,Franz Hainka
+M,117028,112638,medium,Hans Denker
+M,125720,112641,medium,Emanuele Sertorio
+M,117126,112653,medium,Valentino Taroni
+M,117162,112698,medium,Boris Maneff
+M,117123,112719,medium,Jean Couiteas De Faucamberge
+M,117026,112728,medium,Pierre Hirsch
+M,117009,112758,strong,Jean Washer
+M,117143,112760,medium,Edward Kleinadel
+M,125710,112767,medium,Gyorgy Dungyersky
+M,117131,112811,strong,Jack Condon
+M,125587,112837,medium,Hector Chiesa
+M,116996,112850,medium,Lucilo Del Castillo
+M,117158,112873,medium,Alberto Del Bono
+M,117058,112880,strong,Leopold De Borman
+M,125575,112887,medium,Heraldo Weiss
+M,117127,112911,medium,Gaston Medecin
+M,117213,112912,medium,Marcel Coen
+M,125772,112915,medium,Jean Pierre Blondel
+M,117052,112933,medium,Franjo Kukuljevic
+M,117225,112935,medium,Georges Grange
+M,117216,112947,medium,Erik Bjerre
+M,117219,112950,medium,Yehuda Finkelkraut
+M,117068,113069,medium,Guy Van Zuylen
+M,117108,113082,medium,Ahmed Shukry
+M,117107,113095,medium,A Riches
+M,117297,113122,medium,Cesar Carmona
+M,125588,113156,strong,Adam Baworowski
+M,117062,113165,medium,Jacques Van Den Eynde
+M,117239,113174,medium,Borje Fornstedt
+M,125616,113180,medium,Eugenio Saller
+M,125608,113218,strong,Antal Jancso
+M,117268,113224,strong,Kamilo Keretic
+M,125637,113241,strong,Hugh Stewart
+M,125631,113263,medium,Ladislav Jagec
+M,117282,113284,strong,Jan Krajcik
+M,125709,113294,strong,Khwaja Saeed Hai
+M,117091,113302,medium,Wai Chuen Choy
+M,117215,113411,medium,Jannik Ipsen
+M,117209,113436,medium,Jack Kramer
+M,117206,113525,strong,Brendan Macken
+M,117205,113532,strong,Henri Rochon
+M,117200,113586,medium,Gerald Sherwell
+M,117054,113627,strong,Paul De Borman
+M,125581,113787,medium,Carlos Caminos
+M,117098,113790,medium,Henning Larsen
+M,117115,113845,strong,Maas Van Der Feen
+M,117178,114081,medium,Jan Van Der Heide
+M,117120,114087,medium,Lawrence Shaffi
+M,117092,114097,medium,Jin Ho
+M,117086,114109,medium,Laird Watt
+M,117035,114118,medium,Jiro Fujikura
+M,117012,114175,medium,Robert Powell
+M,117007,114300,strong,Rolf Kinzl
+M,117164,114483,strong,Wallace Johnson
+M,115574,114835,medium,Jack Mahoney
+M,117210,114862,medium,Donald Mcdiarmid
+M,209613,114989,strong,Herbert Browne
+M,117290,115082,medium,Rafael Ortega
+M,117037,115381,medium,Manuel Llano
+M,117097,115433,medium,German Upmann
+M,202620,116807,medium,Jose Villarete
+M,117329,116867,medium,David Asz
+M,112799,116991,medium,Enrique Obarrio
+M,113931,116992,strong,Francisco Sindreu Pons
+M,112862,116998,medium,Adriano Zappa
+M,113757,117010,medium,Georges Watson
+M,113936,117017,strong,Jack A Wright
+M,115424,117022,medium,Ricardo Morales
+M,113577,117024,strong,Erik Tegner
+M,113755,117025,medium,Manuel De Gomar
+M,112765,117038,medium,Ignacio De La Borbolla
+M,112482,117040,strong,Esteban Reyes Jr
+M,114877,117043,medium,Amado Sanchez
+M,112648,117065,medium,Andre Ewbank
+M,113885,117099,medium,Axel Petersen
+M,112816,117106,medium,Loutfalla Wahid
+M,112924,117128,medium,Aleco Noghes
+M,112775,117139,strong,Clemente Serventi
+M,113024,117147,medium,Cristea Caralulis
+M,114133,117148,medium,Arnulf Schmidt
+M,113025,117163,strong,Jost Spitzer
+M,113300,117165,medium,Lazaros Stalios
+M,114111,117170,medium,Elek Straub
+M,112651,117180,strong,Jozef Hebda
+M,113918,117183,medium,Placido Gaslini
+M,115425,117184,medium,Alfonso Unda
+M,112855,117188,medium,Guillermo Aragon
+M,112839,117201,medium,Jean Wuarin
+M,114903,117208,medium,Rolando Vega
+M,112928,117220,medium,Mario Szavoszt
+M,113129,117221,medium,Luis Carles
+M,113382,117222,medium,Hans Huonder
+M,113228,117224,medium,Gheorghe Viziru
+M,113115,117226,medium,Max Albrecht
+M,112605,117236,medium,Raymundo Deyro
+M,113456,117243,medium,Franz Saiko
+M,113545,117245,medium,Gustav Specht
+M,112634,117249,medium,Carlos Fernandes
+M,114759,117252,medium,Juan Weiss
+M,109782,117263,strong,William Alvarez
+M,113223,117264,medium,Hernando Salas
+M,112946,117273,medium,Carlos Ferrer
+M,112615,117275,medium,Roland Borghini
+M,112899,117276,medium,Ludwig Krijt
+M,113142,117277,medium,Paul Blondel
+M,109763,117308,medium,Eduardo Zuleta
+M,112934,117311,medium,Zoltan Katona
+M,112965,117315,medium,Stepan Koudelka
+M,112977,117334,medium,Jozef Orlikowski
+M,112388,117339,medium,Hoang Duc Luu
+M,210677,117517,strong,Juan Carlos Osorio Hernandez
+M,210164,117561,strong,Pedro Navedo
+M,107502,123200,medium,Kenzo Ukon
+M,125997,123200,medium,Kenzo Ukon
+M,113891,125597,medium,Paul Brick
+M,113269,125602,medium,Erwin Balestra
+M,113040,125604,medium,Srdjan Jelic
+M,112624,125610,medium,Jean Pierre Froment
+M,114114,125621,medium,Carlos Ponce De Leon
+M,113311,125662,medium,Kazimierz Tarlowski
+M,113242,125670,medium,Christoph Biederlack
+M,209788,125685,medium,Ling Fong
+M,113368,125767,medium,Mahmoud Alam
+M,119779,125791,strong,Cheikh Salif Kante
+M,111787,125840,strong,Dukyoung Kim
+M,126416,125851,strong,Hogi Kang
+M,119701,125929,medium,David O'Connell
+M,118502,125934,medium,Robert Green
+M,119193,125937,medium,Udoka Amajioyi
+M,123074,125983,medium,Yves La Marche
+M,124440,125992,strong,Manuel Gomez Pena
+M,122731,125998,medium,Pietro Du Four
+M,126744,126222,strong,Jaime Fermosell
+M,200224,126272,strong,Aj Catanzariti
+M,212803,126283,strong,Yun Seong Chung
+M,111154,126550,strong,Luiz Inaimo
+M,202178,127123,strong,Mateus De Carvalho Cardoso Alves
+M,138600,127132,strong,Alexandre Gabriel Rodrigues Girotto
+M,213466,127187,strong,Chien hsun Lo
+M,210707,138596,strong,Kalman Boyd
+M,210161,138701,strong,Ivan Axel Dikenstein
+M,111800,144666,strong,Weiqiang Zheng
+M,132769,144719,strong,Jaume Antoni Munar Clar
+M,122093,144822,strong,Seungri Choi
+M,202212,144826,strong,Mohamed Aziz Dougaz
+M,210201,144850,strong,Edgar Palacio Molina
+M,213713,144949,strong,Melios Efstathiou
+M,206908,144979,strong,Luis Mauricio Bonilla
+M,210086,149117,strong,Lorenzo Angelini
+M,119215,190070,strong,Guillermo Celard Perez
+M,126900,200055,strong,Ruixuan Wang
+M,210359,200105,strong,Frazier  Rengifo
+M,212563,200105,medium,Frazier Rengifo
+M,144804,200364,strong,Zack Mccourt
+M,210369,200485,strong,Constantin  Frantzen
+M,211460,200661,medium,Yuki Mochizuki
+M,115135,201293,strong,Paul Sullivan
+M,107129,201749,medium,Graydon Garner
+M,132443,201945,strong,Paul C Oosterbaan
+M,134665,202448,strong,Felipe Dannunzio
+M,116796,202567,medium,Lenny Schloss
+M,106848,202680,medium,David Whyte
+M,112990,202733,medium,Zdravko Mincek
+M,112991,202896,medium,Rohan Summers
+M,209864,206867,strong,Tommaso Compagnucci
+M,212287,207172,medium,Connor  Thomson
+M,210126,207657,strong,Tristan Mccormick
+M,206874,207967,strong,Juan Ignacio Batalla Diez
+M,213555,208243,medium,Seonyong Han
+M,206211,208351,medium,Dzianis Zharyn
+M,208801,208389,strong,James Kent Trotter
+M,209409,208597,strong,Coleman Wong
+M,213451,208842,strong,Joan Borras
+M,210647,208908,strong,Rafael Alfonso De Alba Valdes
+M,209182,208931,strong,Toby Alex Kodat
+M,206931,209059,strong,Vuk Budic
+M,132021,209143,strong,Matthew Mendez
+M,206932,209143,strong,Matthew Mendez
+M,209044,209144,medium,Hayato Kudo
+M,209069,209156,medium,Marcus Mcdaniel
+M,208927,209161,strong,Milledge Cossu
+M,210127,209180,strong,Alexander Zederbauer Lapentti
+M,209234,209247,medium,Axel Garcian
+M,209261,209263,strong,Matteo Gigante
+M,209873,209271,medium,Eric Jr. Olivarez
+M,202297,209399,strong,Dan Martin
+M,206876,209399,strong,Dan Martin
+M,209227,209412,strong,Aaron Cohen
+M,124272,209464,strong,Maurice Arraes Do Carmo
+M,108732,209485,strong,Carlos Martin Navarro Vergara
+M,123003,209494,strong,David Valeriano Torres
+M,209964,209520,strong,Liova Ayite Ajavon
+M,112414,209608,medium,Sven Ginman
+M,116809,209700,medium,Wolfgang Spannagel
+M,210542,209862,strong,Marco Franzini
+M,209923,209940,strong,Romain Faucon
+M,210303,210026,strong,Juan Diego Rojas Mora
+M,210029,210044,strong,Bruno Kuzuhara
+M,210084,210150,strong,Jakub Mensik
+M,210510,210297,strong,Lautaro Midon
+M,208340,210379,strong,Mateo Labuckas
+M,210049,210503,strong,Adrian Mateo Bejenaru
+M,210117,210522,strong,William Jansen
+M,212920,210555,medium,Andrej Djokic
+M,210083,210556,strong,Jakub Nicod
+M,212895,210574,medium,Jeiden Saidizand
+M,210027,210627,strong,Omar Suarez
+M,212122,210667,medium,Edoardo Cherie Ligniere
+M,210661,210693,strong,Hudson Rivera Rivera
+M,210085,210747,strong,Lui Maxted
+M,147093,210863,medium,Dave Shibley
+M,209870,211326,strong,Gunawan Trismuwantara
+M,212591,211505,medium,Denis Constantin Spiridon
+M,213156,211510,medium,Rodrigo Izquierdo Casal
+M,210068,211557,strong,Lorenzo Ferri
+M,212607,211565,medium,Ricardo Villacorta
+M,206922,211594,strong,Luca Wiedenmann
+M,210715,211596,strong,Yaroslav Demin
+M,210364,211615,strong,Mateo Castañeda
+M,211613,211724,medium,Tyler Stewart
+M,211776,212021,strong,Martin Landaluce
+M,149099,212051,medium,Joaquin Aguilar Cardozo
+M,212549,212144,strong,Guelfo Borghini Baldovinetti
+M,213019,212213,medium,Ethan Schiffman
+M,212408,212225,medium,T. Farquhar
+M,212999,212266,medium,Rudy Ceccon
+M,211788,212296,medium,Enrico  Giacomini
+M,149162,212466,strong,Xiaoyin Yang
+M,133675,212467,strong,Yu Zongbing
+M,213101,212535,medium,Clement Kubiak
+M,211671,212542,medium,Jerry  Roddick
+M,212599,212579,medium,Daniel Leong Prickett
+M,210330,212595,strong,Evangelos Kypriotis
+M,212538,212597,medium,Yaqoub Mohammed
+M,210594,212610,strong,Ivan Kremenchutskyi
+M,211470,212615,medium,Christian Teszari
+M,212073,212699,medium,Amirali Ghavam
+M,212050,212734,medium,Junior  Tavarez
+M,211696,212746,medium,Santiago  Russo
+M,212547,212770,medium,Timeo Trufelli
+M,212152,212805,medium,Saba George  Nanobashvili
+M,210458,212827,strong,Bernardo Munk Mesa
+M,210488,212837,strong,Roger Pascual Ferra
+M,211405,212853,medium,Daniil Piatrouski
+M,211719,213059,medium,Carles Cordoba
+M,214006,213076,strong,Miguel Cejudo
+M,206736,213206,medium,Benjamin O'Connell
+M,212172,213220,medium,Hugo Cardinaud
+M,210702,213428,strong,Jinpeng Tang
+M,213810,213547,strong,Alex Santino Nunez Vera
+M,149107,213551,medium,Jakub Vrba
+M,149276,213560,medium,Claude Ishimwe
+M,149137,213561,medium,Niyigena Etienne
+M,213194,213605,strong,Jack Kennedy
+M,214152,213754,medium,Sam Young Mathers
+M,213686,213784,strong,Guillermo Delgadillo
+M,214022,213831,strong,Vicente Freda
+M,214561,213873,strong,Benjamin Perez Mora
+M,213832,214005,strong,Ludvig Hede
+M,210352,214289,strong,Santiago  Lora
+M,213626,214523,strong,Angel Veliz
+M,214305,214525,strong,Mario Andre Galarraga
+M,213733,214568,strong,Ronan Tashinga Mtisi
+W,235409,200007,medium,Silvija Talaja
+W,235598,200119,medium,Rita Kuti Kis
+W,236153,200752,medium,Raluca Sandu
+W,231300,201767,medium,Sylvia Schenck
+W,236023,201927,medium,Ludmilla Varmuza
+W,235632,201950,medium,Miriam Dagostini
+W,235523,202047,medium,Agustine Limanto
+W,236012,202942,medium,Maricris Gentz
+W,236223,203004,medium,Wukirasih Sawondari
+W,235953,204151,medium,Sabine Lutter
+W,235537,204497,medium,Galina Dimitrova
+W,236073,204507,medium,Sabrina Valenti
+W,232546,204549,strong,Nelly Pardo
+W,235115,204717,medium,Lana Scardigno
+W,230874,206086,strong,Mai Elkamash
+W,260287,206089,strong,Stephanie N'Tcha
+W,235617,206613,medium,Clara Udofa
+W,235571,206694,medium,Milena Gadjanova
+W,235544,206917,medium,Alexandra Guzman
+W,236141,206990,medium,Frances Giron
+W,231323,207320,medium,Sarit Shalev
+W,233649,207346,medium,Carmela Vitali
+W,232501,207450,medium,Adriana Sandoval
+W,236013,207552,medium,Pamela Floro
+W,233566,207753,medium,Amy Alcini
+W,235043,207907,medium,Csilla Dobo
+W,234364,208332,medium,Irawati Moerid
+W,259891,209184,strong,Bianca Swanepoel
+W,238065,210138,strong,Noelia Zeballos Melgar
+W,270239,210219,strong,Jessica Albuquerque De Brito
+W,235949,210221,medium,Tracy Schroeder
+W,233666,210832,medium,Sofia Kelbert
+W,233667,211354,medium,Sumara Passos
+W,260192,211363,strong,Solhee Sim
+W,234973,212171,medium,Francesca La O
+W,235583,212448,medium,Carla Jimenez
+W,200499,213035,medium,Sally Mccann
+W,216748,213122,strong,Julie Mckeon
+W,235026,213248,medium,Diana Sutedja
+W,235411,213327,medium,Nathalie Jarlan
+W,236100,213380,medium,Tamar Keren
+W,235047,213436,strong,Francois Ramos
+W,206750,213451,medium,Lashawnn Jones
+W,260200,214080,strong,Nicole Coopersmith
+W,223287,214091,strong,Maria Fernanda Navarro
+W,223367,214091,strong,Maria Fernanda Navarro
+W,247651,214173,strong,Yana Parshina
+W,266833,215239,medium,Diana Maria Mihail
+W,260299,215921,medium,Salma Ewing
+W,215760,215948,medium,Nina Kolar
+W,252523,215965,strong,Sabhyata Nihalani
+W,216586,219835,medium,Hei Ching Claudia Ng
+W,266608,220120,medium,Yvonne Bruce Tagoe
+W,239415,220334,strong,Valentina Lia
+W,223329,220418,strong,Maria Mere I Pages
+W,266552,220526,medium,Natalia Pietras
+W,236977,220928,strong,Sofia Nahiara Garcia
+W,267583,221011,medium,Rocio Rojo Domingo
+W,263703,221110,strong,Zhenghua Xiao
+W,222228,221142,medium,Holly Fischer
+W,225865,221347,strong,Stanislava Bobrovnikova
+W,223299,221381,strong,Longi Noelly Nsimba
+W,266375,221635,medium,Lucia Ireni
+W,244078,221771,strong,Nana Kawagishi
+W,266842,221907,medium,Zoe Billon
+W,266624,222101,medium,Ai Yamaguchi
+W,267418,222180,medium,Na Hyun Kang
+W,267427,222576,medium,Denisa Elena Plesa
+W,236974,222646,medium,Emilse Lujan Ruiz
+W,266600,222847,medium,Vanessa Ioana Georgiana Popa Teiusanu
+W,234505,223009,strong,Aanisha Rahul Shewate
+W,223317,223323,strong,DUPE Barbora Palicova
+W,267818,223349,medium,Andreea Alexandra Lila
+W,266677,223445,medium,Meta Marenk
+W,269862,223451,medium,Chloe Henderson
+W,223810,223918,medium,M Dowson
+W,223215,224486,medium,Lara Onal
+W,226757,225379,medium,J Matthews
+W,267609,225856,medium,Alejandra Ramirez Botella
+W,200459,229437,medium,Linda Gates
+W,229553,229506,medium,Smith
+W,259917,231627,strong,Habiba Elanany
+W,266673,232446,medium,Noemie Oliveras
+W,266601,233748,medium,Leyla Nilufer Elmas
+W,266741,234242,medium,Ananya Yadav
+W,266755,234508,medium,Dasha Zhabotina
+W,206800,235082,medium,Ruth Diaz
+W,223401,236980,strong,Astrid Cirotte
+W,259879,239185,strong,Sophia Desiree Piech
+W,266564,239393,medium,Bianca Elena Barbulescu
+W,267604,239407,medium,Carlota Mulet Bouza
+W,239464,239421,strong,Maria Joao Fonseca
+W,264164,239421,medium,Maria Joao Reis Fonseca
+W,221189,239429,strong,Fitriani Sabatini
+W,266565,239431,medium,Defne Ursan
+W,266531,239456,medium,Tiantsoa Sarah Rakotomanga Rajaonah
+W,267947,239493,medium,Khadija Ben Salem
+W,222407,240168,medium,Ellie Myers
+W,260672,241717,strong,Johanne Christine Svendsen
+W,215704,241741,strong,Paula Joukanen
+W,265715,242451,medium,Miah Webb
+W,266587,245081,medium,Florence Fedeli
+W,266615,246490,medium,Anastasia Aleksandra Nikolova
+W,259860,246497,strong,Laura Daniela Arciniegas Patino
+W,270298,246501,strong,Maria Camila Romero Vargas
+W,259859,247658,strong,Sofia Loren Munoz Munoz
+W,259749,248660,strong,Lya Fernandez
+W,260053,248661,strong,Malak Ahmed Talaat Malak Ahmed Talaat
+W,266588,252510,medium,Anastasia Komkina
+W,266767,253669,medium,Maria Eleni Poulka
+W,266582,254742,medium,Malannia Vashkevich
+W,267521,255641,medium,Mariapaz Ospina
+W,265041,258204,medium,Amittalai Prasutnawin
+W,266485,259576,medium,Lily Taylor
+W,264036,259597,medium,Isadora Bezerra De Araujo Lacerda Lima
+W,259588,259691,strong,Bianca Mendonca Bernardes Bia Bernardes
+W,233722,259700,strong,Tea Pavlicic Pavlicic
+W,258530,259720,strong,Katina Estefania Zepeda Barrios
+W,265633,259735,medium,Sara Milagros Floris
+W,266614,259750,medium,India Fenieys
+W,223301,259810,strong,Jennifer Sabrina Moreno Rodriguez
+W,264285,259817,medium,Sophie Mcdonald
+W,266809,259873,medium,Emma Zheng
+W,239487,259888,strong,Lena Karlovcan
+W,266548,259919,medium,Patricia Rodriguez Carretero
+W,267852,259957,medium,Panatchakorn Suanarsa
+W,257877,259968,strong,Júlia Coneglian Machado
+W,267576,260056,medium,Elena Noguero Asensio
+W,264006,260090,medium,Hyeongju Han
+W,260331,260295,medium,Madeline Atway
+W,264230,260297,strong,Gloriana Nahum
+W,264224,260334,medium,Daniela Borruel
+W,267736,260522,medium,Valeryia Darashuk
+W,260439,260541,strong,Weronika Ewald
+W,269820,260547,medium,Verona Freigassner
+W,266529,260599,medium,Onyu Choi
+W,265196,260605,medium,Patricia Grigoras
+W,267648,260780,medium,Francesca Mostallino
+W,267646,260808,medium,Sara Festa
+W,263867,260840,medium,Anna Kashyrina
+W,220387,260881,strong,Najah Dawson
+W,266423,260920,medium,Rebeca Garcia Miralles
+W,266692,261023,medium,Oceanne Lopez
+W,267551,261051,medium,Alahya De Jesus
+W,270366,263739,medium,Mischka Sinclaire Goenadi
+W,266595,263976,medium,Luisa Silvestre Da Rosa Silvestre
+W,267605,263991,medium,Laura Cuesta Bret
+W,260852,264017,medium,Riley Crowder
+W,266444,264054,medium,April Weisheit
+W,267603,264102,medium,Celia Campo
+W,267670,264145,medium,Sarasa Kaneko
+W,269724,264161,medium,Paola Napal Villanueva
+W,260705,264178,medium,Yu Chin Tsai
+W,265621,264178,medium,Yu Chin Tsai
+W,266658,264198,medium,Camila Rodero
+W,260982,265622,medium,Susanna Maltby
+W,252520,265625,medium,Adaugo Ukaegbu
+W,260768,265634,medium,Valentina Surdo
+W,260584,265659,medium,Theodora Degelow
+W,269927,265667,medium,Misato Kondo
+W,252502,266413,medium,Cristina Rovira
+W,266577,266459,medium,Lara Bela Frederico De Almeida Santos
+W,247668,266492,strong,Gabriela Maria Vancea
+W,260861,266496,medium,Lucia Natal
+W,260526,266532,medium,Ioana Teodora Sava
+W,259761,266533,strong,Anjali Rathi
+W,263972,266535,medium,Zumra Balkan
+W,221691,266549,strong,Jizel Matos Sequeira Fernandes
+W,223201,266554,medium,Jigyasa Narsinghani
+W,264009,266562,medium,Kiara Nina Kucikova
+W,266439,266567,medium,Nisa Bulut
+W,263987,266580,strong,Alice Ghiraldi
+W,260954,266589,medium,Nehir Dogan
+W,264044,266594,medium,Lucia Gale
+W,222007,266630,medium,Sofia Camila Rojas
+W,260362,266645,strong,Krisha Mahendran
+W,259880,266646,medium,Rachael Phelan
+W,234486,266649,medium,Severine Deppner
+W,259881,266655,medium,Cookie Jarvis Tredgett
+W,221040,266659,medium,Giulia Paterno
+W,266648,266661,medium,Gabriela Vilar
+W,265616,266665,medium,Franca Cecilia Di Pietro
+W,239463,266666,medium,Anna Lanciaprima
+W,266518,266676,medium,Aranai Martinez Quintana
+W,263884,266679,medium,Ana Lanisek
+W,259607,266682,strong,Brooke Black
+W,265657,266682,strong,Brooke Black
+W,265712,266686,strong,Sophie Llewellyn
+W,260390,266707,medium,Christina Dodaj
+W,263683,266709,medium,Sara Mickoska
+W,263377,266744,medium,Riya Sachdeva
+W,263904,266766,medium,Klio Maria Ioannou
+W,260688,266777,medium,Summer Hupfeld
+W,267498,267025,medium,Jialan Cai
+W,222049,267104,medium,Julia Garcia
+W,267448,267182,medium,Tzeng Mu Jie
+W,267501,267385,medium,Yahui Hu
+W,267256,267406,medium,Melinda Biro
+W,267257,267407,medium,Greta Nemcsek
+W,263642,267449,strong,I Wen Wan
+W,263825,267464,medium,Briley Rhoden
+W,260725,267478,medium,Mia E'Halli Obeid
+W,259969,267492,medium,Manuela Ganciar
+W,260086,267581,medium,Uxue Azurza Frade
+W,264163,267625,medium,Meline Lataste
+W,260518,267650,medium,Louise Grail
+W,260190,267655,medium,Martina Martinelli
+W,260257,267757,medium,Anca Stefania Sauciuc
+W,263655,267773,medium,Anastasija Adeikyte
+W,252504,267920,medium,Luciana Perry
+W,266371,269264,medium,Sophie Stanton
+W,266418,269673,medium,Pola Piaskowska
+W,261083,269945,medium,Eugenia Menendez Zozaya
+W,261079,270242,medium,Isabeli Andreola
+W,266384,270281,medium,Rianna Alame

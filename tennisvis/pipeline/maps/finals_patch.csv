@@ -1,0 +1,10 @@
+tour,season,tournament,relabel_final,winner_id,winner,loser_id,loser,score,best_of,source
+M,1920,US Open,0,112823,Bill Tilden,113637,Bill Johnston,6-1 1-6 7-5 5-7 6-3,5,https://en.wikipedia.org/wiki/List_of_US_Open_men%27s_singles_champions
+W,1916,US Open,1,240328,Molla Mallory,241669,Louise Raymond,6-0 6-1,3,https://en.wikipedia.org/wiki/List_of_US_Open_women%27s_singles_champions
+W,1918,US Open,1,240328,Molla Mallory,239051,Eleanor Goss,6-4 6-3,3,https://en.wikipedia.org/wiki/List_of_US_Open_women%27s_singles_champions
+W,1919,Wimbledon,1,250000,Suzanne Lenglen,238288,Dorothea Lambert Chambers,10-8 4-6 9-7,3,https://en.wikipedia.org/wiki/List_of_Wimbledon_ladies%27_singles_champions
+W,1920,Wimbledon,1,250000,Suzanne Lenglen,238288,Dorothea Lambert Chambers,6-3 6-0,3,https://en.wikipedia.org/wiki/List_of_Wimbledon_ladies%27_singles_champions
+W,1921,Wimbledon,1,250000,Suzanne Lenglen,242559,Elizabeth Ryan,6-2 6-0,3,https://en.wikipedia.org/wiki/List_of_Wimbledon_ladies%27_singles_champions
+W,1921,US Open,0,240328,Molla Mallory,238248,Mary Browne,4-6 6-4 6-2,3,https://en.wikipedia.org/wiki/List_of_US_Open_women%27s_singles_champions
+W,1922,Wimbledon,0,250000,Suzanne Lenglen,240328,Molla Mallory,6-2 6-0,3,https://en.wikipedia.org/wiki/List_of_Wimbledon_ladies%27_singles_champions
+W,1926,Roland Garros,0,250000,Suzanne Lenglen,238248,Mary Browne,6-1 6-0,3,https://en.wikipedia.org/wiki/List_of_French_Open_women%27s_singles_champions

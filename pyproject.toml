@@ -25,7 +25,7 @@ testpaths = ["tests"]
 pythonpath = ["."]
 
 [tool.ruff]
-line-length = 120
+line-length = 160
 extend-exclude = ["archive"]
 output-format = "concise"
 

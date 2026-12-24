@@ -1,0 +1,93 @@
+"""Read-only access to the match database.
+
+The data is a set of Parquet files. The base files are committed to the repo. The live files hold
+newer results and are replaced while the site runs, so queries always go through the current
+`Store`, which is swapped as a whole: a reader sees the old data or the new data, never a mix.
+"""
+
+import os
+import threading
+import time
+from functools import lru_cache
+
+import duckdb
+
+GRACE = 120     # seconds a replaced store stays open for queries that are still running
+
+
+class Store:
+    """One DuckDB connection with a view per table. `views` maps a table name to its SQL."""
+
+    def __init__(self, views: dict[str, str], version: str, threads=2, memory="160MB"):
+        self.version = version
+        self.con = duckdb.connect(config={"threads": threads, "memory_limit": memory})
+        for name, sql in views.items():
+            self.con.execute(f'create view "{name}" as {sql}')
+
+    def rows(self, sql, params=()):
+        cur = self.con.cursor().execute(sql, list(params))
+        names = [d[0] for d in cur.description]
+        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+
+    def frame(self, sql, params=()):
+        return self.con.cursor().execute(sql, list(params)).df()
+
+
+_lock = threading.RLock()
+_store = None
+_pid = None
+_factory = None
+_retired = []
+
+
+def configure(factory):
+    """Register the function that builds a Store. It runs on first use, inside the worker process."""
+    global _factory, _store
+    with _lock:
+        _factory, _store = factory, None
+        _cached.cache_clear()
+
+
+def current() -> Store:
+    global _store, _pid
+    if _store is None or _pid != os.getpid():
+        with _lock:
+            if _store is None or _pid != os.getpid():
+                if _factory is None:
+                    raise RuntimeError("db.configure() has not been called")
+                _store, _pid = _factory(), os.getpid()
+    return _store
+
+
+def swap(new: Store, check=lambda store: None):
+    """Put a new store in place after `check` accepts it. If check raises, the old one keeps serving."""
+    global _store, _pid
+    try:
+        check(new)
+    except Exception:
+        new.con.close()
+        raise
+    with _lock:
+        now = time.monotonic()
+        if _store is not None and _pid == os.getpid():
+            _retired.append((now, _store))
+        _store, _pid = new, os.getpid()
+        for item in [r for r in _retired if now - r[0] > GRACE]:
+            _retired.remove(item)
+            item[1].con.close()
+
+
+@lru_cache(maxsize=256)
+def _cached(version, sql, params):
+    return tuple(current().rows(sql, params))
+
+
+def rows(sql, *params, cache=False):
+    """Run a query. With cache=True the result is remembered until the data changes; do not modify it."""
+    if cache:
+        return list(_cached(current().version, sql, params))
+    return current().rows(sql, params)
+
+
+def frame(sql, *params):
+    return current().frame(sql, params)

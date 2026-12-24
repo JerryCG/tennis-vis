@@ -1,0 +1,40 @@
+series,canonical_name,level,tids,y0,y1
+australian-open,Australian Open,G,580|581,1905,9999
+roland-garros,Roland Garros,G,520,1925,9999
+wimbledon,Wimbledon,G,540,1877,9999
+us-open,US Open,G,560,1881,9999
+tour-finals,ATP Finals,F,605,1970,9999
+olympics,Olympics,O,88|92|96|O16,1988,9999
+indian-wells,Indian Wells Masters,M,404|M006,1990,9999
+miami,Miami Masters,M,403|M007,1990,9999
+monte-carlo,Monte Carlo Masters,M,410,1990,9999
+hamburg-masters,Hamburg Masters,M,414,1990,2008
+rome,Rome Masters,M,416|M009,1990,9999
+madrid,Madrid Masters,M,1536|M021,2002,9999
+canada,Canada Masters,M,421,1990,9999
+cincinnati,Cincinnati Masters,M,422|M024,1990,9999
+stockholm-masters,Stockholm Masters,M,429,1990,1994
+essen-masters,Essen Masters,M,430,1995,1995
+stuttgart-masters,Stuttgart Masters,M,357,1996,2001
+shanghai,Shanghai Masters,M,5014,2009,9999
+paris,Paris Masters,M,352,1990,9999
+rotterdam,Rotterdam,500,407,2009,9999
+memphis,Memphis,500,402,2009,2013
+dubai,Dubai,500,495,2009,9999
+acapulco,Acapulco,500,807|M004,2009,9999
+barcelona,Barcelona,500,425,2009,9999
+hamburg,Hamburg,500,414,2009,9999
+washington,Washington,500,418|M035,2009,9999
+beijing,Beijing,500,747|M015,2009,9999
+tokyo,Tokyo,500,329,2009,9999
+basel,Basel,500,328,2009,9999
+valencia,Valencia,500,573,2009,2014
+rio,Rio de Janeiro,500,6932|M052,2014,9999
+halle,Halle,500,500,2015,9999
+queens,Queen's Club,500,311,2015,9999
+vienna,Vienna,500,337,2015,9999
+st-petersburg-2020,St. Petersburg,500,568,2020,2020
+astana-2022,Astana,500,9410,2022,2022
+munich,Munich,500,308,2025,9999
+dallas,Dallas,500,424,2025,9999
+doha,Doha,500,451,2025,9999
