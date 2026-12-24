@@ -1,1 +1,8 @@
 venv/
+.venv/
+__pycache__/
+*.py[cod]
+.build/
+
+# Downloaded source data: large, and TennisMyLife files may not be redistributed
+data/raw/
