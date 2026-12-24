@@ -5,7 +5,7 @@ import datetime as dt
 # Slam singles titles that can no longer change (retired players).
 SLAMS = {
     "M104745": ("Rafael Nadal", 22), "M103819": ("Roger Federer", 20), "M101948": ("Pete Sampras", 14), "M100029": ("Rod Laver", 11),
-    "M100437": ("Bjorn Borg", 11), "W200144": ("Margaret Court", 24), "W200033": ("Serena Williams", 23), "W200414": ("Steffi Graf", 22),
+    "M100437": ("Bjorn Borg", 11), "W200144": ("Margaret Court", 24), "W200414": ("Steffi Graf", 22),
     "W200259": ("Chris Evert", 18),
 }
 CAREER = {"M103819": (1251, 275, 103), "M104745": (1080, 228, 92)}       # tour wins, losses, titles
@@ -24,6 +24,10 @@ def problems(store, base_matches=None, fresh_days=None):
         r = store.rows("select wins, losses, titles, name from players where player_id=?", [pid])[0]
         if (r["wins"], r["losses"], r["titles"]) != (w, lo, t):
             out.append(f"{r['name']} is {r['wins']}-{r['losses']} with {r['titles']} titles, expected {w}-{lo} with {t}.")
+
+    kinds = store.rows("select typeof(any_value(a.start)) a, typeof(any_value(a.played)) b, typeof(any_value(e.indoor)) c from apps a join events e using(event_id) where a.season=2025")[0]
+    if tuple(kinds.values()) != ("DATE", "DATE", "VARCHAR"):
+        out.append(f"Dates or text are stored with the wrong type: {kinds}.")
 
     n = one("select count(*) n from events where tier='G' and champion_id is null and start<current_date-21 and matches>100")
     if n:

@@ -42,3 +42,13 @@ def test_early_slams_use_the_challenge_round(base):
 def test_dates_are_plausible(base):
     r = base.rows("select min(start) lo, max(start) hi from apps")[0]
     assert r["lo"] >= dt.date(1877, 1, 1) and r["hi"] <= dt.date.today() + dt.timedelta(days=30)
+
+
+def test_replace_folder(tmp_path):
+    from tennisvis.pipeline.build import replace_folder
+    new, target = tmp_path / "base.new", tmp_path / "base"
+    for folder, text in ((new, "new"), (target, "old")):
+        folder.mkdir()
+        (folder / "a").write_text(text)
+    replace_folder(new, target)
+    assert (target / "a").read_text() == "new" and [p.name for p in tmp_path.iterdir()] == ["base"]

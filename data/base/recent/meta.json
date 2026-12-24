@@ -1,0 +1,35 @@
+{
+ "source": "archive",
+ "built": "2026-12-24T20:32:18+00:00",
+ "through": {
+  "M": {
+   "tour": "2026-05-25",
+   "challenger": "2026-06-01",
+   "itf": "2026-06-01",
+   "ranking": "2026-06-08",
+   "estimated ranking": null
+  },
+  "W": {
+   "tour": "2026-05-25",
+   "challenger": "2026-06-02",
+   "itf": "2026-06-01",
+   "ranking": "2026-06-08"
+  }
+ },
+ "matches": 1935831,
+ "players": 94203,
+ "calibration": {
+  "M3": {
+   "factor": 0.8,
+   "matches": 22562
+  },
+  "M5": {
+   "factor": 1.14,
+   "matches": 5478
+  },
+  "W3": {
+   "factor": 0.9,
+   "matches": 26328
+  }
+ }
+}

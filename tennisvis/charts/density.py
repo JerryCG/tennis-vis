@@ -3,7 +3,7 @@
 import numpy as np
 
 
-def kde(values, points=300):
+def kde(values, points=160):
     """Gaussian density with Scott's bandwidth. Returns (x, density), or None if there is no spread."""
     v = np.asarray(values, float)
     v = v[np.isfinite(v)]

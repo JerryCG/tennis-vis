@@ -9,3 +9,7 @@ data/raw/
 
 # Built on each machine from TennisMyLife files: never commit
 data/live/
+
+# Left over when a rebuild of the base is interrupted
+data/base.new/
+data/base.old/

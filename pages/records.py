@@ -1,276 +1,97 @@
-# Run this app with `python app.py` and
-# visit http://127.0.0.1:8050/ in your web browser.
-
 import dash
-from dash import html, dcc, dash_table
-from dash.dependencies import Input, Output, State
-from dash.exceptions import PreventUpdate
-import pandas as pd
-import numpy as np
+from dash import Input, Output, State, callback, dcc, html
 
-# get partial names
-all_names = []
-with open('mwplayerlist_processed.txt', 'r', encoding='utf-8-sig') as f:
-    for line in f:
-        all_names.append(line[:-1])
+from tennisvis import metrics, queries, ui
 
-# load txt files
-def load_txt(name):
-    with open(name[1].lower() + '/matches/txt/' + name[4:] + '.txt', 'r', encoding='utf-8-sig') as f:
-        attributes = f.readline()[:-1].split(',')
-        df = pd.DataFrame([line[:-1].split(',') for line in f], columns = attributes)
-    return (df, name[1])
+dash.register_page(__name__, name="Records Search", title="Records Search: any match of any player | TennisVis")
+PAGE = 50
+ROUNDS = {"F": "Final", "SF": "Semifinal", "QF": "Quarterfinal", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "RR": "Round robin", "BR": "Bronze medal"}
+EVENTS = {**queries.EVENT_GROUPS, **{s: s for s in queries.SLAMS}}
+OPPONENTS = [(k, {"Big2": "Big 2 (Djokovic, Nadal)", "Big3": "Big 3 (with Federer)", "Big4": "Big 4 (with Murray)"}[k]) for k in queries.GROUPS] + [(k, f"Top {n} opponents") for k, n in queries.TOPS.items()]
+LITE = {"i": "#", "day": "Date", "event": "Tournament", "surface": "Surface", "round": "Round", "wl": "", "opp": "Opponent", "opp_rank": "Rank", "score": "Score", "time": "Time"}
+FULL = LITE | {"rank": "Own rank"} | {k: v[1] for k, v in metrics.RATES.items()}
+NUMBERS = ("i", "opp_rank", "rank", "time", *metrics.RATES)
 
-# define functions to clean df
-def clean_df(tuple, date = [None, None]):
-    cleaned = tuple[0].replace('', np.NaN)
-    temp_dates = []
-    for item in cleaned['Date']:
-        try:
-            temp_dates.append(pd.to_datetime(item))
-        except:
-            temp_dates.append(pd.to_datetime('1-'+item.split('-')[1]+'-'+item.split('-')[2]))
-    cleaned['Date'] = temp_dates
-    # select date if any
-    if date != [None, None]:
-        if date[0] == None:
-            cleaned = cleaned[cleaned['Date'] <= date[1]].reset_index(drop=True)
-        elif date[1] == None:
-            cleaned = cleaned[cleaned['Date'] >= date[0]].reset_index(drop=True)
-        else:
-            cleaned = cleaned[(cleaned['Date'] >= date[0]) & (cleaned['Date'] <= date[1])].reset_index(drop=True)
 
-    if tuple[1] == 'M':
-        attrs = ['Sets', 'Rk', 'vRk', 'W', 'tRk', 'vtRk', 'DR', 'A%', 'DF%', '1stIn', '1st%', '2nd%', 'TPW', 'RPW', 'vA%', 'v1st%', 'v2nd%', 'TP', 'Aces', 'DFs', 'SP', '1SP', '2SP', 'vA']
-    else:
-        attrs = ['Sets', 'Rk', 'vRk', 'W', 'tRk', 'vtRk', 'DR', 'A%', 'DF%', '1stIn', '1st%', '2nd%', 'TPW', 'RPW', 'vA%', 'v1st%', 'v2nd%']
-
-    for attr in attrs:
-        temp = []
-        for item in cleaned[attr]:
-            try:
-                temp.append(pd.to_numeric(item))
-            except:
-                try:
-                    temp.append(pd.to_numeric(item.strip('%')))
-                except:
-                    temp.append(np.NaN)
-        cleaned[attr] = temp
-    return cleaned
-
-# define functions to search for match records
-def records(name, date, oppo, surface, match, round, result, streak, layout):
-    # name, date, opponent, match name, round, result, show longest win/loss streak, lite/all stats layout
-    # select date done in clean_df
-    df = clean_df(load_txt(name), date)
-    # select opponent
-    if oppo != None:
-        big4 = ['Novak Djokovic', 'Rafael Nadal', 'Roger Federer', 'Andy Murray']
-        if oppo == 'Big4':
-            df = df[(df['WP'].isin(big4)) | (df['LP'].isin(big4))].reset_index(drop=True)
-        elif oppo == 'Big3':
-            df = df[(df['WP'].isin(big4[:3])) | (df['LP'].isin(big4[:3]))].reset_index(drop=True)
-        elif oppo == 'Big2':
-            df = df[(df['WP'].isin(big4[:2])) | (df['LP'].isin(big4[:2]))].reset_index(drop=True)
-        elif oppo == 'Top10':
-            df = df[(df['vRk'] <= 10)].reset_index(drop=True)
-        elif oppo == 'Top20':
-            df = df[(df['vRk'] <= 20)].reset_index(drop=True)
-        elif oppo == 'Top30':
-            df = df[(df['vRk'] <= 30)].reset_index(drop=True)
-        elif oppo == 'Top40':
-            df = df[(df['vRk'] <= 40)].reset_index(drop=True)
-        elif oppo == 'Top50':
-            df = df[(df['vRk'] <= 50)].reset_index(drop=True)
-        elif oppo == 'Top100':
-            df = df[(df['vRk'] <= 1-0)].reset_index(drop=True)
-        else:
-            df = df[(df['WP'] == oppo[4:]) | (df['LP'] == oppo[4:])].reset_index(drop=True)
-    # select surface
-    if surface != None:
-        df = df[df['Surface'] == surface].reset_index(drop=True)
-    # select match
-    if match != None:
-        if match == 'GS':
-            gs = ['Wimbledon', 'US Open', 'Australian Open', 'Roland Garros']
-            df = df[df['Tournament'].isin(gs)].reset_index(drop=True)
-        elif match == 'Olympics':
-            df = df[df['Tournament'].str.contains('Olympics')].reset_index(drop=True)
-        elif match == 'ATP1000':
-            atp1000 = ['Indian Wells Masters', 'Miami Masters', 'Monte Carlo Masters', 'Madrid Masters', 'Rome Masters', 'Canada Masters', 'Cincinnati Masters', 'Shanghai Masters', 'Paris Masters', 'Hamburg Masters']
-            df = df[df['Tournament'].isin(atp1000)].reset_index(drop=True)
-        elif match == 'ATP Finale':
-            df = df[df['Tournament'].isin(['Tour Finals', 'Masters Cup'])].reset_index(drop=True)
-        else:
-            df = df[df['Tournament'] == match].reset_index(drop=True)
-    # select round
-    if round != None:
-        df = df[df['Rd'] == round].reset_index(drop=True)
-    # select result
-    if result != None:
-        if result == 'Win':
-            df = df[df['W'] == 1].reset_index(drop=True)
-        elif result == 'Lose':
-            df = df[df['W'] == 0].reset_index(drop=True)
-        elif result == 'Tie-break Win':
-            df = df[(df['W'] == 1) & ([True if s[-1] == ')' else False for s in df['Score']])].reset_index(drop=True)
-        else:
-            df = df[(df['W'] == 0) & ([True if s[-1] == ')' else False for s in df['Score']])].reset_index(drop=True)
-    # select streak
-    if streak == 'Longest Wins':
-        startend = []
-        pair = []
-        for i in range(len(df)):
-            if i == 0:
-                if df['W'][i] == 1:
-                    pair.append(i)
-                if (df['W'][i] == 1) and (df['W'][i + 1] == 0):
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-            elif i == len(df) -1:
-                if (df['W'][i] == 1) and (df['W'][i - 1] == 0):
-                    pair.append(i)
-                if df['W'][i] == 1:
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-            else:
-                if (df['W'][i] == 1) and (df['W'][i - 1] == 0):
-                    pair.append(i)
-                if (df['W'][i] == 1) and (df['W'][i + 1] == 0):
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-        # get the most recent longest streak
-        try:
-            indice = np.argmax([(se[1] - se[0]) for se in startend])
-            df = df[[True if (i >= startend[indice][0]) and (i <= startend[indice][1]) else False for i in range(len(df))]].reset_index(drop=True)
-        except:
-            if len(df) > 0:
-                df = df[[False for i in range(len(df))]].reset_index(drop=True)
-            else:
-                pass
-
-    elif streak == 'Longest Losses':
-        startend = []
-        pair = []
-        for i in range(len(df)):
-            if i == 0:
-                if df['W'][i] == 0:
-                    pair.append(i)
-                if (df['W'][i] == 0) and (df['W'][i + 1] == 1):
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-            elif i == len(df) - 1:
-                if (df['W'][i] == 0) and (df['W'][i - 1] == 1):
-                    pair.append(i)
-                if df['W'][i] == 0:
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-            else:
-                if (df['W'][i] == 0) and (df['W'][i - 1] == 1):
-                    pair.append(i)
-                if (df['W'][i] == 0) and (df['W'][i + 1] == 1):
-                    pair.append(i)
-                    startend.append(pair)
-                    pair = []
-        # get the most recent longest streak
-        try:
-            indice = np.argmax([(se[1] - se[0]) for se in startend])
-            df = df[[True if (i >= startend[indice][0]) and (i <= startend[indice][1]) else False for i in range(len(df))]].reset_index(drop=True)
-        except:
-            if len(df) > 0:
-                df = df[[False for i in range(len(df))]].reset_index(drop=True)
-            else:
-                pass
-
-    # modify date, add Index to facilitate count
-    df['Date'] = [str(d)[:10] for d in df['Date']]
-    df.insert(loc = 0, column = 'Index', value = [(i + 1) for i in range(len(df))])
-
-    # select layout
-    if layout == 'Lite':
-        return df[['Index', 'Date', 'Tournament', 'Surface', 'Rd', 'W', 'WP', 'LP', 'Score', 'Time']].to_dict('records')
-    else:
-        return df.to_dict('records')
-
-# create page
-dash.register_page(__name__, name = 'Records Search')
-
-layout = html.Div(children=[
-    # section for a record search table
-    html.Div(children=[
-        html.H2('Select with below criteria to search for match records:', style = {'padding-left':'10px'}),
-        html.Div(children=[
-            dcc.DatePickerRange(id="recordsdate",
-                start_date_placeholder_text = 'Start Date',
-                end_date_placeholder_text = 'End Date',
-                className = 'column5',
-                clearable = True,
-            ),
-            dcc.Dropdown(id="recordsname", search_value = '(M) Novak Djokovic', value = '(M) Novak Djokovic', placeholder = 'Player Name', clearable = False, style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordsoppo", placeholder = 'All Opponents', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordssurface", options = ['Hard', 'Grass', 'Clay', 'Carpet'], placeholder = 'All Surfaces', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordsmatch", options = ['GS', 'Wimbledon', 'US Open', 'Australian Open', 'Roland Garros', 'ATP Finale', 'ATP1000', 'Olympics', 'Indian Wells Masters', 'Miami Masters', 'Monte Carlo Masters', 'Madrid Masters', 'Rome Masters', 'Canada Masters', 'Cincinnati Masters', 'Shanghai Masters', 'Paris Masters', 'Hamburg Masters'], placeholder = 'All Tournaments', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            ], className = 'row5'
-        ),    
-        html.Div(children=[
-            dcc.Dropdown(id="recordsround", options = ['R128', 'R64', 'R32', 'R16', 'QF', 'SF', 'F', 'RR'], placeholder = 'All Rounds', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordsresult", options = ['Win', 'Lose', 'Tie-break Win', 'Tie-break Lose'], placeholder = 'All Results', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordsstreak", options = ['Longest Wins', 'Longest Losses'], placeholder = 'No Streak Selection', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            dcc.Dropdown(id="recordslayout", options = ['Lite', 'All Stats'], clearable = False, value = 'Lite', style = {'background-color': 'rgb(17,17,17)'}, className = 'column5'),
-            html.Button("Search Records", id='recordssearch', n_clicks = 0, style = {'padding': '5px', 'margin-top':'10px', 'margin-left': '25px', 'margin-right': 'auto', 'font-size': '20px', 'color': 'gold', 'background-color': 'rgb(17,17,17)', 'border-radius': '12px', 'border-color': 'gold', 'cursor': 'pointer', 'width': '200px'}, className = 'column5'),
-            ], className = 'row5',
+def layout(player="M104925", opponent=None, event=None, surface=None, round=None, result=None, start=None, end=None, level="tour", **_):
+    player = player if queries.player(player) else "M104925"
+    opponent = opponent if opponent in queries.GROUPS or opponent in queries.TOPS or queries.player(opponent) else None
+    return html.Div([
+        ui.heading("Records Search", "Every match of a player, filtered any way you like."),
+        ui.card(
+            ui.filters(ui.field("Player", ui.player_picker("rec", player), "wide"), ui.field("Opponent", ui.player_picker("rec-opp", opponent, placeholder="All opponents", extra=OPPONENTS), "wide"),
+                       ui.field("Dates", dcc.DatePickerRange(id="rec-dates", start_date=start, end_date=end, clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="Start", end_date_placeholder_text="End"), "auto")),
+            ui.filters(ui.field("Tournament", dcc.Dropdown(id="rec-event", options=[{"label": v, "value": k} for k, v in EVENTS.items()], value=event, placeholder="All tournaments")),
+                       ui.field("Surface", ui.choice("rec-surface", ["Hard", "Clay", "Grass", "Carpet"], surface, "All surfaces")),
+                       ui.field("Round", ui.choice("rec-round", ROUNDS, round, "All rounds")),
+                       ui.field("Result", ui.choice("rec-result", {"Win": "Won", "Lose": "Lost", "Tie-break Win": "Won in a deciding tie-break", "Tie-break Lose": "Lost in a deciding tie-break"}, result, "All results")),
+                       ui.field("Streak", ui.choice("rec-streak", {"Longest Wins": "Longest winning streak", "Longest Losses": "Longest losing streak"}, None, "No streak")),
+                       ui.field("Level", ui.choice("rec-level", {"tour": "Tour level", "all": "All levels, with ITF and qualifying"}, level, clearable=False)),
+                       ui.field("Columns", ui.choice("rec-columns", {"lite": "Main", "all": "All statistics"}, "lite", clearable=False), "auto")),
         ),
-        dash_table.DataTable(
-            page_size = 100,
-            style_table={'height': '350px', 'overflowY': 'auto', 'overflowX': 'auto'},
-            id = 'records',
-            style_data={
-                'whiteSpace': 'normal',
-            },
-        ),
-    ]),
-], style = {'text-align': 'center'}
-)
+        html.Div(id="rec-summary", className="tiles"),
+        ui.card(html.Div([html.Button("Newer", id="rec-prev", className="plain", n_clicks=0), html.Span(id="rec-where"), html.Button("Older", id="rec-next", className="plain", n_clicks=0),
+                          html.Button("Download CSV", id="rec-csv", className="plain push", n_clicks=0)], className="pager"),
+                dcc.Store(id="rec-page", data=0), dcc.Download(id="rec-file"), html.Div(id="rec-table"),
+                html.P("Older matches show the first day of the tournament, because their own date is not known.", className="note")),
+    ], className="stack")
 
-# update recordsname/oppo options
-@dash.callback(
-    Output("recordsname", "options"),
-    Input("recordsname", "search_value")
-)
-def update_recordsname_options(search_value):
-    if not search_value:
-        raise PreventUpdate
-    return [o for o in all_names if search_value.lower() in o.lower()]
 
-@dash.callback(
-    Output("recordsoppo", "options"),
-    Input("recordsoppo", "search_value")
-)
-def update_recordsoppo_options(search_value):
-    if not search_value:
-        raise PreventUpdate
-    return [o for o in all_names + ['Big4', 'Big3', 'Big2', 'Top10', 'Top20', 'Top30', 'Top40', 'Top50', 'Top100'] if search_value.lower() in o.lower()]
+@callback(Output("rec-event", "options"), Input(ui.pick("rec"), "value"))
+@queries.cached
+def events(pid):
+    names = queries.career(pid).query("tier in ['G','F','M','O','500','250','T','D']").event.value_counts() if pid else {}
+    return [{"label": v, "value": k} for k, v in EVENTS.items()] + [{"label": n, "value": n} for n in sorted(names.index if len(names) else []) if n not in EVENTS and n]
 
-# records
-@dash.callback(
-    Output('records', 'data'),
-    [Input('recordssearch', 'n_clicks')],
-    [State('recordsname', 'value')],
-    [State('recordsdate', 'start_date')],
-    [State('recordsdate', 'end_date')],
-    [State('recordsoppo', 'value')],
-    [State('recordssurface', 'value')],
-    [State('recordsmatch', 'value')],
-    [State('recordsround', 'value')],
-    [State('recordsresult', 'value')],
-    [State('recordsstreak', 'value')],
-    [State('recordslayout', 'value')],
-)
-def update_records(state, name, start, end, oppo, surface, match, round, result, streak, layout):
-    data = records(name, [start, end], oppo, surface, match, round, result, streak, layout)
-    return data
+
+FILTERS = [State(ui.pick("rec"), "value"), State(ui.pick("rec-opp"), "value"), State("rec-surface", "value"), State("rec-event", "value"), State("rec-round", "value"),
+           State("rec-result", "value"), State("rec-streak", "value"), State("rec-dates", "start_date"), State("rec-dates", "end_date"), State("rec-level", "value")]
+
+
+@callback(Output("rec-page", "data"), Input("rec-prev", "n_clicks"), Input("rec-next", "n_clicks"), *[Input(s.component_id, s.component_property) for s in FILTERS], State("rec-page", "data"),
+          prevent_initial_call=True)
+def turn(_a, _b, *rest):
+    page = rest[-1] or 0
+    return max(0, page - 1) if dash.ctx.triggered_id == "rec-prev" else page + 1 if dash.ctx.triggered_id == "rec-next" else 0
+
+
+def show(value, key):
+    if value is None or value != value:
+        return ""
+    return f"{value:.2f}" if key == "dominance" else f"{value:.1f}" if key in metrics.RATES else f"{int(value)}"
+
+
+@callback(Output("rec-table", "children"), Output("rec-summary", "children"), Output("rec-where", "children"), Output("rec-prev", "disabled"), Output("rec-next", "disabled"),
+          Input("rec-page", "data"), Input("rec-columns", "value"), *[Input(s.component_id, s.component_property) for s in FILTERS])
+def search(page, columns, *chosen):
+    if not chosen[0]:
+        return html.P("Choose a player to start."), [], "", True, True
+    f = queries.records(*chosen)
+    n = len(f)
+    page = min(page or 0, max(0, (n - 1) // PAGE))
+    part = f.iloc[page * PAGE:(page + 1) * PAGE]
+    if columns == "all":
+        part = metrics.with_rates(part)
+    rows = []
+    for i, r in enumerate(part.to_dict("records"), page * PAGE + 1):
+        rows.append({"i": i, "day": ui.day(r["day"]), "event": dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"],
+                     "surface": r["surface"], "round": r["round"], "wl": html.Span("Won" if r["won"] else "Lost", className="won" if r["won"] else "lost"), "opp": ui.player_link(r["opp_id"], r["opp_name"]),
+                     "opp_rank": show(r["opp_rank"], ""), "rank": show(r["rank"], ""), "score": r["score"], "time": f"{int(r['minutes']) // 60}:{int(r['minutes']) % 60:02d}" if r["minutes"] == r["minutes"] and r["minutes"] else ""}
+                    | ({k: show(r[k], k) for k in metrics.RATES} if columns == "all" else {}))
+    real = f[f.status != "W/O"]
+    won, lost = int(real.won.sum()), int((~real.won).sum())
+    tiles = [ui.tile("Matches", f"{len(real):,}"), ui.tile("Won-lost", ui.record(won, lost), ui.pct(100 * won / (won + lost)) if won + lost else None), ui.tile("Titles", int((f.won & (f["round"] == "F") & (f.tier != "D")).sum())),
+             ui.tile("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
+             ui.tile("Average time", f"{int(real.minutes.mean()) // 60}h {int(real.minutes.mean()) % 60:02d}m" if real.minutes.notna().any() else "–")]
+    where = f"{page * PAGE + 1:,} to {page * PAGE + len(part):,} of {n:,}, newest first" if n else "No matches fit these filters"
+    return ui.table(FULL if columns == "all" else LITE, rows, numeric=NUMBERS) if n else None, tiles, where, page == 0, (page + 1) * PAGE >= n
+
+
+@callback(Output("rec-file", "data"), Input("rec-csv", "n_clicks"), *FILTERS, prevent_initial_call=True)
+def download(clicks, *chosen):
+    if not clicks or not chosen[0]:
+        raise dash.exceptions.PreventUpdate
+    f = metrics.with_rates(queries.records(*chosen))
+    name = queries.player(chosen[0])["name"]
+    keep = ["day", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES]
+    return dcc.send_data_frame(f[keep].rename(columns={"day": "date", "opp_name": "opponent"}).to_csv, f"tennisvis {name}.csv", index=False, float_format="%.4g", date_format="%Y-%m-%d")

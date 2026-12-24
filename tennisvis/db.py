@@ -13,24 +13,28 @@ from functools import lru_cache
 import duckdb
 
 GRACE = 120     # seconds a replaced store stays open for queries that are still running
+AT_ONCE = 2     # queries running together; the others wait. More would exceed DuckDB's memory limit and fail
 
 
 class Store:
     """One DuckDB connection with a view per table. `views` maps a table name to its SQL."""
 
-    def __init__(self, views: dict[str, str], version: str, threads=2, memory="160MB"):
+    def __init__(self, views: dict[str, str], version: str, threads=1, memory="128MB"):
         self.version = version
+        self.gate = threading.BoundedSemaphore(AT_ONCE)
         self.con = duckdb.connect(config={"threads": threads, "memory_limit": memory})
         for name, sql in views.items():
             self.con.execute(f'create view "{name}" as {sql}')
 
     def rows(self, sql, params=()):
-        cur = self.con.cursor().execute(sql, list(params))
-        names = [d[0] for d in cur.description]
-        return [dict(zip(names, r, strict=True)) for r in cur.fetchall()]
+        with self.gate, self.con.cursor() as cur:
+            cur.execute(sql, list(params))
+            names, found = [d[0] for d in cur.description], cur.fetchall()
+        return [dict(zip(names, r, strict=True)) for r in found]
 
     def frame(self, sql, params=()):
-        return self.con.cursor().execute(sql, list(params)).df()
+        with self.gate, self.con.cursor() as cur:
+            return cur.execute(sql, list(params)).df()
 
 
 _lock = threading.RLock()

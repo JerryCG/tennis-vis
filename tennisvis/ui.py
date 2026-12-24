@@ -1,14 +1,75 @@
-"""Small building blocks shared by every page."""
+"""Building blocks shared by every page."""
 
-from dash import dcc, html
+import datetime as dt
+from urllib.parse import urlencode
 
-GRAPH_CONFIG = {"displaylogo": False, "responsive": True,
-                "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d"]}
+import dash
+import pandas as pd
+from dash import ALL, MATCH, Input, Output, State, callback, dcc, html
 
+from . import queries
+from .charts import theme
+from .countries import country_name
+
+GRAPH_CONFIG = {"displaylogo": False, "responsive": True, "showSendToCloud": False, "displayModeBar": "hover",
+                "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "sendDataToCloud"]}
+TOUR_NAMES = {"M": "Men", "W": "Women"}
+
+
+# ---- text ----
+
+def day(d):
+    return "" if d is None or pd.isna(d) else pd.Timestamp(d).strftime("%d %b %Y").lstrip("0")
+
+
+def as_date(d):
+    return None if not d else pd.Timestamp(d).date()
+
+
+def pct(x, digits=1):
+    return "–" if x is None or pd.isna(x) else f"{x:.{digits}f}%"
+
+
+def record(w, lo):
+    return f"{int(w):,}-{int(lo):,}"
+
+
+def rank_text(rank, kind="official"):
+    """Estimated ranks say how sure they are: exact in the top 10, "~23" to 50, a band after that."""
+    if rank is None or pd.isna(rank):
+        return "–"
+    rank = int(rank)
+    if kind != "estimated" or rank <= 10:
+        return str(rank)
+    if rank <= 50:
+        return f"~{rank}"
+    low = max(51, (rank - 1) // 10 * 10 + 1)
+    return f"{low}-{low + 9 if low > 51 else 60}"
+
+
+def age(dob, on=None):
+    if dob is None or pd.isna(dob):
+        return None
+    return int(((pd.Timestamp(on) if on else pd.Timestamp(dt.date.today())) - pd.Timestamp(dob)).days / 365.25)
+
+
+# ---- links ----
+
+def player_link(pid, name, **kw):
+    return dcc.Link(name or "Unknown", href=f"/player/{pid}", **kw) if pid else (name or "Unknown")
+
+
+def url(path, **query):
+    query = {k: v for k, v in query.items() if v not in (None, "")}
+    return path + ("?" + urlencode(query) if query else "")
+
+
+# ---- layout ----
 
 def graph(id=None, figure=None, **kw):
     extra = {"id": id} if id else {}
-    return dcc.Graph(figure=figure or {}, config=GRAPH_CONFIG, **extra, **kw)
+    kw.setdefault("style", {"height": "440px"})     # without a height the card collapses until the chart arrives
+    return dcc.Graph(figure=figure if figure is not None else theme.empty("Loading…"), config=GRAPH_CONFIG, **extra, **kw)
 
 
 def field(label, control, size=""):
@@ -22,8 +83,12 @@ def filters(*controls):
     return html.Div(controls, className="filters", role="group")
 
 
-def card(*children, wide=False):
-    return html.Section(children, className="card wide" if wide else "card")
+def card(*children, wide=False, **kw):
+    return html.Section(children, className="card wide" if wide else "card", **kw)
+
+
+def heading(title, lede=None):
+    return html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="heading")
 
 
 def tile(label, value, sub=None):
@@ -33,16 +98,91 @@ def tile(label, value, sub=None):
     return html.Div(parts, className="tile")
 
 
-def table(columns, rows, numeric=()):
+def table(columns, rows, numeric=(), id=None):
     """Plain HTML table. columns: {key: heading}; rows: list of dicts."""
     def cls(k):
         return "num" if k in numeric else None
+
+    def cell(v):
+        return "" if v is None or (isinstance(v, float) and pd.isna(v)) else v
     head = html.Thead(html.Tr([html.Th(h, className=cls(k), scope="col") for k, h in columns.items()]))
-    body = html.Tbody([html.Tr([html.Td("" if r.get(k) is None else r[k], className=cls(k)) for k in columns])
-                       for r in rows])
-    return html.Div(html.Table([head, body], className="data"), className="scroll")
+    body = html.Tbody([html.Tr([html.Td(cell(r.get(k)), className=cls(k)) for k in columns]) for r in rows])
+    return html.Div(html.Table([head, body], className="data", **({"id": id} if id else {})), className="scroll", tabIndex=0)
 
 
 def table_view(columns, rows, numeric=(), label="Show the numbers"):
     """The accessible twin of a chart: same data, as a table, folded away by default."""
     return html.Details([html.Summary(label), table(columns, rows, numeric)], className="table-view")
+
+
+def numbers(fig):
+    """The table twin of a bar chart, read from the figure itself so the two cannot disagree."""
+    traces = [t for t in fig.data if t.type == "bar"]
+    if not traces:
+        return None
+    flat = traces[0].orientation == "h"
+    names = {str(i): (t.name or "Value") for i, t in enumerate(traces)}
+    out = {}
+    for i, t in enumerate(traces):
+        labels, values = (t.y, t.x) if flat else (t.x, t.y)
+        shown = t.text if t.text is not None else [None] * len(values)
+        for k, v, s in zip(labels, values, shown, strict=False):
+            v = s if s not in (None, "") else (f"{v:,.1f}".removesuffix(".0") if isinstance(v, (int, float)) and pd.notna(v) else "")
+            out.setdefault(str(k), {"_": str(k)})[str(i)] = v
+    rows = list(out.values())
+    return table_view({"_": ""} | names, rows[::-1] if flat else rows, numeric=set(names))
+
+
+# ---- controls ----
+
+def tour_switch(id, value="M"):
+    return field("Tour", dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in TOUR_NAMES.items()], value=value, inline=True, className="switch"), "auto")
+
+
+def choice(id, options, value=None, placeholder=None, clearable=True, **kw):
+    """A dropdown. options: list, or {value: label}."""
+    opts = [{"label": v, "value": k} for k, v in options.items()] if isinstance(options, dict) else [{"label": str(o), "value": o} for o in options]
+    return dcc.Dropdown(id=id, options=opts, value=value, placeholder=placeholder or "All", clearable=clearable, searchable=len(opts) > 8, **kw)
+
+
+def pick(name, tour=""):
+    """The id of a player picker, for use in callbacks."""
+    return {"type": "player", "name": name, "tour": tour if tour is ALL else tour or ""}
+
+
+def _options(found, typed=""):
+    out = []
+    for r in found:
+        years = f"{r['first_season'] or '?'}–{r['last_season'] or '?'}"
+        out.append({"label": html.Span([r["name"], html.Span(f" {TOUR_NAMES[r['tour']][0]} · {r['ioc'] or '–'} · {years}", className="hint")]),
+                    "value": r["player_id"], "search": f"{typed} {r['name']}"})
+    return out
+
+
+def player_picker(name, value=None, multi=False, tour="", placeholder="Type a name", extra=()):
+    chosen = value if isinstance(value, list) else [value] if value else []
+    found = list(queries.players(c for c in chosen if c not in dict(extra)).values())
+    found += [r for r in queries.search("", tour or None, 30) if r["player_id"] not in chosen]
+    fixed = [{"label": label, "value": v, "search": label} for v, label in extra]
+    return dcc.Dropdown(id=pick(name, tour), options=fixed + _options(found), value=value, multi=multi, placeholder=placeholder,
+                        clearable=multi or bool(extra) or value is None, maxHeight=360, debounce=False)
+
+
+@callback(Output({"type": "player", "name": MATCH, "tour": MATCH}, "options"), Input({"type": "player", "name": MATCH, "tour": MATCH}, "search_value"),
+          State({"type": "player", "name": MATCH, "tour": MATCH}, "value"), State({"type": "player", "name": MATCH, "tour": MATCH}, "options"),
+          prevent_initial_call=True)
+def _search(typed, value, options):
+    typed = (typed or "").strip()
+    if len(typed) < 2:
+        raise dash.exceptions.PreventUpdate
+    fixed = [o for o in options or [] if isinstance(o["label"], str)]
+    chosen = [v for v in (value if isinstance(value, list) else [value]) if v and v not in {o["value"] for o in fixed}]
+    tour = dash.callback_context.triggered_id["tour"] or None
+    found = queries.search(typed, tour, 40)
+    ids = {r["player_id"] for r in found}
+    kept = [r for i, r in queries.players(chosen).items() if i not in ids]
+    return fixed + _options(kept) + _options(found, typed)
+
+
+def flag_name(ioc):
+    return country_name(ioc) if ioc else "Country unknown"

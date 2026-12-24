@@ -7,6 +7,7 @@
 """
 
 import argparse
+import contextlib
 import json
 import shutil
 import sys
@@ -16,10 +17,8 @@ from pathlib import Path
 
 def yield_memory():
     """On Linux, make this process the first to be stopped if memory runs out, never the web server."""
-    try:
+    with contextlib.suppress(OSError):
         Path("/proc/self/oom_score_adj").write_text("1000")
-    except OSError:
-        pass
 
 
 def update(args):

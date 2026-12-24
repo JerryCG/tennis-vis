@@ -1,0 +1,363 @@
+"""Every question the pages ask of the data. Pages never write SQL themselves."""
+
+import datetime as dt
+from functools import lru_cache, partial, wraps
+from threading import Lock
+
+from . import db, live
+
+TOUR = ("G", "F", "M", "O", "500", "250", "T", "D")     # tour-level matches, as counted in official records
+BIG = ("G", "F", "M", "O")                              # the titles TennisVis has always counted
+OPEN_ERA = dt.date(1968, 4, 22)
+SLAMS = ("Australian Open", "Roland Garros", "Wimbledon", "US Open")
+GROUPS = {
+    "Big2": ("M104925", "M104745"), "Big3": ("M104925", "M104745", "M103819"), "Big4": ("M104925", "M104745", "M103819", "M104918"),
+}
+TOPS = {f"Top{n}": n for n in (10, 20, 30, 40, 50, 100)}
+
+
+def frozen(x):
+    """Lists, also nested ones, as tuples: only those can be cache keys."""
+    return tuple(map(frozen, x)) if isinstance(x, (list, tuple)) else x
+
+
+class Once:
+    """One result, worked out by the first caller while others who want the same wait for it."""
+
+    def __init__(self):
+        self.lock, self.done, self.value = Lock(), False, None
+
+    def get(self, work):
+        with self.lock:
+            if not self.done:
+                self.value, self.done = work(), True
+            return self.value
+
+
+def cached(fn=None, *, keep=128):
+    """Remember the last `keep` results until the data changes. Callers must not modify what they get.
+    Lists are passed on as tuples. Also used on whole callbacks, so popular views cost almost nothing."""
+    if fn is None:
+        return partial(cached, keep=keep)
+    slots = lru_cache(maxsize=keep)(lambda *key: Once())
+    seen = None
+
+    @wraps(fn)
+    def outer(*args, **kwargs):
+        nonlocal seen
+        args, version = tuple(map(frozen, args)), db.current().version
+        if version != seen:         # new data: free the memory of the old results
+            slots.cache_clear()
+            seen = version
+        return slots(version, args, tuple(sorted(kwargs.items()))).get(lambda: fn(*args, **kwargs))
+    outer.cache_clear = slots.cache_clear
+    return outer
+
+
+def _marks(values):
+    return ",".join("?" * len(values))
+
+
+# ---- players ----
+
+@cached
+def search(text="", tour=None, limit=40):
+    """Players whose name contains every typed word, best known first. Accents do not matter."""
+    words = text.replace("-", " ").split()
+    where = ["strip_accents(lower(replace(name,'-',' '))) like '%' || strip_accents(lower(?)) || '%'" for _ in words]
+    params = list(words)
+    if tour:
+        where.append("tour=?")
+        params.append(tour)
+    return db.rows(f"select player_id, tour, name, ioc, first_season, last_season, dob from players {'where ' + ' and '.join(where) if where else ''} "
+                   f"order by weight desc nulls last, name limit {int(limit)}", *params)
+
+
+@cached
+def player(pid):
+    found = db.rows("select * from players where player_id=?", pid)
+    return found[0] if found else None
+
+
+def players(ids):
+    """{id: row} in the order given, skipping unknown ids."""
+    got = {i: player(i) for i in dict.fromkeys(ids or [])}
+    return {i: r for i, r in got.items() if r}
+
+
+@cached
+def ratings(pid):
+    """{surface: row}; 'All' is the overall rating."""
+    return {r["surface"]: r for r in db.rows("select surface, rating, played, peak, peak_date, last_date from ratings where player_id=?", pid)}
+
+
+@cached
+def rank_history(pid):
+    """Weekly ranks as a frame with date, rank, points, kind. Estimated men's lists follow the official ones."""
+    return db.frame("""select date, rank, points, 'official' kind from ranks where player_id=?
+        union all select date, rank, points, kind from estimates where player_id=? order by date""", pid, pid)
+
+
+@cached(keep=12)       # the largest results, up to a few MB each
+def career(pid):
+    """Every match of one player with opponent and event, oldest first."""
+    f = db.frame("""select a.*, e.name event, e.full_name, e.label, e.indoor, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand
+        from apps a left join events e using(event_id) left join players o on o.player_id=a.opp_id
+        where a.player_id=? order by a.start, a.round_no, a.match_num""", pid)
+    f["day"] = f.played.fillna(f.start)
+    return f
+
+
+@cached
+def by_season(pid):
+    return db.frame("select * from seasons where player_id=? order by season", pid)
+
+
+@cached
+def titles_of(pid):
+    """Titles won, oldest first."""
+    return db.rows("""select e.event_id, e.season, e.name, e.tier, e.label, e.surface, e.start, e.final_score, p.name finalist, e.finalist_id
+        from events e left join players p on p.player_id=e.finalist_id where e.champion_id=? and e.counts order by e.start""", pid)
+
+
+# ---- rankings ----
+
+@cached
+def list_dates(tour):
+    return [r["date"] for r in db.rows("select date from top where tour=? union select date from estimates where tour=? order by 1", tour, tour)]
+
+
+def nearest_list(tour, day):
+    """The last ranking list on or before a date."""
+    dates = list_dates(tour)
+    return max((d for d in dates if d <= day), default=dates[0])
+
+
+@cached
+def ranking(tour, day, top=100):
+    """One list with player details."""
+    return db.rows("""select t.rank, t.points, t.kind, p.player_id, p.name, p.ioc, p.dob, p.elo, p.birthplace, p.lat, p.lon from
+        (select player_id, rank, points, 'official' kind from top where tour=? and date=? union all
+         select player_id, rank, points, kind from estimates where tour=? and date=?) t
+        join players p using(player_id) where t.rank<=? order by t.rank, p.name""", tour, day, tour, day, top)
+
+
+@cached
+def country_counts(tour):
+    """{year: {country: players in the Top 100}} from the first list of each year."""
+    out = {}
+    for r in db.rows("""with a as (select player_id, date from top where tour=? union all select player_id, date from estimates where tour=?),
+              d as (select min(date) date from a group by year(date))
+            select year(date) y, ioc, count(*) n from a join d using(date) join players using(player_id) where ioc is not null group by all order by all""", tour, tour):
+        out.setdefault(r["y"], {})[r["ioc"]] = r["n"]
+    return out
+
+
+@cached
+def race(tour, top=10):
+    """The first list of each month with points, plus the newest: for the ranking race."""
+    rows = db.rows("""with a as (select player_id, date, rank, points, 'official' kind from top where tour=? and rank<=? and points is not null
+              union all select player_id, date, rank, points, kind from estimates where tour=? and rank<=?),
+            d as (select min(date) date from a group by date_trunc('month', date) union select max(date) from a)
+        select a.date, a.player_id, a.rank, a.points, a.kind, p.name from a join d using(date) join players p using(player_id) order by a.date, a.rank, p.name""",
+                   tour, top, tour, top)
+    return rows
+
+
+@cached
+def weeks_at_top(tour, limit=20):
+    """Weeks at No. 1, 1973 (men) or 1987 (women) onwards. Early lists were not weekly, so a list counts
+    until the next one. The rankings were frozen from 23 March to 9 August (women) or 23 August (men) 2020."""
+    thaw = dt.date(2020, 8, 24) if tour == "M" else dt.date(2020, 8, 10)
+    return db.rows("""with lists as (select date, lead(date) over(order by date) until from
+              (select distinct date from top where tour=? union select distinct date from estimates where tour=?)),
+            leaders as (select player_id, date from top where tour=? and rank=1 union all select player_id, date from estimates where tour=? and rank=1),
+            spans as (select player_id, date, (coalesce(until, date+7)-date)/7.0
+              - case when date<=date '2020-03-23' and until>date '2020-03-23' then (least(until, ?)-date '2020-03-23')/7.0
+                     when date>date '2020-03-23' and date<? then (least(until, ?)-date)/7.0 else 0 end led from leaders join lists using(date))
+        select player_id, p.name, round(sum(led))::int n, min(date) since, max(date) until from spans join players p using(player_id)
+        group by 1,2 having n>0 order by n desc limit ?""", tour, tour, tour, tour, thaw, thaw, thaw, limit)
+
+
+# ---- titles and leaderboards ----
+
+@cached
+def slam_titles(tour, open_era=True):
+    return db.rows("""select e.champion_id player_id, p.name, p.ioc, e.name slam, e.season, e.start, e.final_score, q.name finalist, p.dob
+        from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
+        where e.tour=? and e.tier='G' and e.counts and e.start>=? order by e.start""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1))
+
+
+@cached
+def title_counts(tour, first, last, surface=None):
+    """Titles by player and level."""
+    return db.rows("""select champion_id player_id, p.name, count(*) filter(tier='G') slams, count(*) filter(tier='F') finals,
+          count(*) filter(tier='M') masters, count(*) filter(tier='O') olympics, count(*) total,
+          count(*) filter(tier in ('G','F','M','O')) big
+        from events e join players p on p.player_id=champion_id
+        where e.tour=? and counts and season between ? and ? and (?::text is null or surface=?) group by 1,2""", tour, first, last, surface, surface)
+
+
+BOARDS = {
+    "wins": ("Match wins", "sum(wins)", "{:,.0f}", None),
+    "win_pct": ("Win percentage", "100.0*sum(wins)/sum(wins+losses)", "{:.1f}%", "sum(wins+losses)"),
+    "top10": ("Wins over Top 10 players", "sum(top10_wins)", "{:,.0f}", None),
+    "slam_wins": ("Grand Slam match wins", "sum(wins) filter(tier='G')", "{:,.0f}", None),
+    "finals": ("Finals played", "sum(finals)", "{:,.0f}", None),
+    "deciders": ("Deciding sets won", "100.0*sum(deciders_won)/sum(deciders)", "{:.1f}%", "sum(deciders)"),
+    "breakers": ("Tie-breaks won", "100.0*sum(breakers)/sum(breakers+opp_breakers)", "{:.1f}%", "sum(breakers+opp_breakers)"),
+    "aces": ("Aces", "sum(ace)", "{:,.0f}", None),
+    "ace_pct": ("Ace rate", "100.0*sum(ace)/sum(svpt)", "{:.1f}%", "sum(served)"),
+    "hold": ("Service games held", "100.0*(1-sum(bp_faced-bp_saved)/sum(sv_games))", "{:.1f}%", "sum(served)"),
+    "break": ("Return games won", "100.0*sum(opp_bp_faced-opp_bp_saved)/sum(opp_sv_games)", "{:.1f}%", "sum(served)"),
+    "hours": ("Hours on court", "sum(minutes)/60.0", "{:,.0f}", None),
+}
+
+
+@cached
+def board(kind, tour, first, last, surface=None, minimum=100, limit=10):
+    """Leaders in one statistic at tour level. Rates need `minimum` matches (or sets, for the set statistics)."""
+    _, value, _, base = BOARDS[kind]
+    keep = f"having {base}>=?" if base else "having ?>=0"
+    return db.rows(f"""with s as (select player_id, {value} as value, sum(wins)::int as wins, sum(losses)::int as losses from seasons
+            where player_id like ? and tier in {TOUR} and season between ? and ? and (?::text is null or surface=?) group by 1 {keep})
+        select s.*, p.name from s join players p using(player_id) where value is not null order by value desc, s.wins desc limit ?""",
+                   tour + "%", first, last, surface, surface, minimum, limit)
+
+
+# ---- Elo ----
+
+@cached
+def elo_now(tour, surface="All", limit=100, days=365):
+    """Current ratings of players with 20 rated matches, at least five of them in the last `days` days."""
+    return db.rows("""with active as (select player_id from apps where season>=2025 and status<>'W/O'
+              and start >= (select max(last_date) from ratings) - ?::int group by 1 having count(*)>=5)
+        select r.player_id, p.name, p.ioc, p.dob, r.rating, r.played, r.peak, r.last_date, p.rank_now, p.rank_kind
+        from ratings r join players p using(player_id) join active using(player_id)
+        where p.tour=? and r.surface=? and r.played>=20 order by r.rating desc limit ?""", days, tour, surface, limit)
+
+
+@cached
+def elo_peaks(tour, surface="All", limit=25):
+    return db.rows("""select r.player_id, p.name, r.peak, r.peak_date from ratings r join players p using(player_id)
+        where p.tour=? and r.surface=? and r.peak is not null order by r.peak desc limit ?""", tour, surface, limit)
+
+
+def elo_chance(mine, theirs, tour, best_of=3):
+    """Chance of winning from two ratings."""
+    factor = live.meta()["calibration"].get(f"{tour}{best_of or 3}", live.meta()["calibration"][f"{tour}3"])["factor"]
+    return 1 / (1 + 10 ** (-factor * (mine - theirs) / 400))
+
+
+def win_chance(a, b, surface=None, best_of=3):
+    """Chance that a beats b, from their Elo ratings scaled to fit results since 2015."""
+    ra, rb = ratings(a), ratings(b)
+    if "All" not in ra or "All" not in rb:
+        return None
+    gap = ra["All"]["rating"] - rb["All"]["rating"]
+    if surface in ra and surface in rb:         # half overall, half this surface
+        gap = (gap + ra[surface]["rating"] - rb[surface]["rating"]) / 2
+    return elo_chance(gap, 0, a[0], best_of)
+
+
+# ---- tournaments ----
+
+@cached
+def tournaments(tour):
+    """Tournaments with at least five editions, the biggest first."""
+    return db.rows("""select name, count(*) n, min(season) first, max(season) last, mode(tier) tier from events
+        where tour=? and counts and champion_id is not null group by name having count(*)>=5
+        order by case arg_max(tier,start) when 'G' then 1 when 'F' then 2 when 'M' then 3 when 'O' then 4 when '500' then 5 when '250' then 6 else 7 end, n desc""", tour)
+
+
+@cached
+def editions(tour, name):
+    return db.rows("""select e.event_id, e.season, e.start, e.surface, e.label, e.final_score, e.draw_size, e.champion_id, p.name champion, p.ioc,
+          e.finalist_id, q.name finalist from events e left join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
+        where e.tour=? and e.name=? and e.counts order by e.start desc""", tour, name)
+
+
+@cached
+def draw(event_id):
+    """Matches of one event, winner first, in round order."""
+    return db.rows("""select a.round, a.round_no, a.match_num, a.score, a.minutes, a.player_id, a.opp_id, a.seed, a.opp_seed, a.elo, a.opp_elo, w.name, l.name opp_name,
+          w.ioc, l.ioc opp_ioc from apps a left join players w on w.player_id=a.player_id left join players l on l.player_id=a.opp_id
+        where a.event_id=? and a.won order by a.round_no, a.match_num""", event_id)
+
+
+@cached
+def latest_champions(limit=8):
+    return db.rows("""select e.tour, e.name, e.label, e.surface, e.start, e.final_score, e.champion_id, p.name champion, p.ioc, e.finalist_id, q.name finalist, e.event_id
+        from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
+        where e.counts and e.season>=2025 order by e.start desc, case tier when 'G' then 1 when 'F' then 2 when 'M' then 3 else 4 end, e.name limit ?""", limit)
+
+
+@cached
+def biggest_upsets(limit=8, days=120):
+    """Recent tour wins that the Elo ratings thought least likely."""
+    return db.rows(f"""select a.player_id, p.name, a.opp_id, o.name opp_name, a.elo, a.opp_elo, a.score, a.round, a.start, e.name event, e.event_id, left(a.player_id,1) tour, a.best_of
+        from apps a join events e using(event_id) join players p on p.player_id=a.player_id join players o on o.player_id=a.opp_id
+        where a.won and a.season>=2025 and a.status='' and a.tier in ('G','F','M','O','500','250') and a.elo is not null and a.opp_elo is not null
+          and a.start >= (select max(start) from events where tier in {TOUR}) - ?::int
+        order by a.opp_elo-a.elo desc limit ?""", days, limit)
+
+
+# ---- match search ----
+
+EVENT_GROUPS = {"GS": "Grand Slams", "1000": "ATP / WTA 1000", "Finals": "Tour Finals", "Olympics": "Olympics", "500": "500", "250": "250", "Team": "Team events"}
+_GROUP_TIER = {"GS": "G", "1000": "M", "Finals": "F", "Olympics": "O", "500": "500", "250": "250", "Team": "D"}
+
+
+def records(pid, opponent=None, surface=None, event=None, round_=None, result=None, streak=None, start=None, end=None, level="tour"):
+    """Matches of a player that meet every condition, newest first. Works on the cached career, so it answers in milliseconds."""
+    f = career(pid)
+    f = f[f.status != "W/O"] if streak else f
+    if level == "tour":
+        f = f[f.tier.isin(TOUR)]
+    if start:
+        f = f[f.day >= start]
+    if end:
+        f = f[f.day <= end]
+    if opponent in GROUPS:
+        f = f[f.opp_id.isin(GROUPS[opponent])]
+    elif opponent in TOPS:
+        f = f[f.opp_rank <= TOPS[opponent]]
+    elif opponent:
+        f = f[f.opp_id == opponent]
+    if surface:
+        f = f[f.surface == surface]
+    if event in _GROUP_TIER:
+        f = f[f.tier == _GROUP_TIER[event]]
+    elif event:
+        f = f[f.event == event]
+    if round_:
+        f = f[f["round"] == round_]
+    if result:
+        f = f[f.won == result.lower().endswith("win")]
+        if result.startswith("Tie-break"):       # decided in a tie-break
+            f = f[f.score.fillna("").str.contains(r"7-6\S*$|\[\d+-\d+\]$")]
+    if streak and len(f):
+        hit = f.won if streak == "Longest Wins" else ~f.won
+        run = (~hit).cumsum()[hit]
+        if run.empty:
+            return f.iloc[0:0]
+        sizes = run.value_counts()
+        best = max(sizes[sizes == sizes.max()].index)       # the most recent of the longest runs
+        f = f.loc[run.index[run == best]]
+    return f.iloc[::-1]
+
+
+# ---- regressions ----
+
+@cached
+def features(tour, minimum=100):
+    """One row per player: career rates at tour level plus body data."""
+    return db.frame(f"""select p.name, p.height, p.hand, p.backhand, p.best_rank, p.slams, p.titles, p.elo_peak, s.* exclude(player_id), s.player_id from (
+          select player_id, sum(wins+losses)::int matches, 100.0*sum(wins)/sum(wins+losses) win_pct, 100.0*sum(ace)/sum(svpt) ace, 100.0*sum(df)/sum(svpt) df,
+            100.0*sum(first_in)/sum(svpt) first_in, 100.0*sum(first_won)/sum(first_in) first_won, 100.0*sum(second_won)/sum(svpt-first_in) second_won,
+            100.0*(sum(opp_svpt)-sum(opp_first_won+opp_second_won))/sum(opp_svpt) return_won,
+            100.0*(sum(first_won+second_won)+sum(opp_svpt)-sum(opp_first_won+opp_second_won))/sum(svpt+opp_svpt) points_won,
+            (sum(opp_svpt)-sum(opp_first_won+opp_second_won))/sum(opp_svpt)/((sum(svpt)-sum(first_won+second_won))/sum(svpt)) dominance,
+            100.0*sum(bp_saved)/nullif(sum(bp_faced),0) bp_saved, 100.0*sum(opp_bp_faced-opp_bp_saved)/nullif(sum(opp_bp_faced),0) bp_won,
+            100.0*sum(breakers)/nullif(sum(breakers+opp_breakers),0) breakers, 100.0*sum(deciders_won)/nullif(sum(deciders),0) deciders
+          from seasons where tier in {TOUR} and season>=1991 group by 1 having sum(served)>=?) s join players p using(player_id) where p.tour=?""", minimum, tour)

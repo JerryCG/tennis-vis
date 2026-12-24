@@ -11,6 +11,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -24,7 +25,7 @@ log = logging.getLogger("tennisvis.live")
 EVERY = 12 * 3600
 RETRY = 3600
 STAMP = re.compile(r"^\d{8}-\d{6}$")
-READY = "ready"         # an empty file written last, so a half-written folder is never used
+READY = "ready"         # written last and naming the base it was built from, so a half-written folder is never used
 
 
 def _meta(folder):
@@ -32,8 +33,8 @@ def _meta(folder):
 
 
 def builds():
-    """Finished live builds made from the current base, newest first."""
-    if not LIVE.exists():
+    """Finished live builds made from the current base, newest first. TENNISVIS_DATA=base ignores them, for tests."""
+    if not LIVE.exists() or os.environ.get("TENNISVIS_DATA") == "base":
         return []
     found = [d for d in LIVE.iterdir() if STAMP.match(d.name) and (d / READY).exists()]
     base = _meta(BASE / "recent")["built"]
@@ -88,13 +89,20 @@ def prune(keep=2):
             shutil.rmtree(old, ignore_errors=True)
 
 
-def _loop():
+def _loop(recycle):
+    born = time.monotonic()
     time.sleep(5)       # let the server answer its first requests
     while True:
         wait = EVERY
         try:
             newest = next(iter(builds()), None)
             age = time.time() - (newest / READY).stat().st_mtime if newest else EVERY
+            if age >= EVERY and recycle and time.monotonic() - born > RETRY / 2:
+                # The build needs about 300 MB, which a worker full of cached pages does not leave free on a
+                # 512 MB server. So ask gunicorn for a fresh worker, which then updates in its first seconds.
+                log.info("refresh: due, starting a fresh worker first")
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
             if age >= EVERY:
                 log.info("refresh: %s", "new data is live" if refresh() else "no change")
             else:
@@ -108,12 +116,13 @@ def _loop():
 _started = threading.Lock()
 
 
-def start():
-    """Start the refresh thread once per process. TENNISVIS_OFFLINE=1 turns it off."""
+def start(recycle=False):
+    """Start the refresh thread once per process. TENNISVIS_OFFLINE=1 turns it off.
+    recycle: replace the worker before each later refresh. Only for servers that restart their workers."""
     if os.environ.get("TENNISVIS_OFFLINE") == "1" or not _started.acquire(blocking=False):
         return
     logging.basicConfig(level=logging.INFO)
-    threading.Thread(target=_loop, daemon=True, name="refresh").start()
+    threading.Thread(target=_loop, args=(recycle,), daemon=True, name="refresh").start()
 
 
 db.configure(open_store)

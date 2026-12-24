@@ -26,8 +26,15 @@ TABLES = ["apps", "events", "seasons", "ratings", "players", "estimates"]
 WORK = RAW / "_work"
 
 
+EMPTY_TYPES = {"played": "date", "indoor": "varchar"}       # columns the archive never fills
+
+
 def _write(con, query, path, group=60_000):
     path.parent.mkdir(parents=True, exist_ok=True)
+    # A column without a single value has no type of its own, and Parquet would pass that on to the site.
+    untyped = [c for c, kind, *_ in con.execute(f"describe {query}").fetchall() if kind.strip('"') == "NULL"]
+    if untyped:
+        query = f"select * replace ({', '.join(f'{c}::{EMPTY_TYPES[c]} as {c}' for c in untyped)}) from ({query})"
     con.execute("set preserve_insertion_order=true")
     con.execute(f"copy ({query}) to '{Path(path).as_posix()}' (format parquet, compression zstd, compression_level 12, row_group_size {group})")
     con.execute("set preserve_insertion_order=false")
@@ -123,10 +130,33 @@ def assemble():
     con = common.connect()
     common.load_maps(con)
     meta = finish(con, new, new / "recent", fresh=[], source="archive")
-    if BASE.exists():
-        shutil.rmtree(BASE)
-    new.rename(BASE)
+    replace_folder(new, BASE)
     return meta
+
+
+def replace_folder(new, target, patience=20):
+    """Put `new` in the place of `target`. The old folder is deleted only after the new one is in place.
+    Windows refuses to move files that are open, and virus scanners hold new files for a moment, so try again."""
+    old = target.with_name(target.name + ".old")
+    shutil.rmtree(old, ignore_errors=True)
+
+    def move(a, b):
+        for left in range(patience, -1, -1):
+            try:
+                return a.rename(b)
+            except PermissionError:
+                if not left:
+                    raise SystemExit(f"{a} is in use. Stop the running site and try again. The new data is in {new}.") from None
+                time.sleep(1)
+    if target.exists():
+        move(target, old)
+    try:
+        move(new, target)
+    except SystemExit:
+        if old.exists():
+            old.rename(target)
+        raise
+    shutil.rmtree(old, ignore_errors=True)
 
 
 def _load_recent(con, base):

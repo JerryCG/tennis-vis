@@ -99,10 +99,10 @@ def events(con, tour, wide, out):
             t as (select ev.*, s.series, s.level, coalesce(tnum(ev.raw_id),'') tid from ev
               left join s on ev.src in ('main','amateur','chall') and ev.raw_level<>'C' and s.tid=tnum(ev.raw_id) and ev.season between s.y0 and s.y1),
             u as (select *, {MEN_TIER} tier from t)
-            select *, {MEN_NAME} as name from u""")
+            select *, replace(trim({MEN_NAME}), 'Atp Cup', 'ATP Cup') as name from u""")
     else:
         con.execute(f"""create or replace temp table ev2 as
-            with t as (select *, {WOMEN_NAME} as name from ev)
+            with t as (select *, trim({WOMEN_NAME}) as name from ev)
             select *, {WOMEN_TIER} tier from t""")
     label = """case
         when tier='G' then 'Grand Slam' when tier='O' then 'Olympics' when tier='D' then 'Team event' when tier='Q' then 'Qualifying'

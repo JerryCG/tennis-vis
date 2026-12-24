@@ -5,7 +5,7 @@ description = "Interactive visualisation of professional tennis careers"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-  "dash>=4.0,<5",
+  "dash[compress]>=4.0,<5",
   "duckdb>=1.4",
   "gunicorn>=23; sys_platform != 'win32'",
   "numpy>=2.0",
@@ -26,8 +26,9 @@ pythonpath = ["."]
 
 [tool.ruff]
 line-length = 160
-extend-exclude = ["archive"]
+extend-exclude = ["archive", "*.ipynb"]
 output-format = "concise"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501", "E402"]       # long SQL lines; imports after setting the environment

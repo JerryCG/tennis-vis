@@ -1,0 +1,37 @@
+name: weekly health check
+
+# Fails, and so sends an email to the repository owner, when the site is down, its data has stopped
+# updating, or a source has changed in a way the pipeline does not understand.
+# GitHub pauses scheduled workflows after 60 days without a commit; the Actions page offers to resume them.
+
+on:
+  schedule:
+    - cron: "23 6 * * 2"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tests/site_health.py https://tennis-vis.onrender.com
+
+  # A full update with real downloads, inside a server as small as Render's.
+  sources:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - run: bash tests/server.sh
+        env:
+          EXPECT_REFRESH: "1"
+      - run: python -m tennisvis check --fresh-days 75

@@ -1,137 +1,89 @@
-# Run this app with `python app.py` and
-# visit http://127.0.0.1:8050/ in your web browser.
-
 import dash
-from dash import html, dcc
-import plotly.express as px
-import plotly.graph_objects as go
-from dash.dependencies import Input, Output
-import pandas as pd
 import numpy as np
-from sklearn.linear_model import LinearRegression
+import plotly.graph_objects as go
+from dash import Input, Output, callback, html
 
-# load txt files
-def load_txt(file):
-    with open(file, 'r', encoding='utf-8-sig') as f:
-        attributes = f.readline()[:-1].split(',')
-        df = pd.DataFrame([line[:-1].split(',') for line in f], columns = attributes)
-    f.close()
-    return df
+from tennisvis import queries, ui
+from tennisvis.charts import theme
 
-# load ds file
-df = load_txt('m/ds/atpdsselected.txt')
-attrs = ['Weight (kg)', 'Height (cm)', 'Right-Left-Handed', 'Two-One-Backhanded', 'Matches', 'Wins', 'Losses', 'Winning Ratio', 'Ace (%)', 'Double Fault (%)', '1st Serve In (%)', '1st Serve Win (%)', '2nd Serve Win (%)', 'Total Points Win (%)', 'Return Points Win (%)', 'Dominant Rate']
-for attr in attrs:
-    df[attr] = pd.to_numeric(df[attr])
+dash.register_page(__name__, name="DSTennis", title="DSTennis: what goes with winning | TennisVis")
+FEATURES = {
+    "win_pct": "Matches won (%)", "points_won": "Total points won (%)", "dominance": "Dominance ratio", "ace": "Aces (%)", "df": "Double faults (%)", "first_in": "First serves in (%)",
+    "first_won": "First-serve points won (%)", "second_won": "Second-serve points won (%)", "return_won": "Return points won (%)", "bp_saved": "Break points saved (%)", "bp_won": "Break points won (%)",
+    "breakers": "Tie-breaks won (%)", "deciders": "Deciding sets won (%)", "height": "Height (cm)", "matches": "Matches", "titles": "Titles", "elo_peak": "Best Elo rating", "log_rank": "Best ranking (log)",
+}
 
-# define simple linear regression function
-def slr(y, x):
-    model = LinearRegression()
-    X = df[x].values.reshape(-1, 1)
-    model.fit(X, df[y])
 
-    x_range = np.linspace(X.min(), X.max(), 100)
-    y_range = model.predict(x_range.reshape(-1, 1))
+def layout(**_):
+    return html.Div([
+        ui.heading("DSTennis", "What goes with winning? Simple regressions across players, one dot or one bar at a time."),
+        ui.filters(ui.tour_switch("ds-tour"), ui.field("At least this many matches with statistics", ui.choice("ds-min", [50, 100, 200, 300], 100, clearable=False), "auto")),
+        html.Div([
+            ui.card(html.H2("One factor"), ui.filters(ui.field("Explain", ui.choice("ds-y", FEATURES, "win_pct", clearable=False)), ui.field("With", ui.choice("ds-x", FEATURES, "dominance", clearable=False))),
+                    ui.graph("ds-one", style={"height": "500px"}), html.P(id="ds-one-note", className="note")),
+            ui.card(html.H2("Several factors together"), ui.filters(ui.field("Explain", ui.choice("ds-y2", FEATURES, "win_pct", clearable=False)),
+                                                                   ui.field("With", ui.choice("ds-x2", FEATURES, ["ace", "df", "first_in", "second_won", "return_won"], multi=True), "wide")),
+                    ui.graph("ds-many", style={"height": "500px"}), html.P(id="ds-many-note", className="note")),
+        ], className="grid"),
+        html.P("These are associations across players, not effects: players who serve better also differ in other ways. Each player counts once, whatever the length of the career.", className="note"),
+    ], className="stack")
 
-    fig = px.scatter(df, x=x, y=y, hover_name='Player', opacity=0.65)
-    fig.add_traces(go.Scatter(x=x_range, y=y_range, name="{} = {:.2f} + {:.2f} * {} (R^2 = {:.4f})".format(y, model.intercept_, model.coef_[0], x, model.score(X, df[y]))))
 
-    fig.update_layout(
-        title_text = y + ' ~ ' + x,
-        xaxis_title = x,
-        yaxis_title = y,
-        showlegend = True,
-        template = 'plotly_dark',
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1
-        )
-    )
-    
-    return fig
+@queries.cached
+def data(tour, least):
+    f = queries.features(tour, least).copy()
+    f["log_rank"] = np.log(f.best_rank.astype(float))
+    return f
 
-# define multiple linear regression function
-def mlr(y, x):
-    try:
-        X = df[x]
-        model = LinearRegression()
-        model.fit(X, df[y])
 
-        colors = ['Positive' if c > 0 else 'Negative' for c in model.coef_]
+def ols(y, x):
+    """Least squares with an intercept. Returns coefficients, robust (HC1) standard errors and R squared."""
+    x = np.column_stack([np.ones(len(y)), x])
+    if len(y) <= x.shape[1] or np.linalg.matrix_rank(x) < x.shape[1]:
+        return None
+    inv = np.linalg.inv(x.T @ x)
+    b = inv @ x.T @ y
+    e = y - x @ b
+    v = inv @ (x.T * e ** 2) @ x @ inv * len(y) / (len(y) - x.shape[1])
+    spread = ((y - y.mean()) ** 2).sum()
+    return b, np.sqrt(np.diag(v)), 1 - (e ** 2).sum() / spread if spread else np.nan
 
-        fig = px.bar(
-            x=X.columns, y=model.coef_, color=colors,
-            color_discrete_sequence=['gold', 'skyblue'],
-            labels=dict(x='Feature', y='Linear coefficient'),
-            title='R^2 = {:.4f}'.format(model.score(X, df[y])),
-        )
-    except:
-        fig = go.Figure()
 
-    fig.update_layout(
-        showlegend = True,
-        template = 'plotly_dark',
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.02,
-            xanchor="right",
-            x=1
-        )
-    )
-    return fig
+@callback(Output("ds-one", "figure"), Output("ds-one-note", "children"), Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y", "value"), Input("ds-x", "value"))
+@queries.cached(keep=40)
+def one(tour, least, y, x):
+    f = data(tour, least).dropna(subset=list({x, y}))
+    fit = ols(f[y].to_numpy(float), f[[x]].to_numpy(float)) if x != y else None
+    if fit is None:
+        return theme.empty("Choose two different measures."), ""
+    b, se, r2 = fit
+    fig = go.Figure(go.Scatter(x=f[x], y=f[y], mode="markers", text=f.name, name="Players", marker=dict(color=theme.SERIES[0], size=9, opacity=0.75, line=dict(color=theme.CARD, width=1)),
+                               hovertemplate="<b>%{text}</b><br>" + FEATURES[x] + ": %{x:.4~g}<br>" + FEATURES[y] + ": %{y:.4~g}<extra></extra>"))
+    ends = np.array([f[x].min(), f[x].max()], float)
+    fig.add_scatter(x=ends, y=b[0] + b[1] * ends, mode="lines", name="Fitted line", line=dict(color=theme.SERIES[1], width=2.5), hoverinfo="skip")
+    theme.style(fig, x=FEATURES[x], y=FEATURES[y], height=500, legend=True)
+    note = f"{FEATURES[y]} = {b[0]:.2f} + {b[1]:.3f} × {FEATURES[x]}. Robust standard error {se[1]:.3f}, R² {r2:.2f}, {len(f)} players."
+    return fig, note
 
-# create page
-dash.register_page(__name__, name = 'DSTennis')
 
-layout = html.Div(children=[
-    html.Div(children=[
-        # section for slr
-        html.Div(children=[
-            html.Br(),
-            html.Div(children=[
-                dcc.Dropdown(id="slry", options = attrs,  value = 'Winning Ratio', placeholder = 'Dependent Variable',clearable = False, style = {'background-color': 'rgb(17,17,17)'}),
-                dcc.Dropdown(id="slrx", options = attrs, value = 'Dominant Rate', placeholder = 'Independent Variable', clearable = False, style = {'background-color': 'rgb(17,17,17)'}),
-            ]
-            ),
-            dcc.Graph(id='slr', figure = slr('Winning Ratio', 'Dominant Rate')),
-        ], className='column2'
-        ),
-        # section for mlr
-        html.Div(children=[
-            html.Br(),
-            html.Div(children=[
-                dcc.Dropdown(id="mlry", options = attrs,  value = 'Winning Ratio', placeholder = 'Dependent Variable',clearable = False, style = {'background-color': 'rgb(17,17,17)'}),
-                dcc.Dropdown(id="mlrx", options = attrs, value = ['Ace (%)', '1st Serve In (%)', '2nd Serve Win (%)', 'Return Points Win (%)', 'Double Fault (%)'], placeholder = 'Independent Variable', clearable = False, multi = True,style = {'background-color': 'rgb(17,17,17)'}),
-            ]
-            ),
-            dcc.Graph(id='mlr', figure = mlr('Winning Ratio', ['Ace (%)', '1st Serve In (%)', '2nd Serve Win (%)', 'Return Points Win (%)', 'Double Fault (%)'])),
-        ], className='column2'
-        ),
-    ], style = {'text-align': 'center'}, className='row3'
-    ), 
-]
-)
-
-# slr
-@dash.callback(
-    Output('slr', 'figure'),
-    [Input('slry', 'value')],
-    [Input('slrx', 'value')],
-)
-def update_slr(y, x):
-    fig = slr(y, x)
-    return fig
-
-# mlr
-@dash.callback(
-    Output('mlr', 'figure'),
-    [Input('mlry', 'value')],
-    [Input('mlrx', 'value')],
-)
-def update_mlr(y, x):
-    fig = mlr(y, x)
-    return fig
+@callback(Output("ds-many", "figure"), Output("ds-many-note", "children"), Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y2", "value"), Input("ds-x2", "value"))
+@queries.cached(keep=40)
+def many(tour, least, y, xs):
+    xs = [x for x in xs or [] if x != y]
+    if not xs:
+        return theme.empty("Choose at least one factor."), ""
+    f = data(tour, least).dropna(subset=[y, *xs])
+    x = f[xs].to_numpy(float)
+    fit = ols(f[y].to_numpy(float), (x - x.mean(0)) / np.where(x.std(0) > 0, x.std(0), 1)) if len(f) else None
+    if fit is None:
+        return theme.empty("These factors overlap completely, so their roles cannot be told apart."), ""
+    b, se, r2 = fit
+    order = np.argsort(-np.abs(b[1:]))
+    fig = go.Figure(go.Scatter(
+        x=b[1:][order], y=[FEATURES[xs[i]] for i in order], mode="markers", marker=dict(size=12, color=theme.SERIES[0]), error_x=dict(type="data", array=1.96 * se[1:][order], color=theme.SERIES[0], thickness=2.5, width=0),
+        customdata=(b - 1.96 * se)[1:][order], hovertemplate="%{y}<br><b>%{x:.2f}</b>, 95% interval %{customdata:.2f} to %{meta}<extra></extra>", meta=None, text=[f"{v:.2f}" for v in (b + 1.96 * se)[1:][order]]))
+    fig.update_traces(hovertemplate="%{y}<br><b>%{x:.2f}</b>, 95% interval %{customdata:.2f} to %{text}<extra></extra>")
+    fig.add_vline(x=0, line=dict(color=theme.AXIS, width=1.5))
+    theme.style(fig, x=f"Change in {FEATURES[y].lower()} when the factor is one standard deviation higher", height=500, legend=False)
+    fig.update_yaxes(autorange="reversed", tickfont=dict(color=theme.INK, size=14), showgrid=False, ticksuffix="  ")
+    return fig, f"Dots are coefficients with the other factors held fixed, lines are 95% intervals (robust). R² {r2:.2f}, {len(f)} players."

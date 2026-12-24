@@ -11,10 +11,9 @@ from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from .. import __version__
 from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
 
-AGENT = f"tennisvis/{__version__}"
+AGENT = "data-updater/1.0"        # deliberately generic: do not name the project or its owner here
 
 
 def download(url: str, dest: Path, *, retries=3, timeout=60) -> str:

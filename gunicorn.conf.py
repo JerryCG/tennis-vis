@@ -15,6 +15,15 @@ graceful_timeout = 25       # Render kills the process 30 s after asking it to s
 accesslog = "-"
 
 
+def post_fork(server, worker):
+    # glibc keeps a memory pool per thread, up to 8 per core, and rarely gives them back. Two are enough here.
+    try:
+        import ctypes
+        ctypes.CDLL(None).mallopt(-8, 2)        # M_ARENA_MAX
+    except (OSError, AttributeError):
+        pass
+
+
 def post_worker_init(worker):
     from tennisvis import live
-    live.start()
+    live.start(recycle=True)
