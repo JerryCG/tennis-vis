@@ -21,7 +21,8 @@
 
 /* ---- the answer ---- */
 .stack > .rec-summary { margin-top: 12px; }
-.rec-summary:empty { min-height: 340px; }
+.rec-summary:empty { min-height: 390px; }
+@media (min-width: 761px) { .rec-form .field > :is(label, .label):last-child { margin-bottom: 55px; } }
 .rec-summary h2 { margin: 0; font-size: clamp(27px, 2.7vw, 38px); line-height: 1.12; text-wrap: pretty; }
 .rec-summary h2 a { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 6px; transition: color .2s; }
 .rec-summary h2 a:hover { color: var(--accent); }
