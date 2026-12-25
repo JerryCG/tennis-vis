@@ -4,11 +4,6 @@
 .ds-least .dash-dropdown { width: 268px; }
 
 /* questions to try */
-.ds-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ds-try > span { margin-right: 12px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
-.ds-try button { padding: 5px 15px 6px; min-height: 40px; border: 1px solid var(--rim); border-radius: 99px; background: none; color: var(--ink); font-size: 16px; white-space: nowrap; cursor: pointer; transition: background-color .2s, border-color .2s; }
-.ds-try button:hover { background: var(--veil); border-color: var(--gold); }
-.ds-try button[aria-pressed=true] { background: var(--picked); border-color: var(--picked); color: var(--accent); font-weight: 600; }
 
 /* a question with menus in it */
 .ds-question { font: 600 clamp(25px, 2.35vw, 33px)/1.4 var(--title); font-variant-numeric: lining-nums; color: var(--ink); text-wrap: balance; }
@@ -59,20 +54,16 @@
 
 @media (min-width: 761px) { .ds-gaps .cut .rest { display: table-row; } .ds-gaps .show-all { display: none; } }        /* the short lists are for phones */
 @media (max-width: 1000px) { .field.ds-least { flex: none; width: 268px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-@media (max-width: 1180px) { .ds-try { gap: 8px 6px; } .ds-try > span { margin-right: 4px; } .ds-try button { padding-inline: 10px; font-size: 15px; } }
 @media (max-width: 1099px) {
   .ds-two { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 32px; }
   .ds-factors { order: -1; } .ds-factors .fold-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 15px 32px; } .ds-factors .field + .field { margin: 0; } .ds-factors .field:last-child { grid-column: 1 / -1; }
 }
 @media (max-width: 760px) {
   .ds-least { order: 2; }
-  .ds-try { flex-wrap: nowrap; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); overflow-x: auto; scrollbar-width: none; }
-  .ds-try > span { margin-right: 6px; } .ds-try button { flex: none; min-height: 42px; }
   .ds-pills label { min-height: 42px; }
   .ds-menu .dash-dropdown { min-height: 40px; } .ds-question { line-height: 1.55; }
   #ds-page summary { padding: 8px 0; }
 }
 @media print {
   .card.ds-card { break-inside: auto; } .ds-main, .ds-gaps > div { break-inside: avoid; }
-  .ds-try, .ds-pills label:not(:has(:checked)), .ds-factors .field:not(:has(:checked)), .ds-side > .field:not(:has(.dash-dropdown-value-item)) { display: none; }
 }

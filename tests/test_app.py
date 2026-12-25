@@ -81,7 +81,7 @@ def test_the_browser_knows_the_same_limits():
     """assets/chart-map.js repeats two values of tennisvis/config.py."""
     code = (Path(site.app.config.assets_folder) / "chart-map.js").read_text(encoding="utf-8")
     assert f"date > '{config.OFFICIAL_END}'" in code and f"r.rank <= {config.ESTIMATES['sure']} ?" in code
-    assert [ui.rank_text(r, "estimated") for r in (1, 3, 4, 10, 50, 51, 97)] == ["1", "3", "~4", "~10", "~50", "51-60", "91-100"] and ui.rank_text(4) == "4"
+    assert [ui.rank_text(r, "estimated") for r in (1, 5, 6, 10, 50, 51, 97)] == ["1", "5", "~6", "~10", "~50", "51-60", "91-100"] and ui.rank_text(4) == "4"
 
 
 def test_every_font_has_its_licence():
@@ -114,11 +114,6 @@ def test_older_and_newer_matches():
     assert press("rec-page.data", older + ".n_clicks", rec_page=2, buttons={older: 1})["rec-page"]["data"] == 3
     newer = '{"at":"foot","by":-1,"type":"rec-turn"}'
     assert press("rec-page.data", newer + ".n_clicks", rec_page=2, buttons={newer: 1})["rec-page"]["data"] == 1
-
-
-def test_a_new_player_joins_the_others_on_stats():
-    pick = '{"name":"stats","tour":"","type":"player"}'
-    assert [p for p in press("..st-slots.data...{", pick + ".value", st_slots=[MEN[0], MEN[1]], picked=MEN[2])["st-slots"]["data"] if p] == MEN
 
 
 @pytest.mark.parametrize("name,args", [

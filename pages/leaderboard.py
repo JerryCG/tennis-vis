@@ -6,6 +6,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import queries, ui
 from tennisvis.charts import moving
+from tennisvis.config import OFFICIAL_END
 
 dash.register_page(__name__, name="Leaderboard", title="Leaderboard: the best at everything | TennisVis")
 FIRST = 1877
@@ -200,10 +201,10 @@ def notes(kind, tour, years, surface, level, guessed=False):
         out.append("The 500 and 250 levels exist since 2009.")
     if kind == "weeks":
         out.append("A list counts until the next one, and the 2020 freeze is left out.")
-        out.append("The last official list is from 8 Jun 2026." + (" Striped weeks after it are estimated." if guessed else "") if men
-                   else "Our lists run from Jan 1987 to 8 Jun 2026, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
+        out.append(f"The last official list is from {ui.day(OFFICIAL_END)}." + (" Striped weeks after it are estimated." if guessed else "") if men
+                   else f"Our lists run from Jan 1987 to {ui.day(OFFICIAL_END)}, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
     elif kind == "top10":
-        out.append("Needs ranking lists, which began in 1973." if men else f"Needs ranking lists, and ours for women begin in 1987{' and end on 8 Jun 2026' if last >= 2026 else ''}.")
+        out.append("Needs ranking lists, which began in 1973." if men else f"Needs ranking lists, and ours for women begin in 1987{f' and end on {ui.day(OFFICIAL_END)}' if last >= 2026 else ''}.")
     elif kind in STARTS and kind not in TITLES:
         out.append(f"These numbers start in {STARTS[kind]['M']} for men and {STARTS[kind]['W']} for women, so earlier players are missing or incomplete."
                    + ("" if men or "ace" not in kind or first >= 2016 else " Many women’s matches before 2016 have none."))

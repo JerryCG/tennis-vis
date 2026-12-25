@@ -108,7 +108,7 @@
     return d.ready = { tour: d.tour, places: d.places, players, countries, lists, last: lists.length - 1 };
   }
   /* As ui.rank_text() in Python: exact for the first three, then about, then a range. This and the day of the last official list above are the values of tennisvis/config.py. */
-  const rankText = r => !r.guess || r.rank <= 3 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
+  const rankText = r => !r.guess || r.rank <= 5 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
 
   /* What the map shows now, for the charts that follow it. */
   const now = { data: null, t: 0, focus: null, fns: new Set(), map: null, tell() { this.fns.forEach(f => f()); } };

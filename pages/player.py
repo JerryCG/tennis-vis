@@ -8,6 +8,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 from tennisvis import live, queries, ui
 from tennisvis.charts import career as charts
 from tennisvis.charts import moving
+from tennisvis.config import OFFICIAL_END
 
 
 def title(pid=None, **_):
@@ -20,11 +21,6 @@ BACKHANDS = {"1": "one-handed backhand", "2": "two-handed backhand"}
 SHORT = {"Australian Open": "AO", "Roland Garros": "RG", "Wimbledon": "Wimb.", "US Open": "US"}
 FEW = 20        # a career of so many matches is shown as a list, without charts
 ALL = "All matches"     # one name for the way to every match of the player
-
-
-def playing(p):
-    """Had a match in the year before the newest result."""
-    return bool(p["last_date"]) and p["last_date"] >= queries.year_before(p["tour"])
 
 
 # ---- the head ----
@@ -40,7 +36,7 @@ def years(p):
     if not first:
         return f"{ui.TOUR_NAMES[p['tour']]}’s tennis"
     pro = p["turned_pro"]
-    return (f"{ui.TOUR_NAMES[p['tour']]}’s tennis " + (f"since {first}" if playing(p) else f"in {first}" if first == last else f"{first} to {last}") + (f", professional from {pro}" if pro and pro != first else ""))
+    return (f"{ui.TOUR_NAMES[p['tour']]}’s tennis " + (f"since {first}" if queries.playing(p) else f"in {first}" if first == last else f"{first} to {last}") + (f", professional from {pro}" if pro and pro != first else ""))
 
 
 def born(p):
@@ -49,7 +45,7 @@ def born(p):
     old = ui.age(p["dob"])
     place = (p["birthplace"] or "").removesuffix(f", {ui.flag_name(p['ioc'])}")
     text = f"born {ui.day(p['dob'])}" + (f" in {place}" if place else "")
-    return f"{old} years old, {text}" if playing(p) and old < 60 else text[:1].upper() + text[1:]
+    return f"{old} years old, {text}" if queries.playing(p) and old < 60 else text[:1].upper() + text[1:]
 
 
 def band(p, links=True):
@@ -104,7 +100,7 @@ def tiles(p, won, slams):
     since, weeks = f" since {charts.LISTS[tour]}", {w["player_id"]: w for w in queries.weeks_at_top(tour)}
     if (mine := weeks.get(p["player_id"])) and mine["official"]:
         n, cut = 1 + sum(w["official"] > mine["official"] for w in weeks.values()), lists_missing(p) and since_first(mine["since"], tour)
-        out.append(ui.tile("Weeks at No. 1" + (since if cut else ""), big(mine["official"]), "Older lists are missing" if cut else ("Most" if n == 1 else f"No. {n}") + since + (", to Jun 2026" if playing(p) else "")))
+        out.append(ui.tile("Weeks at No. 1" + (since if cut else ""), big(mine["official"]), "Older lists are missing" if cut else ("Most" if n == 1 else f"No. {n}") + since + (", to Jun 2026" if queries.playing(p) else "")))
     if p["best_rank"]:
         day, better = ui.day(p["best_rank_date"]), p["rank_now"] and p["rank_now"] < p["best_rank"]
         cut = lists_missing(p) and (p["best_rank"] > 1 or since_first(p["best_rank_date"], tour))      # who first led later was never better
@@ -337,7 +333,7 @@ def many(p, f, won, ranks, got, met):
     """The page of a career. Who plays now begins with now, and who has stopped with what was won."""
     pid, here, main = p["player_id"], on_tour(p), f[f.tier.isin(queries.TOUR)] if on_tour(p) else f
     every = ui.url("/records", player=pid, level=None if here else "all")
-    now = playing(p) and int((f.day >= pd.Timestamp(queries.year_before(p["tour"]))).sum()) >= 5
+    now = queries.playing(p) and int((f.day >= pd.Timestamp(queries.year_before(p["tour"]))).sum()) >= 5
     rates = charts.win_rates(main, charts.LISTS[p["tour"]] if before_lists(p) else None)
     figure, elo = charts.rank_line(ranks), charts.elo_lines({p["name"]: f}, p["elo_peak_date"]) if f.elo_after.notna().sum() > FEW else None
 
@@ -359,9 +355,9 @@ def many(p, f, won, ranks, got, met):
 def about_lists(p, ranks, now):
     """One line below the ranking, always: then the chart beside it ends at the same height."""
     if (ranks.kind != "official").any():
-        return "Dotted: estimated from match results. The official lists end on 8 Jun 2026."
+        return f"Dotted: estimated from match results. The official lists end on {ui.day(OFFICIAL_END)}."
     if now:
-        return "The official lists end on 8 Jun 2026."
+        return f"The official lists end on {ui.day(OFFICIAL_END)}."
     if before_lists(p):
         return "Women have been ranked since 1975, but our lists begin in 1987." if lists_missing(p) else "The first ranking list of the men is from 1973."
     return "Every place on the official lists, No. 1 at the top."
@@ -385,7 +381,7 @@ def onward(p, met, small):
         out.append(dcc.Link(f"Career beside {' and '.join(r['name'] for r in beside)}", href=f"{ui.url('/dynamics', tour=tour)}&players={','.join([pid, *[r['id'] for r in beside]])}#careers"))
     if p["slams"]:
         out.append(dcc.Link("Place among the champions", href=ui.url("/", tour=tour, who=pid)))
-    active = None if playing(p) else "all"
+    active = None if queries.playing(p) else "all"
     out.append(dcc.Link(f"All players, {ui.flag_name(p['ioc'])}" if p["ioc"] else "All Players", href=ui.url("/players", tour=tour, country=p["ioc"], active=active)))
     return ui.onward(*out)
 
@@ -469,9 +465,9 @@ def listed(a):
         text = [said] if said else []
         if now:
             text.append("Playing now: a match in the last twelve months. ")
-            text += ["The Top 100 is ", dcc.Link("estimated", href="/about#estimated"), f" for {ui.day(queries.list_dates('M')[-1])}. Lower rankings are official, of 8 Jun 2026."] if any(r["kind"] == "estimated" for r in rows) else ["Rankings are official, of 8 Jun 2026."]
+            text += ["The Top 100 is ", dcc.Link("estimated", href="/about#estimated"), f" for {ui.day(queries.list_dates('M')[-1])}. Lower rankings are official, of {ui.day(OFFICIAL_END)}."] if any(r["kind"] == "estimated" for r in rows) else [f"Rankings are official, of {ui.day(OFFICIAL_END)}."]
         else:
-            text.append(f"Our ranking lists: {charts.LISTS[tour]} to 8 Jun 2026.{f' * Began before {charts.LISTS[tour]}, so a better place may be missing.' if any(map(early, rows)) else ''}")
+            text.append(f"Our ranking lists: {charts.LISTS[tour]} to {ui.day(OFFICIAL_END)}.{f' * Began before {charts.LISTS[tour]}, so a better place may be missing.' if any(map(early, rows)) else ''}")
     else:
         text = ["Try fewer letters, another country or all years."]
     table = people_table(rows, a["order"], now) if rows else None

@@ -43,11 +43,10 @@ def layout(**_):
             Countries="In GeoTennis each player counts for the last country they played for, in all years.",
             Elo=["Every match but walkovers, exhibitions and juniors moves the ratings. The chance of winning a match comes from the gap between two ratings, scaled to fit results since 2015. ", ui.mine("How Elo works", "/elo#how"), "."])),
         section("estimated",
-                html.P(f"The open archive of official rankings ends on {ui.day(OFFICIAL_END)}. After that the men's Top 100 is rebuilt from match results: each player's last official points, plus the points won since, minus those that are older than 52 weeks. "
+                html.P(f"The open archive of official rankings ends on {ui.day(OFFICIAL_END)}. After that the men's Top 100 is rebuilt from match results: each player's last known points, plus the points won since, minus those that are older than 52 weeks. As on the tour, the best 18 results count, and the Slams and most 1000 events are always among them. "
                        "Whenever a match record states a player's ranking, that place is corrected."),
-                html.P(f"We estimated the lists of June 2025 to May 2026 too and compared them with the official ones. {ui.how_sure()} That is why a ~, which means about, stands before places {ESTIMATES['sure'] + 1} to 50, and later places are shown as a range."),
-                html.P(f"Of 100 places in the Top 100, {ESTIMATES['spring']} were exact from January to May 2026. The end of a season is harder, because few matches state a ranking then: on the last lists of 2025 only {ESTIMATES['autumn']} were exact, "
-                       f"and {ESTIMATES['near']} were at most three places off."),
+                html.P(f"We estimated the lists of June 2025 to May 2026 too and compared them with the official ones. {ui.how_sure()} Places 1 to {ESTIMATES['sure']} were right on every list. That is why a ~, which means about, stands before places {ESTIMATES['sure'] + 1} to 50, and later places are shown as a range."),
+                html.P(f"On average {ESTIMATES['exact']} of 100 places in the Top 100 were exact, and nearly all others were at most three places off. The end of a season is harder, because few matches state a ranking then: on such lists {ESTIMATES['few']} of 100 were exact."),
                 html.P(f"Women's rankings are not estimated, so they stop on {ui.day(OFFICIAL_END)}.")),
         section("sources",
                 html.P(["Matches, players and rankings to June 2026 come from ", out("Jeff Sackmann / Tennis Abstract", "https://github.com/JeffSackmann"), ", licensed ", out("CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"),

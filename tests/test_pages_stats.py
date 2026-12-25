@@ -205,7 +205,7 @@ def test_about_has_its_sections_and_dates():
     ids = {x.id for x in walk(body) if isinstance(getattr(x, "id", None), str)}
     assert {"new", "coverage", "estimated", "sources", "made"} <= ids
     text = words(body)
-    assert f"{meta['matches']:,} matches of {meta['players']:,}" in text and "8 June 2026" in text
+    assert f"{meta['matches']:,} matches" in text and f"the names of {meta['players']:,}" in text and "8 Jun 2026" in text
     for name in ("Cormorant Garamond", "Source Sans 3", "Archivo", "Jerry Cheng", "Special thanks to my best friend Jerry Zhang for suggestions", "chengguo@uchicago.edu", "CC BY-NC-SA 4.0"):
         assert name in text
     with open("assets/LICENCES.txt", encoding="utf-8") as f:

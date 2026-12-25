@@ -1,7 +1,7 @@
 """Data for the moving charts that pages fill directly (the larger ones load from tennisvis/feeds.py)."""
 
 # Titles have the same names and colours everywhere: tier -> (name, series colour). All other titles are slot 1.
-LEVELS = {"G": ("Grand Slams", 2), "M": ("1000", 3), "F": ("Tour Finals", 4), "O": ("Olympics", 5)}
+LEVELS = {"G": ("Grand Slams", 2), "M": ("1000 events", 3), "F": ("Tour Finals", 4), "O": ("Olympics", 5)}
 
 
 def bars(rows, value="value", *, slot=1, digits=0, unit="", parts=None, text=None, tip=None, step=38, top=None, empty=None,

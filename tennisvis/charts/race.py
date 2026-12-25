@@ -4,6 +4,7 @@ import datetime as dt
 from collections import Counter, defaultdict
 
 from .. import queries
+from ..config import OFFICIAL_END
 from ..countries import country_name
 from ..feeds import feed, one_of
 from . import theme
@@ -47,7 +48,7 @@ def notes(tour, lists):
                 ["2006-01-09", "2006-08-31", "Points were cut by a third in January 2006"]]
     guess = [r["date"] for r in lists if r["kind"] != "official"]
     if guess:
-        out.append([guess[0], "2100-01-01", "Estimated, official lists end on 8 June 2026"])
+        out.append([guess[0], "2100-01-01", f"Estimated, official lists end on {OFFICIAL_END.day} {OFFICIAL_END:%b %Y}"])
     return out
 
 

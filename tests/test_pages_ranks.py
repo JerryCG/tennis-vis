@@ -89,7 +89,7 @@ def test_estimated_lists_say_so_once():
     if newest > OFFICIAL:
         assert str(ranking("M", None)).count("Estimated") == 1 and "8 Jun 2026" in str(ranking("M", None))
         assert ui.how_sure() in str(ranking("M", None)) and "/about#estimated" in str(ranking("M", None))      # how sure it is, where it is read
-        assert "wrong by up to" in str(page("latest").top_ten("M", "men"))
+        assert ui.how_sure(short=True) in str(page("latest").top_ten("M", "men"))
     assert "~" not in str(ranking("M", str(OFFICIAL)))
     assert "Estimated" not in str(ranking("W", None))
 

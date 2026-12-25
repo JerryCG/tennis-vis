@@ -269,8 +269,9 @@ details.table-view summary { cursor: pointer; color: var(--link); width: fit-con
 .dash-dropdown:hover, .dash-datepicker-input-wrapper:hover { border-color: var(--gold); }
 .dash-dropdown-content, .dash-datepicker-content { background: var(--card); border: 1px solid var(--rim); border-radius: 18px; box-shadow: var(--shade); z-index: 35; font-family: var(--text); }
 /* panels never leave the screen: a calendar that has no room scrolls, and on phones it shows one month, clear of the edge */
-.dash-datepicker-content { max-height: var(--radix-popper-available-height); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.dash-datepicker-content { z-index: 45; max-height: var(--radix-popper-available-height); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 @media (max-width: 760px) { .dash-datepicker-calendar + .dash-datepicker-calendar { display: none; } }
+body:has(.dash-datepicker-content) .dash-dropdown-content { z-index: 46; }       /* the months of a calendar, which itself stands above the bar */
 @media (max-width: 760px), (max-height: 480px) { .dash-datepicker-content, .dash-dropdown-content { margin-right: 12px; } }
 /* fingers: the small cross beside the arrow empties a field. Several names go one by one or with "Deselect All" in the list, one choice gets a cross that a finger can hit */
 @media (pointer: coarse) {

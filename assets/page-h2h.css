@@ -32,7 +32,7 @@
 .hh-pick .dash-dropdown-clear { display: none; }
 .hh-pick .dash-dropdown-trigger-icon { flex: none; box-sizing: border-box; width: 30px; height: 30px; padding: 6px; border: 1px solid var(--edge); border-radius: 50%; fill: var(--gold); color: var(--gold); transition: transform .15s, border-color .2s, background-color .2s; }
 .hh-pick .dash-dropdown:hover .dash-dropdown-trigger-icon { border-color: var(--gold); background: var(--veil); }
-.hh-pick .dash-dropdown-content { min-width: min(370px, 100vw - 2 * var(--side) - 34px); font: 400 17px/1.4 var(--text); color: var(--ink); text-align: left; }
+.hh-pick .dash-dropdown-content { min-width: min(370px, 100vw - 62px); font: 400 17px/1.4 var(--text); color: var(--ink); text-align: left; }
 .hh-who .dash-dropdown-wrapper { display: flex; }
 .hh-who .dash-dropdown { flex: 0 1 auto; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 10px; }
 .hh-who .dash-dropdown-trigger { display: block; min-height: 0; padding: 0; text-align: start; }        /* the button stays beside the last word */

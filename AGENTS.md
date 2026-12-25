@@ -25,6 +25,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 - **An update is rejected.** The message names the failed check. The site keeps its old data, so there is no hurry. Find out whether the source or the check is wrong. Never loosen a check just to make it pass.
 - **A new player is linked to the wrong person, or not linked.** Add a row to `tennisvis/pipeline/maps/tml_players.csv` (TennisMyLife id to player id) and run `update --force --no-download`.
 - **A player has a wrong country, name or birthplace.** Add a row to `maps/player_fixes.csv` or correct `maps/men_profiles.csv`. Then run the two commands of the next point.
+- **Two people share one id, or matches at the age of twelve are missing from a career.** Add a row to `maps/player_moves.csv`: `new_id` is the player's own id, or starts with an N for an unknown namesake. It needs a new base, which adds about 95 MB to the repository, so collect such corrections.
 - **A tournament has a wrong name or level.** The rules are in `tennisvis/pipeline/tiers.py` and `maps/men_series.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
 - **TennisMyLife is gone or has changed its files.** `pipeline/fetch.py` downloads and `pipeline/tml.py` merges. The site runs on the base alone if it must.
 - **The live site is old.** Open `/healthz`: `built` says when the data was made, `checked` when it was last compared with the sources. Then read the host's log for lines from `tennisvis.live`.

@@ -3,6 +3,7 @@ from dash import Input, Output, State, callback, dcc, html
 
 from tennisvis import live, metrics, queries, ui
 from tennisvis.charts import career as charts
+from tennisvis.config import OFFICIAL_END
 
 GREAT = {
     "M": (("M206173", "M207989"), ("M104925", "M104745"), ("M104925", "M103819"), ("M104745", "M103819"), ("M101948", "M101736"), ("M101414", "M101222"), ("M100437", "M100581"), ("M100029", "M100016")),
@@ -125,7 +126,7 @@ def tale(pa, pb):
     add("Best Elo rating", pa["elo_peak"], pb["elo_peak"])
     early = [p["name"] for p in (pa, pb) if unranked(p)]
     lists = f"{'the lists began' if pa['tour'] == 'M' else 'our lists begin'} in {charts.LISTS[pa['tour']]}"
-    note = f" Rankings are left out: {lists}, after the best years of {' and '.join(early)}." if early else " Rankings are from the official lists, to 8 Jun 2026." if pa["rank_now"] or pb["rank_now"] else ""
+    note = f" Rankings are left out: {lists}, after the best years of {' and '.join(early)}." if early else f" Rankings are from the official lists, to {ui.day(OFFICIAL_END)}." if pa["rank_now"] or pb["rank_now"] else ""
     return rows, f"The better number is in colour.{note}"
 
 
@@ -251,7 +252,7 @@ def start(pa, pb):
     return [html.Section([html.Div([picker("h2h-a", "Player", a, b), html.Span("v", className="hh-v"), picker("h2h-b", "Opponent", b, a)], className="hh-choose"),
                           html.P("Choose two different players.", className="hh-story", role="status") if pa and pb else None], className="card hh-board"),
             ui.card(html.H2("Great rivalries"), html.Div([html.Div([html.H3(name), great(tour)]) for tour, name in ui.TOUR_NAMES.items()], className="hh-two")),
-            ui.onward(dcc.Link("The strongest now, by Elo", href="/elo"), dcc.Link("Compare up to eight players", href="/stats"), dcc.Link("The latest champions and upsets", href="/latest"))]
+            ui.onward(ui.mine("The strongest now, by Elo", "/elo"), dcc.Link("Compare up to eight players", href="/stats"), ui.mine("The latest champions and upsets", "/latest"))]
 
 
 def match(pa, pb, asked):

@@ -25,13 +25,14 @@ SLAM_SHORT = {"Australian Open": "AO", "Roland Garros": "RG", "Wimbledon": "WC",
 
 OFFICIAL_END = dt.date(2026, 6, 8)      # the last official ranking lists in the archive. assets/chart-map.js holds the same day
 
-# How sure the men's lists after that day are. Tested on official lists from June 2025 to May 2026: each was estimated from results as if it had not come out.
+# How sure the men's lists after that day are. Measured with tennisvis/pipeline/ranks.py on all official lists from 16 June 2025 to 25 May 2026:
+# each was estimated from the last list half a year or less before, knowing nothing that came later. Measure again after a change of the estimate.
 # Every page that says how sure an estimate is takes the numbers from here, through ui.how_sure().
 ESTIMATES = {
-    "sure": 3,          # places that were right on every list. After them a ~ says "about", and after 50 a range is shown
-    "lists": 37, "right": 36,           # lists, and those with a right Top 10
-    "worst": "the last list of 2025", "wrong": 4, "off": 3,         # places of the Top 10 that were wrong there, and by how much at most
-    "spring": 93, "autumn": 50, "near": 95,         # right places in the Top 100, January to May 2026 and on the last lists of 2025, and those at most three places off there
+    "sure": 5,                          # places that were right on every list. After them a ~ says "about", and after 50 a range is shown
+    "lists": 39, "right": 38,           # lists, and those with a right Top 10
+    "miss": "On the last one of 2025 two neighbours had changed places.",
+    "exact": 97, "few": 92,             # right places in the Top 100 on average: on all lists, and on those with hardly any printed rankings, as at the end of a season
 }
 
 ATTRIBUTION = (

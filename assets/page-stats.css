@@ -61,7 +61,7 @@
 .st-about .tv-key button { display: inline-flex; align-items: center; gap: 7px; margin: -2px -7px; padding: 2px 7px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
 .st-about .tv-key button:hover { background: var(--raised); }
 .st-about .tv-key button[aria-pressed=true] { background: var(--picked); }
-.st-graph { margin-top: auto; }
+.st-card > .graph-box { margin-top: auto; }
 :is(#n-titles, #n-win, #n-form) { min-height: 70px; } #n-match { min-height: 38px; } .st-numbers:not(#t-form) { min-height: 38px; }       /* the words come with the chart: keep their place */
 .st-graph .ytick tspan[style*="14px"] { fill: var(--muted) !important; }       /* the matches behind a hill */
 .st-graph .dash-graph--pending { opacity: 1; }       /* Plotly says "pending" while marks move */

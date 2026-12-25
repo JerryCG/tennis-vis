@@ -12,6 +12,7 @@
 /* the list: the first board of a group carries the name of the group */
 .switch.lb-pick { display: grid; gap: 1px; padding: 0; border: 0; border-radius: 0; }
 .switch.lb-pick label { position: relative; min-height: 30px; padding: 2px 14px; margin: 0; border-radius: 10px; }
+@media (pointer: coarse) { .switch.lb-pick label { min-height: 40px; } }
 .lb-pick label:has([data-group]) { margin-top: 40px; }
 .lb-pick label:first-child { margin-top: 26px; }
 .lb-pick [data-group]::before { content: attr(data-group); position: absolute; left: 14px; bottom: calc(100% + 5px); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--gold); pointer-events: none; }

@@ -53,7 +53,7 @@ def form(player, opponent, surface, event, round_, result, streak, start, end, l
 def chips(player, opponent, surface, event, round_, result, streak, start, end, level):
     """What is set, where its control is out of sight: a touch removes it. With only a player, some searches to try."""
     if not any((opponent, surface, event, round_, result, streak, start, end)) and level == "tour":
-        return [html.Span("Try"), *[html.Button(label, id={"type": "rec-example", "i": i}, className="rec-example", type="button") for i, (label, _) in enumerate(EXAMPLES)]]
+        return [html.Div([html.Span("Try"), *[html.Button(label, id={"type": "rec-example", "i": i}, type="button") for i, (label, _) in enumerate(EXAMPLES)]], className="try")]
     year = whole_year(start, end)
     said = [("event", EVENTS.get(event, event), "mid"), ("surface", surface, "mid"), ("round", ROUNDS.get(round_), "mid"), ("result", RESULTS.get(result), ""), ("streak", f"{STREAKS[streak]} streak" if streak in STREAKS else None, ""),
             ("dates", str(year) if year else f"{ui.day(start) or 'Start'} to {ui.day(end) or 'today'}" if start or end else None, ""), ("level", {"pro": "All professional levels", "all": "All levels"}.get(level), "")]

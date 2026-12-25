@@ -130,7 +130,7 @@ def section(key, tab, finals=False):
         head.append(html.Div([html.Span("Matches in the window", className="label") if key == "form" else None, switch(f"st-{key}", modes, tab), dcc.Checklist(id="st-finals", options=[{"label": "Finals only", "value": "F"}], value=["F"] if finals else [], className="st-finals") if key == "win" else None], className="st-modes"))
     body = [html.Div(id=f"st-{key}-table")] if key in ("versus", "averages") else [
         html.Div(id=f"n-{key}", className="st-about"),
-        dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), html.Div(id=f"t-{key}", className="st-numbers")]
+        html.Div(dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), className="graph-box", style={"minHeight": "430px"}), html.Div(id=f"t-{key}", className="st-numbers")]
     return html.Section([html.Div(head, className="st-head"), *body], className="card st-card" + (" wide" if wide else ""), id=f"at-{key}")
 
 
@@ -294,9 +294,14 @@ def scoreboard(who, frames, slots):
     return html.Table([html.Thead(head), html.Tbody(body)], className="st-board")
 
 
+def counted(f):
+    """The matches that count in a score between two players, as in Head to Head: no walkovers, exhibitions or juniors."""
+    return (f.status != "W/O") & f.tier.isin(queries.PRO)
+
+
 def rivals(f):
     """The opponents met most often: id, name, matches won and played."""
-    met = f[f.status != "W/O"].groupby("opp_id").agg(name=("opp_name", "first"), won=("won", "sum"), played=("won", "size")).sort_values(["played", "won"], ascending=False, kind="stable").head(11)
+    met = f[counted(f)].groupby("opp_id").agg(name=("opp_name", "first"), won=("won", "sum"), played=("won", "size")).sort_values(["played", "won"], ascending=False, kind="stable").head(11)
     return list(met.itertuples())
 
 
@@ -306,7 +311,7 @@ def versus(who, frames, slots):
     head = html.Tr([html.Td(), *[html.Th([dot(slots.index(i)), *called[i]], scope="col") for i in who], html.Th("All", scope="col", className="sum")])
     body = []
     for i, n in who.items():
-        f = frames[n][frames[n].status != "W/O"]
+        f = frames[n][counted(frames[n])]
         cells, both = [], [0, 0]
         for j, m in who.items():
             r = f[f.opp_id == j]

@@ -99,19 +99,19 @@ def layout(**given):
         ui.heading("DSTennis", "What goes with winning. These are links, not causes.", "/ds",
                    ui.field("Players with", ui.choice("ds-min", {int(n): f"{n}+ matches with statistics" for n in LEAST}, least, clearable=False), "ds-least"), ui.tour_switch("ds-tour", tour)),
         dcc.Store(id="ds-small"), html.Div(id="ds-go", hidden=True),
-        html.Div([html.Span("Try"), *[html.Button(text, id={"type": "ds-ask", "i": i}, type="button") for i, (text, *_) in enumerate(ASK)]], className="ds-try", role="group", **{"aria-label": "Questions to try"}),
+        html.Div([html.Span("Try"), *[html.Button(text, id={"type": "ds-ask", "i": i}, type="button") for i, (text, *_) in enumerate(ASK)]], className="try", role="group", **{"aria-label": "Questions to try"}),
         html.Section([
             question("Do ", measure("ds-x", known("x", FEATURES, "dominance"), "First measure"), " and ", measure("ds-y", known("y", FEATURES, "win_pct"), "Second measure"), " go together?"),
             html.Div([
                 html.Div([html.P(id="ds-one-says", className="ds-says"),
                           html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champion"]), html.Span([html.I(className="ds-key"), "Other player"]), html.Span([html.I(className="ds-key fitted"), "What is usual, with its 95% band"])], className="tv-key"),
-                          dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
+                          html.Div(dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), className="graph-box", style={"minHeight": "600px"}), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
                 html.Div([ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name", labels={"no_options_found": "Not here: too few matches with statistics"})), html.Div(id="ds-gaps", className="ds-gaps")], className="ds-side"),
             ], className="ds-two")], className="card ds-card"),
         html.Section([
             question("What counts most for ", measure("ds-y2", y2, "What to explain"), " when all is weighed together?"),
             html.Div([
-                html.Div([html.P(id="ds-many-says", className="ds-says"), dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), html.Div(id="ds-many-note", className="ds-note")], className="ds-main"),
+                html.Div([html.P(id="ds-many-says", className="ds-says"), html.Div(dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), className="graph-box", style={"minHeight": "400px"}), html.Div(id="ds-many-note", className="ds-note")], className="ds-main"),
                 html.Div(ui.fold("Choose the factors", *[html.Div([html.Div(group, className="label"), dcc.Checklist(id={"type": "ds-x2", "group": group}, options=pills(keys, y2), value=[k for k in keys if k in together], className="ds-pills")], className="field")
                                                          for group, keys in GROUPS.items()]), className="ds-side ds-factors"),
             ], className="ds-two")], className="card ds-card"),

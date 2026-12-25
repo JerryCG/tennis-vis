@@ -39,7 +39,7 @@ def record(w, lo):
 
 
 def rank_text(rank, kind="official"):
-    """Estimated ranks say how sure they are: exact for the first three, "~23" to 50, a range after that. assets/chart-map.js does the same."""
+    """Estimated ranks say how sure they are: exact for the first five, "~23" to 50, a range after that. assets/chart-map.js does the same."""
     if rank is None or pd.isna(rank):
         return "–"
     rank = int(rank)
@@ -54,11 +54,8 @@ def rank_text(rank, kind="official"):
 def how_sure(short=False):
     """What tests say about the estimated lists. It stands where such a list is read."""
     e = ESTIMATES
-    if short:
-        return f"Places can be wrong by up to {e['off']}."
-    if e["right"] == e["lists"]:
-        return f"In tests the Top 10 was right on all {e['lists']} lists."
-    return f"In tests the Top 10 was right on {e['right']} of {e['lists']} lists. On {e['worst']}, {e['wrong']} of its places were wrong, by up to {e['off']}."
+    right = f"In tests the Top 10 was right on {e['right']} of {e['lists']} lists."
+    return right if short else f"{right} {e['miss']}"
 
 
 def results():
