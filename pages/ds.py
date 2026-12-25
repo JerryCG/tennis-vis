@@ -1,10 +1,11 @@
+import json
 import math
 import random
 
 import dash
 import numpy as np
 import plotly.graph_objects as go
-from dash import Input, Output, callback, clientside_callback, dcc, html
+from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import queries, ui
 from tennisvis.charts import theme
@@ -22,11 +23,27 @@ MEASURES = {
     "height": ("Height (cm)", None, 10), "matches": ("Matches", None, 100), "titles": ("Titles", None, 10), "elo_peak": ("Best Elo rating", None, 100), "log_rank": ("Best ranking (log)", None, math.log(2)),
 }
 FEATURES = {k: v[0] for k, v in MEASURES.items()}
+GROUPS = {      # of the factors in the second chart
+    "Serve": ("ace", "df", "first_in", "first_won", "second_won"), "Return": ("return_won", "bp_won"), "Big points": ("bp_saved", "breakers", "deciders"), "Player": ("height", "matches"),
+    "Results, which nearly repeat winning": ("win_pct", "points_won", "dominance", "titles", "elo_peak", "log_rank"),
+}
+MEANING = {
+    "dominance": "Dominance ratio: the share of return points won, divided by the share of service points lost. Above 1 usually wins.",
+    "log_rank": "Rankings are on a log scale: from No. 1 to No. 2 is as far as from No. 100 to No. 200.",
+    "elo_peak": "Elo is a strength score that moves after every match.",
+}
+ASK = (("Do small edges win?", "win_pct", "dominance"), ("Does height help the serve?", "ace", "height"), ("Does height hurt the return?", "return_won", "height"),
+       ("Do big servers win more?", "win_pct", "ace"), ("Is the second serve key?", "win_pct", "second_won"))
 LEAST = ("50", "100", "200", "300")       # matches with statistics
 TOGETHER = ["ace", "df", "first_in", "second_won", "return_won"]
 RANKS = [1, 2, 3, 5, 10, 20, 50, 100, 200]
 GRAPH = {"displayModeBar": False, "responsive": True}
-WARNING = "These are associations across players, not effects: players who serve better also differ in other ways. Each player counts once, whatever the length of the career."
+
+
+def name(key):
+    """A measure in the middle of a sentence: "aces", "best Elo rating"."""
+    label = FEATURES[key].split(" (")[0]
+    return label[0].lower() + label[1:]
 
 
 def words(key, change):
@@ -61,16 +78,14 @@ def signed(v, digits):
     return f"{v:+.{digits}f}".replace("-", "−")
 
 
-def switch(id, options, value):
-    return dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in options.items()], value=value, inline=True, className="switch")
+def measure(id, value, label):
+    """A menu inside a question. The unit shows only in its list."""
+    options = [{"label": html.Span([html.Span(name(k), className="ds-name"), html.Span(v[len(name(k)):], className="hint")]), "value": k, "search": v} for k, v in FEATURES.items()]
+    return html.Span([html.Span(label, className="label"), dcc.Dropdown(id=id, options=options, value=value, clearable=False, maxHeight=460)], className="field ds-menu")
 
 
-def measure(id, value):
-    return ui.choice(id, FEATURES, value, clearable=False, maxHeight=460)
-
-
-def section(*children):
-    return html.Section(children, className="card ds-card")
+def question(*parts):
+    return html.Div(parts, role="heading", className="ds-question", **{"aria-level": "2"})
 
 
 def layout(**given):
@@ -78,40 +93,48 @@ def layout(**given):
     def known(key, options, usual):
         return given.get(key) if given.get(key) in options else usual
     tour, least = known("tour", ui.TOUR_NAMES, "M"), int(known("min", LEAST, "100"))
-    together = [k for k in given["x2"].split(",") if k in FEATURES] if given.get("x2") else TOGETHER
+    y2, together = known("y2", FEATURES, "win_pct"), [k for k in given["x2"].split(",") if k in FEATURES] if given.get("x2") else TOGETHER
     options, shown = who(tour, least, (given.get("show") or "").split(","))
-
-    def pickers(*fields):
-        return html.Div(fields, className="filters")
     return html.Div([
-        ui.heading("DSTennis", "What goes with winning? Simple regressions across players, one dot for each.", at="/ds"),
+        ui.heading("DSTennis", "What goes with winning. These are links, not causes.", "/ds",
+                   ui.field("Players with", ui.choice("ds-min", {int(n): f"{n}+ matches" for n in LEAST}, least, clearable=False), "ds-least"), ui.tour_switch("ds-tour", tour)),
         dcc.Store(id="ds-small"), html.Div(id="ds-go", hidden=True),
-        ui.card(ui.filters(ui.tour_switch("ds-tour", tour), html.Div([html.Div("At least this many matches with statistics", className="label"), switch("ds-min", {int(n): n for n in LEAST}, least)], className="field auto"),
-                           ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name"), "wide"))),
-        section(html.H2("One factor"), html.P("Each dot is one player over a whole career. The line is what is usual for that value: dots far above it did better than the factor says.", className="note top"),
-                pickers(ui.field("Explain", measure("ds-y", known("y", FEATURES, "win_pct"))), ui.field("With", measure("ds-x", known("x", FEATURES, "dominance")))),
-                html.P(id="ds-one-says", className="ds-says"),
-                html.Div([html.Div([html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champions"]), html.Span([html.I(className="ds-key"), "Other players"]),
-                                              html.Span([html.I(className="ds-key fitted"), "Fitted line with its 95% band"])], className="tv-key"),
-                                    dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), html.P(id="ds-one-note", className="note")], className="ds-plot"),
-                          html.Div(id="ds-gaps", className="ds-gaps")], className="ds-one")),
-        section(html.H2("Several factors together"), html.P("Many of these go together: good servers win more tie-breaks too. This model compares players who are alike in all the other chosen factors, so each one gets only its own part.", className="note top"),
-                pickers(ui.field("Explain", measure("ds-y2", known("y2", FEATURES, "win_pct")), "ds-explain"),
-                        html.Div([html.Div("With", className="label"), dcc.Checklist(id="ds-x2", options=[{"label": v.removesuffix(" (%)"), "value": k} for k, v in FEATURES.items()], value=together, className="ds-pills")], className="field wide")),
-                html.P(id="ds-many-says", className="ds-says"),
-                dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), html.P(id="ds-many-note", className="note"), html.Div(id="ds-many-table")),
-        html.P(WARNING, className="note ds-warning"),
+        html.Div([html.Span("Try"), *[html.Button(text, id={"type": "ds-ask", "i": i}, type="button") for i, (text, *_) in enumerate(ASK)]], className="ds-try", role="group", **{"aria-label": "Questions to try"}),
+        html.Section([
+            question("Do ", measure("ds-x", known("x", FEATURES, "dominance"), "First measure"), " and ", measure("ds-y", known("y", FEATURES, "win_pct"), "Second measure"), " go together?"),
+            html.Div([
+                html.Div([html.P(id="ds-one-says", className="ds-says"),
+                          html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champion"]), html.Span([html.I(className="ds-key"), "Other player"]), html.Span([html.I(className="ds-key fitted"), "What is usual, with its 95% band"])], className="tv-key"),
+                          dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
+                html.Div([ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name")), html.Div(id="ds-gaps", className="ds-gaps")], className="ds-side"),
+            ], className="ds-two")], className="card ds-card"),
+        html.Section([
+            question("What counts most for ", measure("ds-y2", y2, "What to explain"), " when all is weighed together?"),
+            html.Div([
+                html.Div([html.P(id="ds-many-says", className="ds-says"), dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), html.Div(id="ds-many-note", className="ds-note")], className="ds-main"),
+                html.Div(ui.fold("Choose the factors", *[html.Div([html.Div(group, className="label"), dcc.Checklist(id={"type": "ds-x2", "group": group}, options=pills(keys, y2), value=[k for k in keys if k in together], className="ds-pills")], className="field")
+                                                         for group, keys in GROUPS.items()]), className="ds-side ds-factors"),
+            ], className="ds-two")], className="card ds-card"),
+        ui.onward(dcc.Link("Compare players one by one", href="/stats", id="ds-stats"), dcc.Link("The leaders in every statistic", href="/leaderboard", id="ds-leaders"), dcc.Link("What the data covers", href="/about#coverage")),
     ], className="stack", id="ds-page", **{"data-small": "ds-small"})
 
 
-clientside_callback(        # the address keeps the choices, so a link or the back button brings them back
+def pills(keys, y):
+    return [{"label": FEATURES[k].split(" (")[0], "value": k, "disabled": k == y} for k in keys]
+
+
+clientside_callback(        # the address keeps the choices, so a link or the back button brings them back, and the links at the foot take them along
     """(tour, least, y, x, y2, x2, show) => {
-        if (location.pathname !== '/ds') return;
-        const q = new URLSearchParams(), all = list => [...(list || [])].sort().join(',');
+        const q = new URLSearchParams(), all = lists => lists.flat().filter(Boolean).sort().join(',');
         const given = { tour: [tour, 'M'], min: [least, 100], y: [y, 'win_pct'], x: [x, 'dominance'], y2: [y2, 'win_pct'], x2: [all(x2) || 'none', '""" + ",".join(sorted(TOGETHER)) + """'], show: [(show || []).join(','), ''] };
         for (const [k, [v, usual]] of Object.entries(given)) if (String(v) !== String(usual)) q.set(k, v);
-        TV.note('/ds' + (q.size ? '?' + String(q).replaceAll('%2C', ',') : ''));
-    }""", *[Input(f"ds-{k}", "value") for k in ("tour", "min", "y", "x", "y2", "x2", "show")], prevent_initial_call=True)
+        if (location.pathname === '/ds') TV.note('/ds' + (q.size ? '?' + String(q).replaceAll('%2C', ',') : ''));
+        return ['/stats' + (given.show[0] ? '?players=' + given.show[0] : ''), '/leaderboard' + (tour === 'W' ? '?tour=W' : '')];
+    }""", Output("ds-stats", "href"), Output("ds-leaders", "href"), Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y", "value"), Input("ds-x", "value"), Input("ds-y2", "value"), Input({"type": "ds-x2", "group": ALL}, "value"), Input("ds-show", "value"))
+# a question sets both menus, and the one that is asked now is marked
+clientside_callback("""clicks => { const id = dash_clientside.callback_context.triggered_id; return id && clicks.some(Boolean) ? """ + json.dumps([ask[1:] for ask in ASK]) + """[id.i] : Array(2).fill(dash_clientside.no_update); }""",
+                    Output("ds-y", "value"), Output("ds-x", "value"), Input({"type": "ds-ask", "i": ALL}, "n_clicks"), prevent_initial_call=True)
+clientside_callback("(y, x) => " + json.dumps([ask[1:] for ask in ASK]) + ".map(a => String(a[0] === y && a[1] === x))", Output({"type": "ds-ask", "i": ALL}, "aria-pressed"), Input("ds-y", "value"), Input("ds-x", "value"))
 clientside_callback("() => TV.small()", Output("ds-small", "data"), Input("ds-page", "id"))       # and data-small tells it later changes
 # A click on a dot opens the player. Not on touch screens, where a tap shows the numbers.
 clientside_callback("""click => { const id = click && click.points[0].id; if (id && matchMedia('(hover: hover)').matches) TV.go('/player/' + id); return ''; }""",
@@ -228,7 +251,7 @@ def one(tour, least, y, x, shown=None, small=False):
     f = data(tour, least).dropna(subset=list({x, y}))
     fit = ols(f[y].to_numpy(float), f[[x]].to_numpy(float)) if x != y else None
     if fit is None:
-        return theme.empty("Choose two different measures.", height=height), box, "", "", None
+        return theme.empty("Choose two different measures.", height=height), box, None, None, None
     b, se, r2, v = fit
     f = f.assign(usual=b[0] + b[1] * f[x].astype(float))
     if y == "log_rank":
@@ -280,9 +303,25 @@ def one(tour, least, y, x, shown=None, small=False):
 
     step = MEASURES[x][2]
     sure = abs(b[1]) > 1.96 * se[1]
-    says = ["On average, ", html.B(words(x, step)), " goes with ", html.B(words(y, b[1] * step)), f". The line explains {100 * r2:.0f}% of the differences between these {len(f)} players." + ("" if sure else " So weak a link could also be chance.")]
-    note = f"{FEATURES[y]} = {minus(b[0], 2)} {'+' if b[1] >= 0 else '−'} {abs(b[1]):.3f} × {FEATURES[x]}. Robust standard error {se[1]:.3f}, R² {r2:.2f}, {len(f)} players."
+    says = [html.Strong(answer(r2, sure)), " On average, ", html.B(words(x, step)), " goes with ", html.B(words(y, b[1] * step)), f". The line explains {100 * r2:.0f}% of the differences between these {len(f)} players." + ("" if sure else " So weak a link could also be chance.")]
+    note = [*meanings(x, y), details(f"{FEATURES[y]} = {minus(b[0], 2)} {'+' if b[1] >= 0 else '−'} {abs(b[1]):.3f} × {FEATURES[x]}. Robust standard error {se[1]:.3f}, R² {r2:.2f}, {len(f)} players. {COUNTED}")]
     return fig, box, note, says, gaps(f, y)
+
+
+COUNTED = "Each player counts once, whatever the length of the career, with all tour matches that have statistics."
+
+
+def answer(r2, sure):
+    """How closely two measures go together, in a word."""
+    return "Yes, closely." if r2 >= 0.5 else "Yes." if r2 >= 0.15 else "A little." if r2 >= 0.03 and sure else "Hardly."
+
+
+def meanings(*keys):
+    return [html.P(text, className="note") for k, text in MEANING.items() if k in keys]
+
+
+def details(*lines):
+    return html.Details([html.Summary("The regression"), *[html.P(line, className="note") if isinstance(line, str) else line for line in lines]], className="table-view")
 
 
 def gaps(f, y):
@@ -295,22 +334,24 @@ def gaps(f, y):
     def part(title, rows):
         return html.Div([html.H3(title), ui.table({"p": "Player", "is": "Actual", "u": "Usual", "g": "Gap"}, [
             {"p": ui.player_link(r.player_id, r.name_), "is": show(y, getattr(r, y)), "u": show(y, r.usual), "g": html.B(gap(r.gap), className="ds-gap")} for r in rows.rename(columns={"name": "name_"}).itertuples()],
-            numeric=("is", "u", "g"))])
+            numeric=("is", "u", "g"), first=3, what="players")])
     f = f.sort_values("gap", ascending=ranks)
     return [part("Furthest above the line", f.head(7)), part("Furthest below the line", f.tail(7).iloc[::-1])]
 
 
 # ---- several factors ----
 
-@callback(Output("ds-many", "figure"), Output("ds-many", "style"), Output("ds-many-note", "children"), Output("ds-many-says", "children"), Output("ds-many-table", "children"),
-          Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y2", "value"), Input("ds-x2", "value"), Input("ds-small", "data"))
+@callback(Output("ds-many", "figure"), Output("ds-many", "style"), Output("ds-many-note", "children"), Output("ds-many-says", "children"),
+          Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y2", "value"), Input({"type": "ds-x2", "group": ALL}, "value"), Input("ds-small", "data"))
 @queries.cached(keep=40)
-def many(tour, least, y, xs, small=False):
+def many(tour, least, y, groups, small=False):
+    """groups: the chosen factors, one list for each of GROUPS."""
     if small is None:
         raise dash.exceptions.PreventUpdate
+
     def nothing(text):
-        return theme.empty(text, height=300), {"height": "300px"}, "", "", None
-    xs = [x for x in FEATURES if x in (xs or []) and x != y]
+        return theme.empty(text, height=300), {"height": "300px"}, None, None
+    xs = [x for x in FEATURES if x != y and any(x in (g or ()) for g in groups)]
     if not xs:
         return nothing("Choose at least one factor.")
     f = data(tour, least).dropna(subset=[y, *xs])
@@ -344,20 +385,23 @@ def many(tour, least, y, xs, small=False):
     if small:
         for i, n in zip(rows, names, strict=True):
             fig.add_annotation(x=0, y=i, xref="paper", yref="y", yshift=12, yanchor="bottom", xanchor="left", text=n, showarrow=False, bgcolor=theme.CARD, borderpad=2, font=dict(color=theme.INK, size=15))
-    says = ["Take two players who are alike in the other factors. The one with ", html.B(words(xs[0], sd[0])), " has ", html.B(words(y, b[0])), " on average."] if len(xs) > 1 else ["On average, ", html.B(words(xs[0], sd[0])), " goes with ", html.B(words(y, b[0])), "."]
-    note = f"Dots are the change for one standard deviation, with the other factors held fixed. Bands are 95% intervals (robust); grey ones include zero, so the direction is not clear. R² {r2:.2f}, {len(f)} players."
-    table = ui.table_view({"f": "Factor", "s": "One standard deviation", "b": "Change in " + noun, "i": "95% interval"},
-                          [{"f": FEATURES[k], "s": f"{s:.2f}", "b": signed(v, 2), "i": f"{minus(a, 2)} to {minus(c, 2)}"} for k, s, v, a, c in zip(xs, sd, b, low, high, strict=True)], numeric=("s", "b", "i"))
-    return fig, {"height": f"{height}px"}, note, says, table
+    lead = f"{FEATURES[xs[0]].split(' (')[0]}." if low[0] > 0 or high[0] < 0 else "Nothing clearly."
+    says = [html.Strong(lead), *([" Of two players who are alike in the other factors, the one with ", html.B(words(xs[0], sd[0])), " has ", html.B(words(y, b[0])), " on average."] if len(xs) > 1 else
+                                 [" On average, ", html.B(words(xs[0], sd[0])), " goes with ", html.B(words(y, b[0])), "."])]
+    table = ui.table({"f": "Factor", "s": "One standard deviation", "b": "Change in " + noun, "i": "95% interval"},
+                     [{"f": FEATURES[k], "s": f"{s:.2f}", "b": signed(v, 2), "i": f"{minus(a, 2)} to {minus(c, 2)}"} for k, s, v, a, c in zip(xs, sd, b, low, high, strict=True)], numeric=("s", "b", "i"))
+    note = [html.P("Factors overlap: good servers also win more tie-breaks. Here each one gets only its own part. A dot is the change for a typical step up, one standard deviation, and the band its 95% interval. A grey band includes zero, so the direction is not clear.", className="note"),
+            *meanings(y, *xs), details(f"R² {r2:.2f}, {len(f)} players, robust intervals. {COUNTED}", table)]
+    return fig, {"height": f"{height}px"}, note, says
 
 
-@callback(Output("ds-show", "options"), Output("ds-show", "value"), Input("ds-tour", "value"), Input("ds-min", "value"), dash.State("ds-show", "value"))
+@callback(Output("ds-show", "options"), Output("ds-show", "value"), Input("ds-tour", "value"), Input("ds-min", "value"), State("ds-show", "value"))
 def who(tour, least, shown):
     f = data(tour, least).sort_values(["slams", "titles"], ascending=False)
     ids = set(f.player_id)
     return [{"label": n, "value": i} for i, n in zip(f.player_id, f.name, strict=True)], [i for i in shown or [] if i in ids]
 
 
-@callback(Output("ds-x2", "options"), Input("ds-y2", "value"))
+@callback(Output({"type": "ds-x2", "group": ALL}, "options"), Input("ds-y2", "value"), prevent_initial_call=True)
 def factors(y):
-    return [{"label": v.removesuffix(" (%)"), "value": k, "disabled": k == y} for k, v in FEATURES.items()]
+    return [pills(keys, y) for keys in GROUPS.values()]

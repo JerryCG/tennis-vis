@@ -86,8 +86,8 @@ def test_ds(tour, star):
     for x in ds.MEASURES:
         for y in ("win_pct", "log_rank", "titles"):
             assert len(ds.one(tour, 100, y, x, [star], True)) == 5 == len(ds.one(tour, 300, y, x))
-    for xs in ([], ["ace"], ["ace", "df", "height", "log_rank"]):
-        assert len(ds.many(tour, 100, "win_pct", xs)) == 5 == len(ds.many(tour, 100, "titles", xs, True))
+    for groups in ([[], []], [["ace"], None], [["ace", "df"], ["height", "log_rank"]]):
+        assert len(ds.many(tour, 100, "win_pct", groups)) == 4 == len(ds.many(tour, 100, "titles", groups, True))
 
 
 def test_leaderboard_bars():
@@ -114,7 +114,7 @@ def test_players_page_is_a_way_in():
 
 def test_h2h_fills_in_the_opponent():
     h2h = page("h2h")
-    assert h2h.pair() == ("M104925", "M104745") == h2h.pair(b="M104745")
+    assert h2h.pair() == (None, None) and h2h.pair(b="M104745") == ("M104925", "M104745")
     assert h2h.pair("W200033") == ("W200033", "W200748")
     assert h2h.pair(NOBODY, MEN[0]) == (NOBODY, MEN[0])
 
@@ -357,11 +357,12 @@ def test_an_address_that_names_something_twice(address):
 
 
 def test_ds_reads_its_address():
+    def read(**given):
+        found = {str(getattr(x, "id", None)): x.value for x in page("ds").layout(**given)._traverse() if hasattr(x, "value")}
+        return [found[f"ds-{k}"] for k in ("tour", "min", "y", "x", "y2", "show")], [k for id, value in found.items() if "ds-x2" in id for k in value]
     with site.server.test_request_context("/"):
-        found = {str(getattr(x, "id", None)): x for x in page("ds").layout(tour="W", min="200", y="log_rank", x="height", y2="titles", x2="ace,df,nonsense", show="W216347,M104925")._traverse()}
-        assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x", "y2", "x2", "show")] == ["W", 200, "log_rank", "height", "titles", ["ace", "df"], ["W216347"]]
-        found = {str(getattr(x, "id", None)): x for x in page("ds").layout(tour="X", min="7", y="?", x2="none")._traverse()}
-        assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x2")] == ["M", 100, "win_pct", []]
+        assert read(tour="W", min="200", y="log_rank", x="height", y2="titles", x2="ace,df,nonsense", show="W216347,M104925") == (["W", 200, "log_rank", "height", "titles", ["W216347"]], ["ace", "df"])
+        assert read(tour="X", min="7", y="?", x2="none") == (["M", 100, "win_pct", "dominance", "win_pct", []], [])
 
 
 def test_elo_page_tells_the_truth():

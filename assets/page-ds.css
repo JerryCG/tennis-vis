@@ -1,9 +1,32 @@
-/* DSTennis: two regressions, each with one sentence that says what it found. */
-.ds-says { margin: 4px 0 16px; max-width: 74ch; font-size: clamp(19px, 1.7vw, 23px); line-height: 1.38; color: var(--ink); text-wrap: pretty; }
+/* DSTennis: two questions, each with one sentence that says what the numbers answer. */
+.ds-least { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.field.ds-least > label { margin: 0; font-size: 16px; white-space: nowrap; }
+.ds-least .dash-dropdown { width: 170px; }
+
+/* questions to try */
+.ds-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ds-try > span { margin-right: 12px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.ds-try button { padding: 5px 15px 6px; min-height: 40px; border: 1px solid var(--rim); border-radius: 99px; background: none; color: var(--ink); font-size: 16px; white-space: nowrap; cursor: pointer; transition: background-color .2s, border-color .2s; }
+.ds-try button:hover { background: var(--veil); border-color: var(--gold); }
+.ds-try button[aria-pressed=true] { background: var(--picked); border-color: var(--picked); color: var(--accent); font-weight: 600; }
+
+/* a question with menus in it */
+.ds-question { font: 600 clamp(25px, 2.35vw, 33px)/1.4 var(--title); font-variant-numeric: lining-nums; color: var(--ink); text-wrap: balance; }
+.field.ds-menu { display: inline-block; min-width: 0; }
+.ds-menu > .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ds-menu .dash-dropdown-wrapper { display: inline-block; }
+.ds-menu .dash-dropdown { width: auto; min-height: 0; padding: 0 2px; border: 0; border-bottom: 1px solid var(--gold); border-radius: 0; color: var(--accent); font: inherit; line-height: 1.16; }
+.ds-menu .dash-dropdown:hover { background: var(--veil); }
+.ds-menu .dash-dropdown-trigger { display: flex; align-items: center; gap: 8px; min-height: 0; padding: 0; }
+.ds-menu .dash-dropdown-value .hint { display: none; }
+.ds-menu .dash-dropdown-trigger-icon { flex: none; width: 19px; height: 19px; color: var(--gold); fill: var(--gold); }
+.ds-menu .dash-dropdown-content { min-width: 290px; font: 400 17px/1.4 var(--text); color: var(--ink); }
+.dash-dropdown-option .ds-name { display: inline-block; } .dash-dropdown-option .ds-name::first-letter { text-transform: uppercase; }
+
+.ds-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 392px); gap: 36px; align-items: start; margin-top: 10px; }
+.ds-main { min-width: 0; }
+.ds-says { margin: 0 0 16px; max-width: 96ch; font-size: clamp(18px, 1.5vw, 20.5px); line-height: 1.42; color: var(--ink); text-wrap: pretty; }
 .ds-says b { font-weight: 700; color: var(--accent); }
-.ds-one { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); gap: 32px; align-items: start; }
-.ds-plot { min-width: 0; }
-.ds-card .filters .field:not(.wide) { flex: 0 1 340px; }
 .ds-card .dash-graph .dash-graph--pending { opacity: 1; }       /* Plotly says "pending" while marks move */
 .ds-card .dash-graph[data-dash-is-loading=true] { animation: ds-wait .3s .5s forwards; }       /* the answer is slow */
 @keyframes ds-wait { to { opacity: .5; } }
@@ -16,29 +39,41 @@
 .ds-card .textpoint, #ds-one [class*=tlinks] { animation: ds-show .35s .62s backwards; }       /* names appear when the dots have landed */
 #ds-one .textpoint text { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
 @keyframes ds-show { from { opacity: 0; } }
+.ds-note .table-view .note { max-width: 86ch; }
 
-.ds-gaps { display: grid; gap: 24px; }
+.ds-gaps { display: grid; gap: 22px; margin-top: 22px; }
 .ds-gaps h3 { margin-bottom: 4px; }
 .ds-gaps table.data td { padding-block: 7px; }
 .ds-gaps table.data td:first-child { white-space: normal; }
 .ds-gaps table.data td:nth-child(3) { color: var(--muted); }
 .ds-gap { font-weight: 700; }
-.ds-warning { max-width: 80ch; }
-
-.ds-explain { align-self: flex-start; }
 
 /* factors as buttons: one click puts a factor in or out */
+.ds-factors .field + .field { margin-top: 15px; }
 .ds-pills { display: flex; flex-wrap: wrap; gap: 7px; }
-.ds-pills label { display: inline-flex; align-items: center; margin: 0; padding: 6px 15px; border: 1px solid var(--edge); border-radius: 20px; color: var(--ink); font-size: 16px; line-height: 1.3; cursor: pointer; transition: background-color .2s, border-color .2s; }
+.ds-pills label { display: inline-flex; align-items: center; margin: 0; padding: 5px 14px 6px; border: 1px solid var(--edge); border-radius: 20px; color: var(--ink); font-size: 16px; line-height: 1.3; cursor: pointer; transition: background-color .2s, border-color .2s; }
 .ds-pills label:hover { background: var(--veil); border-color: var(--gold); }
 .ds-pills label:has(input:checked) { background: var(--picked); border-color: var(--picked); color: var(--accent); font-weight: 600; }
 .ds-pills label:has(input:disabled) { color: var(--context); background: none; border-color: var(--line); cursor: default; }
-.ds-pills label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 1px; }
+.ds-pills label:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ds-pills input { position: absolute; opacity: 0; pointer-events: none; }
-#ds-page .switch label { margin: 0; }
 
-@media print { .ds-pills label:not(:has(:checked)) { display: none; } }
-
-@media (max-width: 1099px) { .ds-one { grid-template-columns: minmax(0, 1fr); gap: 18px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); } }
-@media (max-width: 760px) { .ds-pills label { padding: 7px 11px; } }
-body:has(#ds-page) .dash-dropdown-actions { display: none; }       /* pointing out all 530 players would point out none */
+@media (min-width: 761px) { .ds-gaps .cut .rest { display: table-row; } .ds-gaps .show-all { display: none; } }        /* the short lists are for phones */
+@media (max-width: 1000px) { .field.ds-least { flex: none; width: 170px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1180px) { .ds-try { gap: 8px 6px; } .ds-try > span { margin-right: 4px; } .ds-try button { padding-inline: 10px; font-size: 15px; } }
+@media (max-width: 1099px) {
+  .ds-two { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 32px; }
+  .ds-factors { order: -1; } .ds-factors .fold-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 15px 32px; } .ds-factors .field + .field { margin: 0; } .ds-factors .field:last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+  .ds-least { order: 2; }
+  .ds-try { flex-wrap: nowrap; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); overflow-x: auto; scrollbar-width: none; }
+  .ds-try > span { margin-right: 6px; } .ds-try button { flex: none; min-height: 42px; }
+  .ds-pills label { min-height: 42px; }
+  .ds-menu .dash-dropdown { min-height: 40px; } .ds-question { line-height: 1.55; }
+  #ds-page summary { padding: 8px 0; }
+}
+@media print {
+  .card.ds-card { break-inside: auto; } .ds-main, .ds-gaps > div { break-inside: avoid; }
+  .ds-try, .ds-pills label:not(:has(:checked)), .ds-factors .field:not(:has(:checked)), .ds-side > .field:not(:has(.dash-dropdown-value-item)) { display: none; }
+}
