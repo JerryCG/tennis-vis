@@ -45,8 +45,8 @@ if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   echo "visitors during an update: $(cat /tmp/during.txt)"
   [ "$(built)" != "$before" ] || fail "the update brought no new data"
   memory
-  log | grep -E "prepare|update" || true
-  log | grep -q "prepare failed" && fail "a build failed"
+  log | grep -E "live:(prepare|update)" || true
+  log | grep "prepare failed" && fail "a build failed"
 fi
 
 python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"

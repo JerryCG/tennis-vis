@@ -207,11 +207,12 @@ def _watch():
     while True:
         time.sleep(min(60, QUIET))
         try:
-            if not due(time.monotonic() - _visit):
+            quiet = time.monotonic() - _visit
+            if not due(quiet):
                 continue
             _touch(TRIED)
             if news():
-                while time.monotonic() - _visit < QUIET and age() < 2 * EVERY and _since(TRIED) < EVERY:       # somebody came during the download
+                while quiet >= QUIET and time.monotonic() - _visit < QUIET and age() < 2 * EVERY and _since(TRIED) < EVERY:       # somebody came during the download
                     time.sleep(min(5, QUIET))
                 log.info("update: there are new results, making room for a build")
                 _touch(WANTED)

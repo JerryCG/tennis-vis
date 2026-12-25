@@ -101,6 +101,19 @@ def test_a_worker_makes_room_only_for_news(made, monkeypatch):
     assert ended == [os.getpid()] and (live.LIVE / live.WANTED).exists()
 
 
+def test_without_a_build_it_does_not_wait_twice(made, monkeypatch):
+    """After half a day without a quiet moment the update goes ahead, and must not begin to wait anew."""
+    ended, waits = [], iter([None])
+    monkeypatch.setattr(live, "builds", list)
+    monkeypatch.setattr(live.time, "sleep", lambda s: next(waits))      # a second wait would end the test with StopIteration
+    monkeypatch.setattr(live.os, "kill", lambda pid, sig: ended.append(pid))
+    live._touch(live.TRIED)
+    aged(live.LIVE / live.TRIED, 13 * HOUR)
+    live.visit()                                        # somebody is always here
+    live._watch()
+    assert ended == [os.getpid()] and (live.LIVE / live.WANTED).exists()
+
+
 def test_a_source_that_is_down_costs_no_worker(made, monkeypatch):
     def down(**k):
         raise OSError("no answer")
