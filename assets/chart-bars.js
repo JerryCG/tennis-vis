@@ -24,8 +24,9 @@
     const key = TV.el('div', 'tv-key'), list = TV.el('ol', 'bars-list'), none = TV.el('p', 'tv-error'), more = TV.el('p', 'note');
     el.append(key, list, none, more);
     const rows = new Map();
-    let data, num, format, shown = false, seen = false, width = 0, names = 0, raf = 0, tapped = false;
+    let data, num, format, shown = false, seen = false, width = 0, names = 0, raf = 0, tapped = false, short = false;
     const text = v => num.format(v) + (data.unit || '');
+    const said = (r, b = short) => b && r.brief || r.text || text(r.value);       // what stands at the end of a bar. A row can bring shorter words for bars that have little room
     const step = () => data.step || 38, base = () => data.base || 0;
     const max = () => (data.max || Math.max(...data.rows.map(r => r.value), base())) - base() || 1;
     const move = (node, x, y) => { node.style.transform = `translate(${x}px, ${y || 0}px)`; };
@@ -76,7 +77,7 @@
       const nameFont = `500 ${small ? 15 : 16}px "Source Sans 3", sans-serif`, valFont = `800 ${size}px Archivo, sans-serif`, noteFont = '400 15px "Source Sans 3", sans-serif';
       const lead = (all.some(r => r.place) ? small ? 25 : 30 : 0) + (all.some(r => r.ioc !== undefined) ? small ? 29 : 31 : 0) + 12;
       const who = Math.floor(Math.min(Math.max(48, ...all.map(r => measure(nameFont, r.name))) + lead + 3, width * (small ? .52 : .46))), room = width - who;
-      const wide = all.map(r => measure(valFont, r.text || text(r.value)) * 1.08 + 1);
+      const broad = b => all.map(r => measure(valFont, said(r, b)) * 1.08 + 1); let brief = false, wide = broad(false);
       const words = all.map(r => r.note ? measure(noteFont, r.note) + 12 : 0), part = all.map(r => Math.min(1, Math.max(0, (r.value - base()) / max())));
       const best = Math.max(...part, 0) || 1, inside = i => wide[i] + 2 * GAP + 2;
       /* The largest scale at which every row has room for its number, in the bar or after it, and for its words. */
@@ -86,6 +87,7 @@
         return s;
       };
       let notes = words.some(Boolean), scale = fit(notes);
+      if (scale * best < 110 && all.some(r => r.brief)) { brief = true; wide = broad(true); scale = fit(notes); }
       if (notes && scale * best < 78) { notes = false; scale = fit(false); }      // too narrow: the words are in the tooltip
       const after = i => notes ? words[i] : 0;
       const row = all.map((r, i) => {
@@ -93,10 +95,11 @@
         const taken = (out ? wide[i] + GAP + 6 : 0) + (after(i) && after(i) + 6);      // the line of the row starts again after the words, unless only a stub is left
         return { w, out, val: out ? wide[i] + 2 * GAP : 0, note: out ? wide[i] + GAP + 2 : 0, hide: room - w - taken < 30 ? room : taken };
       });
-      return { S, small, size, nameFont, lead, who, notes, scale, wide, row };
+      return { S, small, size, nameFont, lead, who, notes, brief, scale, wide, row };
     }
     function place(p) {
       names = p.who;
+      if (short !== p.brief) { short = p.brief; data.rows.forEach(r => { const it = rows.get(r.id); if (r.brief && it.now === r.value) it.val.textContent = it.wrote = said(r); }); }
       list.style.setProperty('--who', `${p.who}px`); list.style.setProperty('--step', `${p.S}px`); list.style.setProperty('--size', `${p.size}px`);
       list.style.height = `${data.rows.length * p.S}px`; list.classList.toggle('quiet', !p.notes); list.classList.toggle('small', p.small);
       data.rows.forEach((r, i) => {
@@ -120,7 +123,7 @@
       it.segs.forEach((s, k) => {
         s.x = x += size[k]; move(s.node, x - width);
         s.node.classList.toggle('none', !r.parts[k]); s.node.classList.toggle('last', k === last);
-        s.n.textContent = r.parts[k] || ''; s.n.classList.toggle('on', size[k] > measure('700 15px Archivo, sans-serif', String(r.parts[k])) + 16);
+        s.n.textContent = r.parts[k] || ''; s.n.classList.toggle('on', size[k] > measure('700 19px Archivo, sans-serif', String(r.parts[k])) + 14);
       });
     }
 
@@ -136,7 +139,7 @@
           it.now = it.from + (it.row.value - it.from) * f; it.cur = it.was + (it.w - it.was) * f;
           if (!done && now - it.at < 45) return;         // drawing outlined text is the dear part, and nobody reads faster: rows take turns
           it.at = now;
-          const s = done && it.row.text ? it.row.text : text(it.now);
+          const s = done ? said(it.row) : text(it.now);
           if (s !== it.wrote) { it.wrote = s; it.val.textContent = s; }
         });
         if (busy) raf = requestAnimationFrame(tick); else settle();

@@ -6,7 +6,7 @@ from tennisvis.charts import moving
 
 dash.register_page(__name__, path="/latest", name="Latest", title="Latest: Top 10, champions and upsets | TennisVis")
 
-ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "last 16", "R32": "last 32", "R64": "last 64", "R128": "first round", "BR": "third-place match"}
+ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "BR": "third-place match"}
 SHORT = 3       # rows of a list on phones, until a button shows all
 
 
@@ -21,13 +21,13 @@ def block(title, link, note, *body, name):
 
 
 def top_ten(tour, name):
-    """The ten best as bars. An estimated list says so, and the page about the data says how it is made. An old official list leads to the ratings of today."""
+    """The ten best as bars. An estimated list says so and how far to trust it, and the page about the data says how it is made. An old official list leads to the ratings of today."""
     through = live.meta()["through"][tour]
     estimated = through.get("estimated ranking")
     day = estimated or through["ranking"]
     rows = [r for r in queries.ranking(tour, queries.nearest_list(tour, ui.as_date(day)), 10) if r["points"]]
     data = moving.bars(rows, "points", slot=1 if tour == "M" else 3, step=40, numbered=True, tip=lambda r: [["points", f"{r['points']:,}"], ["Elo rating", f"{r['elo']:.0f}" if r["elo"] else "–"]])
-    note = ["Ranking points, ", dcc.Link("estimated", href="/about#estimated"), " from results to ", whole(f"{ui.day(day)}.")] if estimated else \
+    note = ["Ranking points, ", dcc.Link("estimated", href="/about#estimated"), " from results to ", whole(f"{ui.day(day)}. "), ui.how_sure(short=True)] if estimated else \
         ["The last official list, ", whole(f"{ui.day(day)}. "), dcc.Link("Strongest now, by Elo", href=ui.url("/elo", tour=tour), className="new-keep")]
     title = f"{ui.TOUR_NAMES[tour]}’s Top 10"
     return block(title, dcc.Link("The full Top 100", href=ui.url("/dynamics", tour=tour) + "#top100"), note, ui.live("bars", data=data, height=400, label=f"{title}, ranking points"), name=name)
@@ -67,11 +67,11 @@ def layout(**_):
 @queries.cached(keep=1)
 def page():
     return html.Div([
-        ui.heading("Latest", ["Who is on top and who won lately. Results through ", whole(f"{ui.day(live.newest('M'))} (men)"), " and ", whole(f"{ui.day(live.newest('W'))} (women).")], at="/latest"),
+        ui.heading("Latest", f"Who is on top and who won lately. {ui.results()}", at="/latest"),
         html.Div([
             top_ten("M", "men"), top_ten("W", "women"),
-            block("Latest champions", dcc.Link("All tournaments", href="/tournaments"), "Both tours. Dates are the first day of an event.", *champions(), name="champions"),
-            block("Biggest upsets", None, ["The chance the ", dcc.Link("Elo ratings", href="/elo#lead"), " gave the winner, last four months."], *upsets(), name="upsets"),
+            block("Latest champions", ui.mine("All tournaments", "/tournaments"), "Both tours. Dates are the first day of an event.", *champions(), name="champions"),
+            block("Biggest upsets", None, ["The chance the ", ui.mine("Elo ratings", "/elo#lead"), " gave the winner, last four months."], *upsets(), name="upsets"),
         ], className="new-page"),
-        ui.onward(dcc.Link("Weeks at No. 1", href="/dynamics#weeks"), dcc.Link("Top 100 on the map", href="/geotennis")),
+        ui.onward(ui.mine("Weeks at No. 1", "/dynamics#weeks"), ui.mine("Top 100 on the map", "/geotennis")),
     ], className="stack")

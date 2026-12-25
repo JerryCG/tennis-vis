@@ -7,6 +7,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import feeds, queries, ui
 from tennisvis.charts import compare, lines, moving, race, theme  # noqa: F401  (lines and race register their feeds)
+from tennisvis.config import OFFICIAL_END
 
 dash.register_page(__name__, name="Dynamics", title="Dynamics: how the top of tennis changed | TennisVis")
 
@@ -18,7 +19,6 @@ TIMES = {"year": "Year", "age": "Age"}
 NOTES = {"scores": "Each step up is a title.", "ranks": "On equal totals, the first to get there leads.", "ranking": "Week by week, with number 1 at the top. Dotted weeks are estimated."}
 # The first players there. Their careers follow closely, so a replay never waits long for the next name. The two best of the latest champions join them.
 GREATS = {"M": ["M104925", "M104745", "M103819", "M101948", "M101736"], "W": ["W200033", "W200414", "W200259", "W200293", "W200652"]}
-OFFICIAL = dt.date(2026, 6, 8)      # the day of the last official lists
 
 
 def switch(id, options, value):
@@ -52,15 +52,15 @@ def layout(tour=None, week=None, players=None, view=None, show=None, count=None,
         ], className="grid dyn-pair"),
         html.Section([
             head("Careers compared", html.P(id="career-note", className="note"), switch("career-view", VIEWS, view)),
-            ui.filters(ui.field("Players (up to 8)", html.Div(career_picker(slots), id="career-pick"), "wide"),
+            ui.filters(ui.field("Players, up to eight", html.Div(career_picker(slots), id="career-pick"), "wide"),
                        ui.fold("What the lines show", ui.field("Count", switch("career-count", COUNTS, count), "auto"), ui.field("Compare by", switch("career-by", TIMES, by), "auto"),
                                ui.field("Show as", switch("career-show", SHOWS, show), "auto"), id="career-titles")),
             ui.live("lines", id="slam-count", height=400, label="Titles of the chosen players over time", **{"data-mode": show}),
-            html.Div([html.Div(id="rank-key", className="tv-key"), ui.graph("rank-lines", style={"height": "100%"})], id="career-ranking"),
+            html.Div([html.Div(id="rank-key", className="tv-key"), ui.graph("rank-lines", style={})], id="career-ranking"),
             dcc.Store(id="career-slots", data=slots),
         ], className="card", id="careers", **{"data-view": view, "data-first": ",".join(first)}),
         ui.onward(dcc.Link("Elo ratings", id="dyn-elo", href="/elo"), dcc.Link("Compare their statistics", id="dyn-stats", href="/stats"), dcc.Link("The Top 100 on the map", id="dyn-geo", href="/geotennis")),
-    ], className="stack", id="dyn-page")
+    ], className="stack")
 
 
 def as_week(text):
@@ -91,11 +91,15 @@ def weeks_card(tour):
         return " + ".join([*said, f"{w['guess']} est."] if w["guess"] else said)
 
     def tip(w):
-        return [["official weeks", w["official"]], *([["estimated weeks since June 2026", w["guess"]]] if w["guess"] else []),
+        return [["official weeks", w["official"]], *([[f"estimated weeks since {OFFICIAL_END:%B %Y}", w["guess"]]] if w["guess"] else []),
                 ["first" if tour == "M" else "first in these lists", ui.day(w["since"])], ["latest", ui.day(w["until"])]]
-    parts = {"parts": {"official": ("Official lists", 4), "guess": (f"Estimated since {ui.day(OFFICIAL)}", 4)}, "text": text} if guessed else {}
+    parts = {"parts": {"official": ("Official lists", 4), "guess": (f"Estimated since {ui.day(OFFICIAL_END)}", 4)}, "text": text} if guessed else {}
     note = "From the first list in August 1973, without the freeze of 2020." if tour == "M" else "Chris Evert's weeks and most of Martina Navratilova's are missing, because these lists start in 1987."
-    bars = ui.live("bars", data=moving.bars(rows, "n", slot=4, step=42, tip=tip, **parts), height=420, label="Players with the most weeks at No. 1")
+    data = moving.bars(rows, "n", slot=4, step=42, tip=tip, **parts)
+    for w, r in zip(rows, data["rows"], strict=True):
+        if w["guess"] and w["official"]:
+            r["brief"] = text(w).removesuffix(" est.")        # where the bars are too short for more. The key says what is estimated
+    bars = ui.live("bars", data=data, height=420, label="Players with the most weeks at No. 1")
     title = html.H2("Weeks at No. 1" if tour == "M" else "Weeks at No. 1 since 1987", className="dyn-head")
     # the key: the other tour starts with ten rows again
     return [title, html.P(note, className="note top")], html.Div([html.Div(bars, className="cut"), ui.show_all(len(rows), "players")], key=tour)
@@ -117,13 +121,13 @@ def ranking(tour, date):
     dates = queries.list_dates(tour)
     day = queries.nearest_list(tour, ui.as_date(date) or dates[-1])
     rows = queries.ranking(tour, day)
-    guess = day > OFFICIAL
+    guess = day > OFFICIAL_END
     note = [html.B("Estimated"), f" from match results, {ui.day(day)}. "] if guess else [f"Official list of {ui.day(day)}{', our newest one' if day == dates[-1] else ''}. "]
-    note.append(html.Button("Show the newest", id="list-newest", type="button") if day != dates[-1] else f"The last official list is from {ui.day(OFFICIAL)}." if guess else None)
+    note.append(html.Button("Show the newest", id="list-newest", type="button") if day != dates[-1] else f"The last official list is of {ui.day(OFFICIAL_END)}." if guess else None)
     table = ui.table({"r": "Rank", "p": "Player", "a": "Age", "pts": "Points"},
                      [{"r": ui.rank_text(r["rank"], r["kind"]), "p": [ui.flag(r["ioc"]), ui.player_link(r["player_id"], r["name"])], "a": ui.age(r["dob"], day), "pts": f"{r['points']:,}" if r["points"] else ""} for r in rows],
                      numeric=("r", "a", "pts"), first=10, what="players")
-    sure = html.P(["In our tests the first ten places were always right. After that ~ means “about”, and from 51 on only a range is given. ", dcc.Link("How we estimate", href="/about#estimated")], className="note list-sure")
+    sure = html.P([f"~ means about. {ui.how_sure()} ", dcc.Link("How we estimate", href="/about#estimated"), "."], className="note list-sure")
     return [html.P(note, className="note top"), table, sure if guess else None]
 
 

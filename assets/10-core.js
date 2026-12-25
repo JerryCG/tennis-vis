@@ -51,14 +51,34 @@
     to.focus({ preventScroll: true }); to.scrollIntoView();
   });
 
-  /* An address with #part opens there. The charts above it are still growing, so stay with it until the visitor takes over. */
+  /* ---- arriving ----
+     The charts of a new page are still growing. So go to a place again whenever the page changes its height, for four seconds or until the visitor takes over. */
+  let leave = () => {};
+  const stay = go => {
+    leave(); const end = new AbortController(), grows = new ResizeObserver(go), late = setTimeout(() => leave(), 4000);
+    leave = () => { leave = () => {}; clearTimeout(late); grows.disconnect(); end.abort(); };
+    for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, () => leave(), { signal: end.signal });
+    grows.observe(document.getElementById('content'));
+  };
+  /* An address with #part opens there. */
   TV.arrive = name => {
     const at = document.getElementById(name || location.hash.slice(1) || ' '), page = document.getElementById('content');
-    if (!at || at === page || !page.contains(at)) return;
-    const go = new ResizeObserver(() => at.scrollIntoView({ behavior: 'instant' })), stop = () => go.disconnect(); go.observe(page); setTimeout(stop, 4000);
-    for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, stop, { once: true });
+    if (!at || at === page || !page.contains(at)) return null;
+    stay(() => at.scrollIntoView({ behavior: 'instant' })); return at;
   };
-  addEventListener('_dashprivate_pushstate', () => setTimeout(TV.arrive));       // a link to a part of the page that is open
+  /* The Back button leads to the place where the visitor was. The browser tries that while the page before is still there, which is often too short. */
+  const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map();
+  let followed = false, back = null;
+  addEventListener('scroll', () => { const at = entry(); if (at) places.set(at, scrollY); }, { passive: true });
+  addEventListener('popstate', () => { leave(); followed = false; back = places.get(entry()) || null; });
+  addEventListener('_dashprivate_pushstate', () => { leave(); followed = true; back = null; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
+  /* A new page is there (called by app.py). The link that led to it is gone with the old page, or is another one now, because pages share their first elements.
+     So the focus goes to the title, or to the part that the address names. */
+  TV.opened = () => requestAnimationFrame(() => {
+    nameChoices(); const y = back, link = followed, part = y ? stay(() => scrollTo({ top: y, behavior: 'instant' })) : TV.arrive(); followed = false; back = null;
+    const on = document.activeElement, to = part || document.querySelector('#content h1');
+    if (link && to && (on === document.body || on.matches('#menu .find, #content *'))) { if (to.tabIndex < 0) to.tabIndex = -1; to.focus({ preventScroll: true }); }
+  });
 
   /* ---- "Show all" and folded controls ---- see show_all() and fold() in tennisvis/ui.py */
   document.addEventListener('click', e => {
@@ -121,11 +141,18 @@
   TV.printing = false;
   addEventListener('beforeprint', () => {
     TV.printing = true; lent = TV.session() === 'night'; if (lent) apply('day');
-    TV.paper(document.querySelectorAll('main .dash-graph'));
+    TV.paper([...document.querySelectorAll('main .graph-box, main .dash-graph')].filter(x => !x.parentNode.closest('.graph-box')));
   });
-  /* A chart keeps the width it has on the screen and is made smaller as a whole, see "Paper" in style.css. */
-  TV.paper = charts => charts.forEach(x => { const w = x.clientWidth; if (w) { x.classList.add('tv-paper'); x.style.setProperty('--wide', w + 'px'); x.style.setProperty('--paper', Math.min(1, 690 / w)); } });
-  addEventListener('afterprint', () => { TV.printing = false; if (lent) apply('night'); lent = false; });
+  /* A chart keeps the size it has on the screen and is made smaller as a whole, see "Paper" in style.css. */
+  TV.shrink = w => Math.min(1, Math.floor(690 / w * 64) / 64);       // in steps of 1/64: browsers print a canvas only in these sizes
+  TV.paper = charts => charts.forEach(x => {
+    const w = x.clientWidth, h = x.clientHeight; if (!w) return;
+    x.classList.add('tv-paper'); x.style.setProperty('--wide', w + 'px'); x.style.setProperty('--tall', h + 'px'); x.style.setProperty('--paper', TV.shrink(w));
+  });
+  addEventListener('afterprint', () => {
+    TV.printing = false; if (lent) apply('night'); lent = false;
+    document.querySelectorAll('.tv-paper').forEach(x => { x.classList.remove('tv-paper'); for (const k of ['--wide', '--tall', '--paper']) x.style.removeProperty(k); });
+  });
 
   /* ---- Plotly charts: always sent in night colours, recoloured here ---- */
   const DATA = new Set(['x', 'y', 'z', 'customdata', 'hovertext', 'ids', 'lat', 'lon', 'locations', 'hovertemplate', 'meta']);
@@ -196,14 +223,17 @@
     },
     hide() { if (tip) tip.classList.remove('on'); },
   };
-  addEventListener('scroll', () => TV.tip.hide(), { passive: true });
   /* any element of a page: data-tip='{"title": ..., "rows": [[label, value]], "note": ...}' */
-  let tipped = null;
+  let tipped = null, touch = false;
   const tipOf = e => e.target.closest ? e.target.closest('[data-tip]') : null;
-  const tipOn = (e, at) => { const t = tipOf(e); if (t && at) { tipped = t; TV.tip.show(at, JSON.parse(t.dataset.tip)); } else if (tipped) { tipped = null; TV.tip.hide(); } };
-  document.addEventListener('pointermove', e => tipOn(e, e));
+  const tipOn = (e, at) => { const t = tipOf(e); if (t && at) { tipped = t; TV.tip.show(at, JSON.parse(t.dataset.tip)); } else if (tipped) tipOff(); };
+  const tipOff = () => { tipped = null; TV.tip.hide(); };
+  document.addEventListener('pointerdown', e => { touch = e.pointerType === 'touch'; }, true);
+  document.addEventListener('pointermove', e => { if (e.pointerType !== 'touch') tipOn(e, e); });
   document.addEventListener('focusin', e => { const t = tipOf(e), r = t && t.getBoundingClientRect(); tipOn(e, r && e.target.matches(':focus-visible') ? { clientX: r.right, clientY: r.top } : null); });
-  document.addEventListener('click', () => { if (tipped) { tipped = null; TV.tip.hide(); } });
+  document.addEventListener('click', e => { const t = tipOf(e); if (touch && t && t !== tipped && !t.closest('a, button')) tipOn(e, e); else if (tipped) tipOff(); });       // a finger taps, and taps again to close
+  /* It goes when anything scrolls, also a table in the page, and when the browser takes a finger for a swipe. */
+  addEventListener('scroll', tipOff, { passive: true, capture: true }); document.addEventListener('pointercancel', tipOff);
 
   /* An open Dash dropdown puts the focus on the chosen option, where letters do nothing: send them to its search box. */
   document.addEventListener('keydown', e => {
@@ -211,10 +241,11 @@
     if (box && e.target !== box && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) box.focus();
   }, true);
 
-  /* Screen readers: a group of choices and a dropdown carry the name that stands above them. */
+  /* Screen readers: a group of choices and a dropdown carry the name that stands above them, or the one that the box around them gives as data-name. */
   let named = 0;
   const nameChoices = () => document.querySelectorAll('.switch, .dash-checklist, .field .dash-dropdown[aria-labelledby]').forEach(el => {
-    if (el.closest('.tour-choice, [role=group][aria-label]')) return;       // has its own name
+    const own = el.closest('[data-name]'); if (own) { el.setAttribute('role', 'radiogroup'); el.setAttribute('aria-label', own.dataset.name); return; }
+    if (el.closest('[role=group][aria-label]')) return;       // has its own name
     const field = el.closest('.field'), card = el.closest('section, .card');
     const name = field ? field.querySelector('label, .label') : card && card.querySelector('h2, h3') || document.querySelector('main h1');
     if (!name || el.contains(name)) return;
@@ -279,14 +310,13 @@
   const watch = () => {
     document.querySelectorAll('[data-tv]').forEach(mount);
     new MutationObserver(list => {
-      let gone = false, choices = false, built = false;
+      let gone = false, choices = false;
       for (const m of list) {
         if (m.type === 'attributes') { mount(m.target); continue; }
         gone = gone || m.removedNodes.length > 0;
-        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); built = built || !!n.querySelector('.court'); });
+        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
       }
       if (choices) nameChoices();
-      if (built) TV.arrive();
       if (gone) for (const el of [...alive.keys()]) if (!el.isConnected) drop(el);
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-src', 'data-json'] });
     mark();
@@ -301,7 +331,7 @@
      Positions are fractions of frames, so charts can draw between two lists. */
   TV.timeline = (host, o) => {
     const speeds = o.speeds || [0.25, 0.5, 1, 2, 4], last = () => Math.max(0, o.frames - 1);
-    let t = 0, playing = false, seen = true, raf = 0, before = 0, speed = TV.store.get('speed-' + o.key, 1), resume = false;
+    let t = 0, playing = false, seen = true, raf = 0, before = 0, speed = TV.store.get('speed-' + o.key, 1), resume = false, finger = null;
     if (!speeds.includes(speed)) speed = 1;
     const bar = TV.el('div', 'tv-timeline');
     const play = TV.el('button', 'tv-play'); play.type = 'button';
@@ -344,10 +374,12 @@
     const stop = () => { if (!playing) return; playing = false; cancelAnimationFrame(raf); raf = 0; paint(); o.onTime(t, false); };
     play.onclick = () => playing ? stop() : start();
     const at = e => { const r = rail.getBoundingClientRect(); return (e.clientX - r.left) / r.width * last(); };
-    rail.addEventListener('pointerdown', e => { rail.setPointerCapture(e.pointerId); resume = playing; stop(); rail.classList.add('held'); move(at(e)); });
-    rail.addEventListener('pointermove', e => { if (rail.classList.contains('held')) move(at(e)); });
+    const hold = e => { finger = null; if (!rail.classList.contains('held')) { resume = playing; stop(); rail.classList.add('held'); } move(at(e)); };
     const release = () => { if (!rail.classList.contains('held')) return; rail.classList.remove('held'); move(o.whole ? Math.round(t) : t); if (resume) start(); };
-    rail.addEventListener('pointerup', release); rail.addEventListener('pointercancel', release);
+    /* A finger that goes up or down scrolls the page and leaves the time alone. It counts for the time when it goes sideways, or lifts where it came down. */
+    rail.addEventListener('pointerdown', e => { rail.setPointerCapture(e.pointerId); if (e.pointerType === 'touch') finger = [e.clientX, e.clientY]; else hold(e); });
+    rail.addEventListener('pointermove', e => { if (finger ? Math.abs(e.clientX - finger[0]) > Math.max(3, Math.abs(e.clientY - finger[1])) : rail.classList.contains('held')) hold(e); });
+    rail.addEventListener('pointerup', e => { if (finger) hold(e); release(); }); rail.addEventListener('pointercancel', () => { finger = null; release(); });
     rail.addEventListener('keydown', e => {
       const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: o.span || 10, PageDown: -(o.span || 10), Home: -Infinity, End: Infinity }[e.key];
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); playing ? stop() : start(); return; }
@@ -358,9 +390,16 @@
     const setTicks = () => {
       const all = o.marks || [];
       ticks.replaceChildren(...all.map(([p, text]) => { const m = TV.el('span', text ? 'named' : '', text || ''); m.style.left = `${last() ? p / last() * 100 : 0}%`; return m; }));
+      setTimeout(thin);
+    };
+    /* A year that would touch the next one is left out. The newest always stays. */
+    const thin = () => {
+      const words = document.createRange(); let edge = Infinity;
+      const out = [...ticks.querySelectorAll('.named')].reverse().map(m => { words.selectNodeContents(m); const b = words.getBoundingClientRect(), off = b.width > 0 && b.right > edge - 8; if (b.width && !off) edge = b.left; return [m, off]; });
+      out.forEach(([m, off]) => m.classList.toggle('off', off));
     };
     setTicks(); paint();
-    const track = new ResizeObserver(([x]) => { wide = x.contentRect.width; paint(); }); track.observe(rail);
+    const track = new ResizeObserver(([x]) => { wide = x.contentRect.width; paint(); thin(); }); track.observe(rail);
     return {
       el: bar, get t() { return t; }, get playing() { return playing; }, get speed() { return speed; },
       set: move, play: start, pause: stop,

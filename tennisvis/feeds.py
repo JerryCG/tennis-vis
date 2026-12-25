@@ -14,6 +14,7 @@ from . import __version__, db, queries
 
 _feeds = {}
 _VERSUS = re.compile(r"\s+(?:v|vs|vs\.|versus|against)\s+", re.I)
+_YEAR = re.compile(r"(.*\S)\s+((?:18|19|20)\d\d)")
 
 
 def plain(x):
@@ -66,16 +67,30 @@ def register(server):
         return Response(body, mimetype="application/json", headers={"Cache-Control": keep})
 
 
+def _pair(one, two):
+    """Two typed names as a head to head, or nothing."""
+    a = next(iter(queries.search(one, None, 1)), None)
+    b = a and next((r for r in queries.search(two, a["tour"], 2) if r["player_id"] != a["player_id"]), None)
+    return [{"a": a["player_id"], "b": b["player_id"], "name": f"{a['name']} v {b['name']}", "tour": a["tour"]}] if b else []
+
+
 @feed("search")
 def search(q=""):
-    """What the finder shows, best first: a pair for "nadal v federer", then players, then tournaments. A tournament typed in full comes before the players."""
+    """What the finder shows, best first: a pair for "nadal v federer", then players, then tournaments. A tournament typed in full comes before the players.
+    "wimbledon 1987" is that tournament in that year, and two names that nobody has together are two players."""
     q = " ".join(q.split())[:80]
     pair = _VERSUS.split(q, maxsplit=1)
     if len(pair) == 2 and all(len(p.strip()) > 1 for p in pair):
-        a = next(iter(queries.search(pair[0], None, 1)), None)
-        b = a and next((r for r in queries.search(pair[1], a["tour"], 2) if r["player_id"] != a["player_id"]), None)
-        return [{"a": a["player_id"], "b": b["player_id"], "name": f"{a['name']} v {b['name']}", "tour": a["tour"]}] if b else []
+        return _pair(*pair)
+    if dated := _YEAR.fullmatch(q):
+        q, year = dated[1], int(dated[2])
+        held = [r for r in queries.find_events(q) if any(e["season"] == year for e in queries.editions(r["tour"], r["name"]))]
+        if held:
+            return [{"event": r["name"], "season": year, "name": f"{r['name']} {year}", "tour": r["tour"]} for r in held]
     players = [{"id": r["player_id"], "name": r["name"], "tour": r["tour"], "ioc": r["ioc"], "from": r["first_season"], "to": r["last_season"]} for r in queries.search(q, None, 12)]
     events = [{"event": r["name"], "name": r["name"], "tour": r["tour"], "from": r["first"], "to": r["last"]} for r in queries.find_events(q)]
     whole = any((r["name"].lower() + " ").startswith(q.lower() + " ") for r in events)
+    if not players and not events:
+        words = q.split()[:6]
+        return next((both for i in range(1, len(words)) if (both := _pair(" ".join(words[:i]), " ".join(words[i:])))), [])
     return events + players if whole else players + events

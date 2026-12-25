@@ -107,7 +107,8 @@
     });
     return d.ready = { tour: d.tour, places: d.places, players, countries, lists, last: lists.length - 1 };
   }
-  const rankText = r => !r.guess || r.rank <= 10 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
+  /* As ui.rank_text() in Python: exact for the first three, then about, then a range. This and the day of the last official list above are the values of tennisvis/config.py. */
+  const rankText = r => !r.guess || r.rank <= 3 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
 
   /* What the map shows now, for the charts that follow it. */
   const now = { data: null, t: 0, focus: null, fns: new Set(), map: null, tell() { this.fns.forEach(f => f()); } };
@@ -191,7 +192,10 @@
       const v = t => [(W / 2 - t.x) / t.k, (H / 2 - t.y) / t.k, W / t.k];
       box.interrupt().transition().duration(clamp(d3.interpolateZoom(v(V), v(to)).duration * .62, 350, 1700)).ease(d3.easeCubicInOut).call(zoom.transform, to);
     };
-    const showRegion = () => spots.forEach((b, i) => b.setAttribute('aria-pressed', String(i === here)));
+    const showRegion = () => {
+      spots.forEach((b, i) => b.setAttribute('aria-pressed', String(i === here)));
+      const b = spots[here]; if (b && regions.scrollWidth > regions.clientWidth) regions.scrollBy({ left: b.getBoundingClientRect().left + b.offsetWidth / 2 - regions.getBoundingClientRect().left - regions.clientWidth / 2, behavior: quick() ? 'instant' : 'smooth' });       // narrow screens: the row shows the chosen one
+    };
     const go = i => { here = part = i; showRegion(); fly(fit(i)); keep(); };
     const step = by => { wheel = null; here = -1; showRegion(); quick() ? box.interrupt().call(zoom.scaleBy, by) : box.interrupt().transition().duration(320).ease(d3.easeCubicOut).call(zoom.scaleBy, by); };
     const say = text => { hint.textContent = text; hint.classList.add('on'); clearTimeout(say.off); say.off = setTimeout(() => hint.classList.remove('on'), 1300); };
@@ -502,7 +506,7 @@
         const who = make('td', '', tr), i = new Image(20, 20); i.src = TV.flag(o.ioc); i.alt = ''; i.className = 'flag'; i.loading = 'lazy'; who.append(i, TV.link('/player/' + r.p.id, r.p.name));
         make('td', 'num map-extra', tr, r.points === null ? '–' : TV.num(r.points)); make('td', 'map-of-country', tr, o.name); if (d.places) make('td', 'map-of-place', tr, r.p.place || 'Not known');
       });
-      table.replaceChildren(t); about.textContent = l.late ? `Estimated from match results, ${l.long}. After place 10, ~ means about.` : `Official list of ${l.long}.`;
+      table.replaceChildren(t); about.textContent = l.late ? `Estimated from match results, ${l.long}. ~ means about.` : `Official list of ${l.long}.`;
     }
     more.onclick = () => { list.hidden = !list.hidden; more.setAttribute('aria-expanded', String(!list.hidden)); more.textContent = list.hidden ? 'Show the list' : 'Hide the list'; if (!list.hidden && d) names(); };
     function legend() {
@@ -614,7 +618,7 @@
       resize: size,
       session() { colours(); legend.was = null; legend(); landOld = placeOld = true; want(); },
       print() {
-        el.style.setProperty('--paper', Math.min(1, 690 / W)); stage.style.setProperty('--high', H + 'px'); landOld = placeOld = true; want();       // the whole map shrinks to a sheet
+        el.style.setProperty('--paper', TV.shrink(W)); stage.style.setProperty('--broad', W + 'px'); stage.style.setProperty('--high', H + 'px'); landOld = placeOld = true; want();       // the whole map shrinks to a sheet
         const flat = document.createElement('canvas'), f = flat.getContext('2d'); flat.width = land.width; flat.height = land.height; f.drawImage(land, 0, 0); f.drawImage(top, 0, 0);
         land.width = flat.width; g.drawImage(flat, 0, 0); landOld = true;       // one picture: browsers print an upper canvas on white, which hides the land
       },

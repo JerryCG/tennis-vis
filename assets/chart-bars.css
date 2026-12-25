@@ -25,7 +25,7 @@ html[data-theme=day] .bars-list :is(li, .bars-seg)[data-slot="4"] { --on: var(--
 .bars-seg { --on: var(--card); border-radius: 0; border-right: 2px solid var(--bg); }
 .bars-seg.last { border-radius: 0 4px 4px 0; border-right: 0; }
 .bars-seg.none { visibility: hidden; transition: transform var(--move), visibility 0s .85s; }
-.bars-seg b { position: absolute; right: 6px; top: 50%; translate: 0 -50%; font: 700 15px/1 var(--display); color: var(--on); opacity: 0; transition: opacity .3s; }
+.bars-seg b { position: absolute; right: 6px; top: 50%; translate: 0 -50%; font: 700 19px/1 var(--display); color: var(--on); opacity: 0; transition: opacity .3s; }
 .bars-seg b.on { opacity: 1; transition-delay: .4s; }
 
 .bars-end { position: absolute; left: 0; top: 50%; width: 0; height: 0; transition: transform var(--move) var(--wait, 0ms); }

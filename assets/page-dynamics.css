@@ -12,12 +12,14 @@
 #weeks { display: flex; flex-direction: column; }
 @media (min-width: 960px) { .dyn-pair .dyn-head { min-height: 42px; } }
 #weeks-body { margin-top: auto; }       /* so the bars stand beside the ten rows of the list */
-#list-newest { margin: -10px 0; padding: 10px 0; border: 0; background: none; color: var(--link); cursor: pointer; }
-#list-newest:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+#list-table .list-sure { margin-top: 10px; }
+@media (min-width: 960px) { .dyn-pair:has(.list-sure) #weeks-body { margin-bottom: 76px; } }       /* as high as the lines below the list */
+@media (min-width: 1240px) { .dyn-pair:has(.list-sure) #weeks-body { margin-bottom: 53px; } }
+#list-newest { margin: -10px 0; padding: 10px 0; border: 0; background: none; color: var(--link); text-decoration: underline 1px color-mix(in srgb, var(--gold) 55%, transparent); text-underline-offset: 4px; cursor: pointer; }
+#list-newest:hover { text-decoration-color: var(--gold); }
 #list-table th:first-child { width: 1%; }
 #list-table td:nth-child(2) { white-space: normal; }
 #list-table .note b { color: var(--ink); }
-#list-table:has(.cut) .list-sure { display: none; }
 #weeks .cut .bars-list { height: 420px !important; }
 #weeks .cut .bars-list li:nth-child(n+11) { visibility: hidden; }
 #weeks .bars-seg b { display: none; }       /* the only number stands at the end of the bar */
@@ -28,7 +30,7 @@
 #careers[data-view=titles] #career-ranking, #careers[data-view=ranking] :is(#slam-count, #career-titles) { display: none; }
 #slam-count { height: var(--tall); }
 #career-ranking { height: var(--tall); display: flex; flex-direction: column; }
-#career-ranking .dash-graph { flex: 1; min-height: 0; }
+#career-ranking .graph-box { flex: 1; min-height: 0; }
 #rank-key a { color: var(--ink); }
 @media (min-width: 761px) { #career-titles .fold-body { display: flex; flex-wrap: wrap; gap: 12px 18px; } #career-titles .field { min-width: 0; } }
 @media (max-width: 760px) {
@@ -36,6 +38,8 @@
   #career-titles[data-open=true] .fold-body { display: grid; gap: 12px; }
   #career-titles .switch label { padding-inline: 10px; }
 }
+
+@media (max-height: 480px) { #careers { --tall: calc(100svh - 20px); } #slam-count { min-height: 0 !important; } #slam-count .ln-stage { min-height: 230px; } }       /* a phone on its side */
 
 /* A layer of their own: the browser then need not sort their parts again in every frame of the race. */
 #slam-count, #career-ranking, #list-table, #weeks { will-change: transform; }
