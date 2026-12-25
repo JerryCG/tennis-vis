@@ -4,8 +4,6 @@
 .ds-least .dash-dropdown { width: 268px; }
 .field.ds-least > label:last-child { margin: 8px 279px 13px 0; }
 
-/* questions to try */
-
 /* a question with menus in it */
 .ds-question { font: 600 clamp(25px, 2.35vw, 33px)/1.4 var(--title); font-variant-numeric: lining-nums; color: var(--ink); text-wrap: balance; }
 .field.ds-menu { display: inline-block; min-width: 0; }
@@ -67,4 +65,5 @@
 }
 @media print {
   .card.ds-card { break-inside: auto; } .ds-main, .ds-gaps > div { break-inside: avoid; }
+  .ds-pills label:not(:has(:checked)), .ds-factors .field:not(:has(:checked)), .ds-side > .field:not(:has(.dash-dropdown-value-item)) { display: none; }
 }

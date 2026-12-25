@@ -150,7 +150,7 @@ def whole_year(start, end):
     return int(str(start)[:4]) if start and end and str(start)[5:10] == "01-01" and str(end)[:10] == f"{str(start)[:4]}-12-31" else None
 
 
-def about(pid, opponent, surface, event, round_, streak, start, end, level):
+def about(pid, opponent, surface, event, round_, start, end, level):
     """The filters in words, with links on the opponent and the tournament. The level is named if it is not the usual one, or if these two also met elsewhere:
     their Head to Head can then have another score."""
     parts, known = [], queries.player(opponent)
@@ -168,7 +168,8 @@ def about(pid, opponent, surface, event, round_, streak, start, end, level):
         parts.append(f" in {year}")
     elif start or end:
         one = event and start and end and str(start)[:4] == str(end)[:4] and (ui.as_date(end) - ui.as_date(start)).days < 21       # one tournament
-        parts.append(" " + (f"in {str(start)[:4]}" if one else f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}"))
+        season = {*queries.records(pid, event=event, start=start, end=end, level="all").season} if one else ()      # some editions began in December of the year before
+        parts.append(" " + (f"in {season.pop() if len(season) == 1 else str(start)[:4]}" if one else f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}"))
     met = queries.records(pid, opponent, level="all") if known and level == "tour" else None
     lower = met is not None and not met[met.status != "W/O"].tier.isin(queries.TOUR).all()
     return parts + ([{"tour": ", at tour level", "pro": ", at all professional levels", "all": ", at all levels"}[level]] if level != "tour" or lower else [])
@@ -176,7 +177,7 @@ def about(pid, opponent, surface, event, round_, streak, start, end, level):
 
 def sentence(won, lost, pid, opponent, surface, event, round_, result, streak, *rest):
     """The answer in one sentence: Rafael Nadal won 24 of 40 matches against Roger Federer."""
-    n, who, where = won + lost, ui.player_link(pid, queries.player(pid)["name"]), about(pid, opponent, surface, event, round_, streak, *rest)
+    n, who, where = won + lost, ui.player_link(pid, queries.player(pid)["name"]), about(pid, opponent, surface, event, round_, *rest)
     matches = f"{n:,} match" + ("" if n == 1 else "es")
     if not n:
         return ["No matches of ", who, *where]
@@ -221,7 +222,7 @@ def nothing(f, pid, *filters):
     if not others:
         return "This player is known, but no match is in the data."
     if not any(filters[:-1]) and filters[-1] == "tour":       # only the level is left
-        return [f"None at tour level. There are {others:,} at lower levels. ", html.Button("Show all levels", id={"type": "rec-clear", "name": "lower"}, className="plain", type="button")]
+        return [f"None at tour level. There {'is one' if others == 1 else f'are {others:,}'} at lower levels. ", html.Button("Show all levels", id={"type": "rec-clear", "name": "lower"}, className="plain", type="button")]
     return "No matches fit these filters. Remove one, or reset them all."
 
 

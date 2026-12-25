@@ -158,7 +158,7 @@ def week_bars(tour, years, more):
     if any(r["guess"] for r in rows):
         more |= {"parts": {"official": ("Official lists", 4), "guess": ("Estimated", 4)},
                  "text": lambda r: f"{r['official']} + {r['guess']}" if r["official"] and r["guess"] else f"{r['guess']} est." if r["guess"] else str(r["official"])}
-    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([["estimated weeks since Jun 2026", r["guess"]]] if r["guess"] else [])], **more)
+    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([[f"estimated weeks since {OFFICIAL_END:%b %Y}", r["guess"]]] if r["guess"] else [])], **more)
 
 
 def stat_bars(kind, tour, years, surface, level, least, n, more):
@@ -183,7 +183,7 @@ def period(first, last, known):
     return f"since {first}" if last == now and first < now else str(first) if first == last else f"{max(first, known)} to {last}"
 
 
-def notes(kind, tour, years, surface, level, guessed=False):
+def notes(kind, tour, years, level, guessed=False):
     """What one should know about these numbers. guessed: some of the weeks shown are from estimated lists."""
     first, last = years
     out, men = [], tour == "M"
@@ -244,5 +244,5 @@ def board(kind, tour, years, surface, level, least, n):
     after = [dcc.Link("Compare the first five" if len(top) == 5 else "Compare them", href="/stats?players=" + ",".join(top))] if len(top) > 1 else []
     after += [dcc.Link("Their careers, year by year", href=ui.url("/dynamics", tour=tour, players=",".join(top)) + "#careers")] if len(top) > 1 else []
     after.append(dcc.Link("Every tournament and its champions", href=ui.url("/tournaments", tour=tour)))
-    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, surface, level, kind == "weeks" and any(r["guess"] for r in rows)), ui.onward(*after),
+    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, level, kind == "weeks" and any(r["guess"] for r in rows)), ui.onward(*after),
             kind == "weeks", kind in FIXED, rate is None, bool(rows), near[1], near[0])

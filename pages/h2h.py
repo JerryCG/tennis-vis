@@ -201,7 +201,7 @@ def level(real):
 def cuts(real, a, b):
     """The score by surface and where it matters most. Each part opens its matches."""
     parts = [(s, real[real.surface == s], {"surface": s}) for s in ("Hard", "Clay", "Grass", "Carpet")]
-    parts += [("Grand Slams", real[real.tier == "G"], {"event": "GS"}), ("Finals", real[queries.finals(real)], {"round": "F"}), ("Deciding sets", real[(real.sets + real.opp_sets) == real.best_of], None)]
+    parts += [("Grand Slams", real[real.tier == "G"], {"event": "GS"}), ("Finals", real[queries.finals(real)], {"round": "F"}), ("Deciding sets", real[queries.deciders(real)], None)]
     return html.Div([balance(label, int(g.won.sum()), int((~g.won).sum()), href=ui.url("/records", player=a, opponent=b, **more, level=level(real)) if more else None) for label, g, more in parts if len(g)], className="hh-cuts")
 
 

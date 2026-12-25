@@ -265,3 +265,17 @@ def test_addresses_answer(address):
     body = {"output": ".._pages_content.children..._pages_store.data..", "outputs": outputs, "changedPropIds": ["_pages_location.pathname"], "state": [],
             "inputs": [{"id": "_pages_location", "property": "pathname", "value": path}, {"id": "_pages_location", "property": "search", "value": "?" + search}]}
     assert site.server.test_client().post("/_dash-update-component", json=body).status_code == 200
+
+
+def test_a_season_opens_exactly_its_matches():
+    """Two seasons of Connors overlap in January 1973, so those have no link."""
+    for who in ("M100284", DJOKOVIC, SERENA):
+        table = pages().seasons_table(queries.career(who), queries.rank_history(who), queries.titles_of(who))
+        rows = [r.children for r in every(table, "Tr")[1:]]
+        assert len(rows) > 15 and [words(r[0]) for r in rows if not every(r[0], "Link")] == (["1973", "1972"] if who == "M100284" else [])
+        for r in rows:
+            for link in every(r[0], "Link"):
+                start, end = re.findall(r"(?:start|end)=([\d-]+)", link.href)
+                f = queries.records(who, start=start, end=end)
+                f = f[f.status != "W/O"]
+                assert words(r[1]) == f"{int(f.won.sum())}-{int((~f.won).sum())}"

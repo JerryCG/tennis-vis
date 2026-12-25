@@ -506,7 +506,7 @@ def rank_lines(histories, colors):
     return fig
 
 
-def elo_lines(frames, surface=None, by="date", dobs=None):
+def elo_lines(frames, by="date", dobs=None):
     """Elo after every match. `by` is date or age."""
     fig, colors = go.Figure(), theme.player_colors(list(frames))
     for name, f in frames.items():

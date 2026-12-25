@@ -294,14 +294,9 @@ def scoreboard(who, frames, slots):
     return html.Table([html.Thead(head), html.Tbody(body)], className="st-board")
 
 
-def counted(f):
-    """The matches that count in a score between two players, as in Head to Head: no walkovers, exhibitions or juniors."""
-    return (f.status != "W/O") & f.tier.isin(queries.PRO)
-
-
 def rivals(f):
     """The opponents met most often: id, name, matches won and played."""
-    met = f[counted(f)].groupby("opp_id").agg(name=("opp_name", "first"), won=("won", "sum"), played=("won", "size")).sort_values(["played", "won"], ascending=False, kind="stable").head(11)
+    met = f[f.scored].groupby("opp_id").agg(name=("opp_name", "first"), won=("won", "sum"), played=("won", "size")).sort_values(["played", "won"], ascending=False, kind="stable").head(11)
     return list(met.itertuples())
 
 
@@ -311,7 +306,7 @@ def versus(who, frames, slots):
     head = html.Tr([html.Td(), *[html.Th([dot(slots.index(i)), *called[i]], scope="col") for i in who], html.Th("All", scope="col", className="sum")])
     body = []
     for i, n in who.items():
-        f = frames[n][counted(frames[n])]
+        f = frames[n][frames[n].scored]
         cells, both = [], [0, 0]
         for j, m in who.items():
             r = f[f.opp_id == j]
@@ -341,12 +336,13 @@ def together(slots, *rest):
         ask = html.P("Choose at least one player.", className="note top")
         return ask, said, CARDS["versus"][0], ask, ask
     board, alone = scoreboard(who, frames, slots), len(frames) == 1
+    met = rows(slots, *rest[:-1], "all")        # who beat whom has its own rule for the levels, the one of Head to Head, so both pages show the same score
     if alone:
-        (i, f), = zip(who, frames.values(), strict=True)
+        (i, f), = zip(who, met.values(), strict=True)
         board = [board, html.Div([html.Span("Add a rival"), *[html.Button(r.name, id={"type": "st-rival", "id": r.Index}, className="plain") for r in rivals(f)[:3]]], className="st-rivals")]
         grid = opponents(i, f)
     else:
-        grid = [html.P("Wins and losses of the player on the left against the player above. Open a result to see the matches.", className="note top"), versus(who, frames, slots)]
+        grid = [html.P("Wins and losses of the player on the left against the player above. Open a result to see the matches.", className="note top"), versus(who, met, slots)]
     return board, said, "Main rivals" if alone else CARDS["versus"][0], grid, averages(who, frames, slots)
 
 

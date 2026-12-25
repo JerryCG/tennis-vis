@@ -95,13 +95,10 @@ def test_the_page_and_the_network_use_the_same_states():
     assert f"@media {sheets} {{" in styles       # where the list is a sheet from below
 
 
-def test_a_tap_chooses_whoever_is_under_the_finger():
-    """The list comes up as a sheet under the finger. The click that a browser sends after a tap must not reach it: it would open a profile or choose somebody else.
-    Needs a browser: uv run --with playwright pytest -k tap"""
+@pytest.fixture
+def visitor():
+    """A real browser at the site: visitor(width=..., has_touch=...) gives a page and its address. Needs: uv run --with playwright pytest -k "tap or typing" """
     play = pytest.importorskip("playwright.sync_api", reason="playwright is not installed")
-    touch = """([x, y]) => ["pointerdown", "pointerup"].forEach(k => document.querySelector(".net-stage").dispatchEvent(
-        new PointerEvent(k, { clientX: x, clientY: y, pointerType: "touch", pointerId: 9, bubbles: true })))"""       # the same without the click
-    where = "location.pathname + location.search"
     server = make_server("127.0.0.1", 0, site.server, threaded=True)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     try:
@@ -110,25 +107,50 @@ def test_a_tap_chooses_whoever_is_under_the_finger():
                 browser = p.chromium.launch(channel="msedge")
             except play.Error:
                 pytest.skip("no browser")
-            page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, reduced_motion="reduce")       # everybody is at their place at once
-            page.goto(f"http://127.0.0.1:{server.server_port}/")
-            page.wait_for_selector(".net-stage.begun")
-            chosen = []
-            for x, y in ((208, 473), (210, 643), (133, 443), (79, 458), (181, 504)):
-                page.wait_for_timeout(800)
-                page.evaluate(touch, [x, y])
-                meant = page.evaluate(where)
-                page.locator(".net-shut").click()
-                page.wait_for_timeout(800)
-                page.touchscreen.tap(x, y)
-                page.wait_for_timeout(700)
-                assert page.evaluate(where) == meant
-                chosen.append(meant)
-                page.locator(".net-shut").click()
-            assert sum(c.startswith("/?who=") for c in chosen) >= 3
+            yield lambda **how: (browser.new_page(reduced_motion="reduce", **how), f"http://127.0.0.1:{server.server_port}")       # everything is at its place at once
             browser.close()
     finally:
         server.shutdown()
+
+
+def test_a_tap_chooses_whoever_is_under_the_finger(visitor):
+    """The list comes up as a sheet under the finger. The click that a browser sends after a tap must not reach it: it would open a profile or choose somebody else."""
+    touch = """([x, y]) => ["pointerdown", "pointerup"].forEach(k => document.querySelector(".net-stage").dispatchEvent(
+        new PointerEvent(k, { clientX: x, clientY: y, pointerType: "touch", pointerId: 9, bubbles: true })))"""       # the same without the click
+    where = "location.pathname + location.search"
+    page, address = visitor(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    page.goto(address)
+    page.wait_for_selector(".net-stage.begun")
+    chosen = []
+    for x, y in ((208, 473), (210, 643), (133, 443), (79, 458), (181, 504)):
+        page.wait_for_timeout(800)
+        page.evaluate(touch, [x, y])
+        meant = page.evaluate(where)
+        page.locator(".net-shut").click()
+        page.wait_for_timeout(800)
+        page.touchscreen.tap(x, y)
+        page.wait_for_timeout(700)
+        assert page.evaluate(where) == meant
+        chosen.append(meant)
+        page.locator(".net-shut").click()
+    assert sum(c.startswith("/?who=") for c in chosen) >= 3
+
+
+def test_typing_on_all_players_needs_no_click(visitor):
+    """The page puts the focus into its search, also when a link led there. On other pages the focus goes to the title."""
+    page, address = visitor(viewport={"width": 1440, "height": 900})
+    page.goto(f"{address}/about")
+    page.evaluate("document.body.append(Object.assign(document.createElement('i'), {id: 'same-visit'}))")
+    page.get_by_role("button", name="Players", exact=True).click()
+    page.get_by_role("link", name="All Players").first.click()
+    page.wait_for_selector("#pl-q")
+    page.wait_for_timeout(900)
+    page.keyboard.type("nadal", delay=60)
+    page.wait_for_timeout(900)
+    assert page.input_value("#pl-q") == "nadal" and page.locator("#same-visit").count() == 1
+    page.get_by_role("button", name="Rankings", exact=True).click()
+    page.get_by_role("link", name="Elo").first.click()
+    page.wait_for_function("document.activeElement.matches('#content h1')")
 
 
 @pytest.fixture(scope="module")

@@ -48,6 +48,7 @@ def title(*chosen):
 @pytest.mark.parametrize("chosen,said", [
     ((NADAL, FEDERER), "Rafael Nadal won 24 of 40 matches against Roger Federer"),
     ((NADAL, FEDERER, None, None, None, None, None, "2008-01-01", "2008-12-31"), "Rafael Nadal won all 4 matches against Roger Federer in 2008"),
+    (("M100284", None, None, "Australian Open", None, None, None, "1973-12-26", "1973-12-26"), "Jimmy Connors won all 6 matches at the Australian Open in 1974"),
     ((DJOKOVIC, NADAL, None, "Roland Garros"), "Novak Djokovic won 2 of 10 matches against Rafael Nadal at Roland Garros"),
     ((DJOKOVIC, NADAL, None, "Roland Garros", None, None, None, "2014-01-01", "2014-12-31"), "Novak Djokovic lost the only match against Rafael Nadal at Roland Garros in 2014"),
     ((NADAL, "W200033"), "No matches of Rafael Nadal against Serena Williams"),
@@ -190,6 +191,17 @@ def test_words_of_the_comparison():
     assert "1 match, 2003" in words(stats.about({"key": {"Monica Seles": "1"}, "note": ""}, ["W200652"], stats.compare.coverage(seles), False))
     cell = [words(x) for x in walk(stats.numbers({"table": {"A": ["67.3% (4,331/6,437)", "–"]}, "cats": ["All", "Finals"]})) if type(x).__name__ == "Td"]
     assert cell == ["All", "67.3%4,331 of 6,437", "Finals", "–"]
+
+
+def test_scores_are_those_of_head_to_head():
+    """Also for women who met below tour level, which the usual matches of this page leave out."""
+    stats = page("stats")
+    for a, b in (("W200003", "W200079"), (NADAL, FEDERER), ("W200293", "W200259")):
+        f = queries.career(a)
+        real = f[f.scored & (f.opp_id == b)]
+        board, _, _, table, _ = stats.together([a, b], None, None, "", "tour")
+        links = {x.children for x in walk(table) if getattr(x, "href", "").endswith(f"a={a}&b={b}")}
+        assert links == {f"{int(real.won.sum())}-{int((~real.won).sum())}"}
 
 
 def test_players_come_and_go_in_the_browser():

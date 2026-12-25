@@ -68,7 +68,7 @@ def win_rates(f, since=None):
     f = f[f.status != "W/O"]
     surfaces = [(s, f.surface == s, c) for s, c in (("Hard", "--s7"), ("Clay", "--s2"), ("Grass", "--s8"), ("Carpet", "--context"))]
     moments = [("Grand Slams", f.tier == "G", "--s1"), ("Finals", queries.finals(f), "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
-             ("Deciding sets", (f.sets + f.opp_sets == f.best_of).fillna(False) & (f.status == ""), "--s1")]
+             ("Deciding sets", queries.deciders(f), "--s1")]
     return [[(name, 100 * float(g.won.mean()), f"{int(g.won.sum()):,}-{int((~g.won).sum()):,}", color) for name, keep, color in cuts if len(g := f[keep]) >= 5] for cuts in (surfaces, moments)]
 
 

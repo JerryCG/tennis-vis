@@ -379,6 +379,11 @@ def records(pid, opponent=None, surface=None, event=None, round_=None, result=No
     return f.iloc[::-1]
 
 
+def deciders(f):
+    """Which rows of a career went to a deciding set and were finished, as the leaderboard counts them."""
+    return ((f.sets + f.opp_sets == f.best_of) & (f.best_of > 1) & (f.status == "")).fillna(False)
+
+
 def finals(f):
     """Which rows of a career are finals with a title at stake. The last round of a team event has several matches, and none is a final of its own."""
     return (f["round"] == "F") & (f.counts | ~f.tier.isin(TOUR))

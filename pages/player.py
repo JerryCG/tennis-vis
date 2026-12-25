@@ -1,4 +1,5 @@
 import datetime as dt
+import itertools
 import json
 
 import dash
@@ -100,7 +101,7 @@ def tiles(p, won, slams):
     since, weeks = f" since {charts.LISTS[tour]}", {w["player_id"]: w for w in queries.weeks_at_top(tour)}
     if (mine := weeks.get(p["player_id"])) and mine["official"]:
         n, cut = 1 + sum(w["official"] > mine["official"] for w in weeks.values()), lists_missing(p) and since_first(mine["since"], tour)
-        out.append(ui.tile("Weeks at No. 1" + (since if cut else ""), big(mine["official"]), "Older lists are missing" if cut else ("Most" if n == 1 else f"No. {n}") + since + (", to Jun 2026" if queries.playing(p) else "")))
+        out.append(ui.tile("Weeks at No. 1" + (since if cut else ""), big(mine["official"]), "Older lists are missing" if cut else ("Most" if n == 1 else f"No. {n}") + since + (f", to {OFFICIAL_END:%b %Y}" if queries.playing(p) else "")))
     if p["best_rank"]:
         day, better = ui.day(p["best_rank_date"]), p["rank_now"] and p["rank_now"] < p["best_rank"]
         cut = lists_missing(p) and (p["best_rank"] > 1 or since_first(p["best_rank_date"], tour))      # who first led later was never better
@@ -274,12 +275,14 @@ def seasons_table(f, ranks, titles, every=False):
     last = {d.year: (r, k) for d, r, k in zip(ranks.date, ranks["rank"], ranks.kind, strict=True)} if len(ranks) else {}
     rows, g = [], f.loc[f.tier.isin(queries.TOUR) | every, ["season", "surface", "day", "status", "won"]]
     whole, parts = tally(zip(g.season, g.day, g.status, g.won, strict=True)), tally(zip(zip(g.season, g.surface, strict=True), g.day, g.status, g.won, strict=True))
-    for season in sorted(whole, reverse=True):
+    order = sorted(whole, reverse=True)
+    mixed = {y for late, early in itertools.pairwise(order) if whole[early][1] >= whole[late][0] for y in (late, early)}       # their days overlap, so no dates can open only one of them
+    for season in order:
         w, lost = whole[season][2:]
         won = [t for t in titles if t["season"] == season]
         names = [part for t in won for part in (html.B(t["name"]) if t["tier"] == "G" else t["name"], ", ")][:-1]
         split = {s: html.Span(ui.record(*r[2:]), className="pl-surface") for (y, s), r in parts.items() if y == season and isinstance(s, str) and r[2] + r[3]}
-        rows.append({"y": dcc.Link(str(season), href=ui.url("/records", player=f.player_id.iloc[0], level="all" if every else None, **days(whole[season]))), "r": ui.record(w, lost),
+        rows.append({"y": str(season) if season in mixed else dcc.Link(str(season), href=ui.url("/records", player=f.player_id.iloc[0], level="all" if every else None, **days(whole[season]))), "r": ui.record(w, lost),
                      "p": ui.pct(100 * w / (w + lost) if w + lost else None, 0), "k": html.Span(ui.rank_text(*last[season]), className="pl-rank") if season in last else "", "t": html.Span(len(won), className="pl-many") if won else "", "w": html.Span(names, className="pl-won") if won else ""} | split)
     present = [s for s in ("Hard", "Clay", "Grass", "Carpet") if any(s in r for r in rows)]
     named = {"t": "Titles", "w": ""} if any(t["season"] in whole for t in titles) else {}
@@ -315,12 +318,12 @@ def page(pid):
         return html.Div([ui.heading("Player not found", "Nobody in the data has this address.", "/players"), ui.onward(dcc.Link("All Players", href="/players"))], className="stack")
     f, won, ranks = queries.career(pid), queries.titles_of(pid), queries.rank_history(pid)
     small, got, met = len(f) <= FEW, charts.slam_results(f), charts.rivals(f, pid)
-    cards = few(p, f, ranks) if small else many(p, f, won, ranks, got, met)
+    cards = few(f, ranks) if small else many(p, f, won, ranks, got, met)
     return html.Div([band(p, links=not small), tiles(p, won, got), html.Div(cards, className="grid pl-grid"), onward(p, met, small),
                      dcc.Store(id="pl-seen", data={"id": pid, "name": p["name"], "tour": p["tour"], "ioc": p["ioc"], "from": p["first_season"], "to": p["last_season"]})], className="stack")
 
 
-def few(p, f, ranks):
+def few(f, ranks):
     """The page of somebody who played little: every match, and the ranking when that is all there is."""
     if len(f):
         return [ui.card(html.H2("Every match" if len(f) > 1 else "The one match"), matches(f), wide=True)]
