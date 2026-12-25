@@ -34,9 +34,8 @@ python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"
 memory
 python tests/visit.py "http://localhost:$PORT" --many 1000 || fail "a page did not answer on a busy day"
 memory
-sudo journalctl -u tennisvis-test --no-pager | grep -i "renewing the worker" || echo "the worker was never renewed"
-if [ -n "${TENNISVIS_RENEW:-}" ]; then
-  sudo journalctl -u tennisvis-test --no-pager | grep -qi "renewing the worker" || fail "the worker was not renewed at $TENNISVIS_RENEW MB"
-fi
+renewed=$(sudo journalctl -u tennisvis-test --no-pager | grep -c "renewing the worker" || true)       # no grep -q: with pipefail it fails when it stops reading early
+echo "the worker was renewed $renewed times"
+[ -z "${TENNISVIS_RENEW:-}" ] || [ "$renewed" -gt 0 ] || fail "the worker was not renewed at $TENNISVIS_RENEW MB"
 sudo journalctl -u tennisvis-test --no-pager | grep -iE "traceback|out of memory|killed|SIGKILL" && fail "errors in the server log"
 echo "PASS"
