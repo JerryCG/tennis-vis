@@ -520,7 +520,7 @@
         const a = i * .15708, d = n.r + (n.hub ? 10 : 12) + far * 16, ux = Math.cos(a), uy = Math.sin(a), x = clamp(n.x + ux * d + (ux - 1) * w / 2, 8 - s.left, toX), y = clamp(n.y + uy * d + (uy - 1) * h / 2, 8 - s.top, toY);
         const gap = apart(n.x, n.y, x, y, x + w, y + h) - n.r; let cost = gap * (.4 + .006 * gap) + (1 - Math.cos(a - out)) * lean + (gap < 8 ? 1e3 : 0) + (open ? 12 * Math.max(0, x + w - edge - 12) : 0); if (cost >= best) continue;
         for (const p of hubs) if (apart(p.x, p.y, x, y, x + w, y + h) < p.r + 6) cost += 400; for (const p of ends) cost += cross(x, y, x + w, y + h, p.x, p.y, n.x, n.y) * .6;
-        for (const b of boxes) if ((!b.year || timed) && x < b.x1 - 8 && x + w > b.x0 + 8 && y < b.y1 - 6 && y + h > b.y0 + 6) cost += 600;
+        for (const b of boxes) if ((!b.year || timed) && x < b.x1 - 8 && x + w > b.x0 + 8 && y < b.y1 - 6 && y + h > b.y0 - 34) cost += y + h > b.y0 + 6 ? 600 : 70;       // just above them its shadow would dim the words
         for (const p of live) {
           if (cost >= best) break; if (p === n) continue; const lit = bright(p); if (p.r > .5 && apart(p.x, p.y, x, y, x + w, y + h) < p.r + 5) cost += lit ? 60 + 30 * p.per[n.i] : 8 + 3 * p.n;
           if (p.named && x < p.x + p.tx + p.long + 4 && x + w > p.x + p.tx - 4 && y < p.y + p.ty + 20 && y + h > p.y + p.ty - 2) cost += lit ? 90 : 25;
