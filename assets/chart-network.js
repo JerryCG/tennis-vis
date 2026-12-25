@@ -3,12 +3,14 @@
    drawn once as small pictures and then only moved, which keeps the motion smooth on slow machines.
    The panel is HTML and lists every champion, so everything can also be reached with a keyboard and a screen reader. It is closed at first,
    and the network steps aside when it opens. data-clear on the element names other parts of the page that stand on the stage: champions keep away from them.
+   The tour, the period and the chosen champion or Slam are in the address: ?tour=W&era=all&who=<player id, or ao, rg, wc, us>.
    Data: tennisvis/charts/network.py. */
 (function () {
   'use strict';
   const TV = window.TV;
   const SLAMS = [['Australian Open', 'ao', 'australianopen.png'], ['Roland Garros', 'rg', 'rolandgarros.jpg'], ['Wimbledon', 'wc', 'wimbledon.jpg'], ['US Open', 'us', 'usopen.png']];
-  const WIDE = [[.55, .81], [.155, .53], [.45, .19], [.845, .47]], TALL = [[.54, .845], [.165, .53], [.46, .15], [.835, .47]];
+  const WIDE = [[.55, .81], [.155, .53], [.45, .19], [.845, .47]], TALL = [[.54, .845], [.165, .53], [.46, .15], [.835, .47]], PHONE = [[.54, .845], [.19, .53], [.46, .15], [.81, .47]];
+  const NARROW = 760;       // beside the list, a stage of this width has no room for words in its lower corner
   const GREAT = 20, MOST = 24, TICK = 1000 / 60, YEAR = 1.2;      // seconds for one year at 1x
   const SPOTS = [[1, 0], [-1, 0], [0, 1], [0, -1], [.78, .62], [-.78, .62], [.78, -.62], [-.78, -.62], [.93, .36], [-.93, .36], [.93, -.36], [-.93, -.36]];
   const ZOOM = { rg: 1.075, wc: 1.06 };      // the white corners of these two files stay outside the circle
@@ -20,8 +22,8 @@
   TV.chart('network', el => {
     /* ---- parts ---- */
     const key = TV.el('div', 'tv-key net-key'), stage = TV.el('div', 'net-stage'), foot = TV.el('div', 'net-foot'), time = TV.el('div', 'net-time'), under = TV.el('div', 'net-under');
-    const year = TV.el('div', 'net-year'), canvas = TV.el('canvas'), said = TV.el('div', 'net-said'), side = TV.el('section', 'net-side'), panel = TV.el('div', 'net-panel');
-    const opener = TV.el('button', 'net-open', 'All champions'), shut = TV.el('button', 'net-shut', '×');
+    const year = TV.el('div', 'net-year'), canvas = TV.el('canvas'), said = TV.el('div', 'net-said'), side = TV.el('section', 'net-side'), panel = TV.el('div', 'net-panel'), way = TV.el('div', 'net-way');
+    const opener = TV.el('button', 'net-open'), shut = TV.el('button', 'net-shut', '×');
     const ctx = canvas.getContext('2d');
     canvas.setAttribute('aria-hidden', 'true'); year.setAttribute('aria-hidden', 'true'); said.setAttribute('aria-live', 'polite');
     stage.tabIndex = 0; stage.setAttribute('role', 'application'); stage.setAttribute('aria-label', 'Network of champions. Arrow keys move from champion to champion, Enter shows the titles, Escape goes back.');
@@ -31,7 +33,7 @@
     });
     opener.type = shut.type = 'button'; side.id = 'net-side'; side.inert = true; side.setAttribute('aria-label', 'Champions'); shut.setAttribute('aria-label', 'Close');
     opener.setAttribute('aria-controls', side.id); opener.setAttribute('aria-expanded', 'false');
-    stage.append(year, canvas, said); side.append(shut, panel); under.append(key, opener); foot.append(time, under); el.append(stage, side, foot);
+    stage.append(year, canvas, said); side.append(shut, panel, way); under.append(key, opener); foot.append(time, under); el.append(stage, side, foot);
 
     /* ---- state ---- */
     let W = 0, H = 0, S = 1, dpr = 1, data, wins = [], cursor = 0, tl, colours = {}, step = 0;
@@ -52,16 +54,21 @@
 
     /* ---- forces ---- */
     function anchors() {
-      const w = W - aside * 1.13, at = w > H * 1.15 ? WIDE : TALL;       // beside the list the discs leave a little air for the champions on the outer side
-      hubs.forEach((h, i) => { h.ax = at[i][0] * w; h.ay = at[i][1] * H; });
-    }
-    /* what stands on the stage: other parts of the page, and on a small screen the year while the network plays. right, below: the way out */
-    function clear() {
-      const s = stage.getBoundingClientRect(); boxes = W < 600 ? [{ x0: 0, y0: 0, x1: 158, y1: 56, right: 1, below: 1, year: true }] : [];
-      if (el.dataset.clear) document.querySelectorAll(el.dataset.clear).forEach(e => {
-        const r = e.getBoundingClientRect(), x0 = r.left - s.left - 14, x1 = r.right - s.left + 14, y0 = r.top - s.top - 10, y1 = r.bottom - s.top + 10;
-        if (r.width && x1 > 0 && x0 < W && y1 > 0 && y0 < H) boxes.push({ x0, x1, y0, y1, right: x0 + x1 < W ? 1 : -1, below: y0 + y1 < H ? 1 : -1 });
+      const w = W - aside * 1.13, at = W < 600 ? PHONE : w > H * 1.15 ? WIDE : TALL;       // beside the list the discs leave a little air for the champions on the outer side
+      hubs.forEach((h, i) => {
+        h.ax = at[i][0] * w; h.ay = at[i][1] * H;
+        for (const b of boxes) if (!b.year && h.ax + h.r > b.x0 && h.ax - h.r < b.x1 && h.ay + h.r > b.y0 && h.ay - h.r < b.y1) h.ay = b.below > 0 ? b.y1 + h.r : b.y0 - h.r;
       });
+    }
+    /* what stands on the stage: other parts of the page, and the year while the network plays, where it has a place of its own. right, below: the way out */
+    function clear() {
+      const s = stage.getBoundingClientRect(), tight = open && beside > 0 && W - beside < NARROW; boxes = []; el.classList.toggle('net-tight', tight);
+      const add = (e, isYear) => {
+        const r = e.getBoundingClientRect(), x0 = r.left - s.left - 14, x1 = r.right - s.left + 14, y0 = r.top - s.top - 10, y1 = r.bottom - s.top + 10, below = y0 + y1 < H ? 1 : -1;
+        if (r.width && r.bottom > s.top && r.top < s.bottom && (isYear || !tight || below > 0)) boxes.push({ x0, x1, y0, y1, right: x0 + x1 < W ? 1 : -1, below, year: isYear });
+      };
+      if (el.dataset.clear) document.querySelectorAll(el.dataset.clear).forEach(e => add(e, false));
+      if (W < 600 || tight) add(year, true);
     }
     let room4 = 0, X, Y, R, Q, G, M, AX, AY;      // plain numbers: this runs 60 times a second, also on phones
     function tick() {
@@ -299,14 +306,14 @@
         const h = TV.el('h3'); h.append(TV.link('/player/' + chosen.id, chosen.name)); sub = TV.el('p', 'net-sub'); const text = TV.el('div'); text.append(h, sub); head.append(f, text);
         const each = TV.el('div', 'net-each'); detail = { nums: hubs.map(s => { const c = TV.el('div'), b = TV.el('b'); c.append(small(s, 34), b); c.title = s.name; each.append(c); return [c, b]; }), list: TV.el('ol', 'net-titles') };
         detail.items = chosen.wins.map(w => {
-          const li = TV.el('li'), s = TV.el('span', 'net-where'); s.append(small(hubs[w.slam], 20), SLAMS[w.slam][0]);
-          li.append(TV.el('b', '', w.year), s, TV.el('span', 'net-beat', w.rival ? `beat ${w.rival}` : '')); if (w.score) li.title = w.score; detail.list.append(li); return [w, li];
+          const li = TV.el('li'); li.append(TV.el('b', '', w.year), small(hubs[w.slam], 26), TV.el('span', 'net-where', SLAMS[w.slam][0]), TV.el('span', 'net-beat', w.rival ? `beat ${w.rival}` : '')); if (w.score) li.title = w.score; detail.list.append(li); return [w, li];
         });
-        panel.replaceChildren(back(), head, each, detail.list, TV.link('/player/' + chosen.id, 'Open the full profile', 'net-more'));
+        panel.replaceChildren(back(), head, each, detail.list); way.replaceChildren(TV.link('/player/' + chosen.id, 'Open the full profile'));
       } else {
         sub = TV.el('p', 'net-sub'); list = TV.el('ol', 'net-list');
-        if (chosen) { const head = TV.el('div', 'net-head'), text = TV.el('div'); text.append(TV.el('h3', '', chosen.name), sub); head.append(small(chosen, 40), text); panel.replaceChildren(back(), head, list); }
-        else panel.replaceChildren(TV.el('h3', '', 'Most titles'), sub, list);
+        if (chosen) { const head = TV.el('div', 'net-head'), text = TV.el('div'); text.append(TV.el('h3', '', chosen.name), sub); head.append(small(chosen, 40), text); panel.replaceChildren(back(), head, list);
+          way.replaceChildren(TV.link(`/tournaments?${data.tour === 'M' ? '' : 'tour=W&'}name=${encodeURIComponent(chosen.name)}`, `Every ${chosen.name} draw`)); }
+        else { panel.replaceChildren(TV.el('h3', '', 'Most titles'), sub, list); way.replaceChildren(); }
       }
     }
     function fillPanel(force) {
@@ -340,16 +347,25 @@
       if (!playing) list.append(...top.map(o => rows.get(o[0].id).li));     // reading order follows the ranking
       list.style.height = top.length * ROW + 'px';
     }
-    function choose(n) { chosen = n; current = over = null; TV.tip.hide(); fillPanel(true); heat(0); }
+    function choose(n) { chosen = n; current = over = null; TV.tip.hide(); fillPanel(true); remember(); heat(0); }
+    function remember() {       // a link or the back button brings all of it back
+      const q = new URLSearchParams(location.search), put = (k, v) => v ? q.set(k, v) : q.delete(k), was = String(q);
+      put('tour', data.tour !== 'M' && data.tour); put('era', data.era !== 'open' && data.era); put('who', chosen && (chosen.hub ? chosen.code : chosen.id));
+      const now = String(q); if (now !== was) TV.note(location.pathname + (now && '?' + now) + location.hash);
+    }
+    const named = () => { const who = new URLSearchParams(location.search).get('who'); return hubs.find(h => h.code === who) || people.get(who) || null; };
+    const here = location.pathname, follow = () => { if (location.pathname !== here) return; chosen = named(); over = current = null; show(!!chosen); fillPanel(true); heat(0); };       // a link led from Home to Home
+    addEventListener('_dashprivate_pushstate', follow);
     function show(to) {      // the list, over the side of the stage. On a small screen it covers the lower half and the network stays where it is
       if (to === open) return; open = to; side.inert = !to; el.classList.toggle('net-listing', to); opener.setAttribute('aria-expanded', String(to));
-      beside = W >= 900 ? side.offsetWidth + 12 : 0; if (to) fillPanel(true); if (!begun) return;
+      beside = W >= 900 ? side.offsetWidth + 12 : 0; clear(); if (to) fillPanel(true); if (!begun) return;
       if (TV.reduced()) { aside = to ? beside : 0; anchors(); finish(); } else heat(.34, .025);
     }
     const close = () => { choose(null); show(false); };
     opener.onclick = e => { if (open) return close(); show(true); if (!e.detail) panel.querySelector('.net-row').focus(); };
     shut.onclick = e => { close(); if (!e.detail) opener.focus(); };
-    side.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); opener.focus(); } });
+    const escape = e => { if (e.key !== 'Escape' || !open || (e.target !== document.body && !el.contains(e.target))) return; const inside = !stage.contains(e.target); close(); if (inside) opener.focus(); };
+    document.addEventListener('keydown', escape);
 
     /* ---- pointer and keyboard ---- */
     const about = n => {
@@ -385,7 +401,7 @@
     stage.addEventListener('pointerleave', e => { if (held || e.pointerType !== 'mouse') return; TV.tip.hide(); if (over) { over = null; stage.classList.remove('on'); heat(0); } });
     stage.addEventListener('keydown', e => {
       const go = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
-      if (e.key === 'Escape') { if (chosen || current || open) { e.preventDefault(); close(); } return; }
+      if (e.key === 'Escape') { if (current) { current = null; TV.tip.hide(); heat(0); } return; }
       if ((e.key === 'Enter' || e.key === ' ') && current) { e.preventDefault(); const n = current; choose(n); current = n; show(true); return; }
       if (!go) return; e.preventDefault();
       const from = current || chosen, some = [...hubs, ...live.filter(n => n.n)]; let best = null, near = Infinity;
@@ -403,13 +419,13 @@
       const w = stage.clientWidth, h = stage.clientHeight; if (!w || (w === W && h === H && dpr === Math.min(2, devicePixelRatio || 1))) return false;
       const was = [W, H]; W = w; H = h; dpr = Math.min(2, devicePixelRatio || 1); S = clamp(Math.sqrt(W * H / 640000), .62, 1.2); box = null;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      hubs.forEach(n => { n.r = Math.round(W < 600 ? 24 : 41 * S); n.face = null; }); anchors();
+      hubs.forEach(n => { n.r = Math.round(W < 600 ? 24 : 41 * S); n.face = null; });
       if (was[0]) for (const n of [...hubs, ...live]) { n.x = n.px = n.x * W / was[0]; n.y = n.py = n.y * H / was[1]; }
-      beside = W >= 900 ? side.offsetWidth + 12 : 0; if (open) { aside = beside; anchors(); } clear(); measure(); return true;
+      beside = W >= 900 ? side.offsetWidth + 12 : 0; if (open) aside = beside; clear(); anchors(); measure(); return true;
     }
     function finish() { for (let i = 0; i < 420; i++) { alpha = Math.max(.02, Math.pow(1 - i / 420, 2)); tick(); } alpha = 0; settled = true; place(); draw(1, 5000, true); }
     function begin() {       // everything starts in the middle and springs apart
-      if (begun || !seen || !data) return; begun = true; clear();
+      if (begun || !seen || !data) return; begun = true; clear(); anchors(); if (el.dataset.clear) document.querySelectorAll(el.dataset.clear).forEach(e => around.observe(e));
       hubs.forEach(h => { h.x = h.px = W / 2 + (h.ax - W / 2) * .3; h.y = h.py = H / 2 + (h.ay - H / 2) * .3; });
       live.forEach(n => { const d = 9 * S * Math.sqrt(n.order + 2), a = n.order * 2.39996; n.x = n.px = W / 2 + d * Math.cos(a); n.y = n.py = H / 2 + d * Math.sin(a); n.shown = n.grow = 0; });
       stage.classList.add('begun');
@@ -417,6 +433,9 @@
       drag = .66; heat(1, .022);
     }
     const frameSize = new ResizeObserver(() => fit()); frameSize.observe(stage);       // the desk below can change its height without the whole chart changing
+    const around = new ResizeObserver(() => {      // the name in the bar grows when a visitor comes from another page
+      const was = JSON.stringify(boxes); clear(); if (JSON.stringify(boxes) === was) return; anchors(); if (TV.reduced()) finish(); else heat(.15);
+    });
     const eye = new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (!seen) return; if (begun) run(); else begin(); }, { threshold: [0, .12] }); eye.observe(stage);
     const wake = () => run(); document.addEventListener('visibilitychange', wake);
     if (document.fonts) Promise.all([document.fonts.load('600 15px "Source Sans 3"'), document.fonts.load('800 20px Archivo')]).then(() => { measure(); if (begun) { settled = false; place(); run(); } }, () => {});
@@ -439,14 +458,15 @@
         const great = d.tour === 'M' ? 'Big3' : `${GREAT}+ titles`, note = text => { const s = TV.el('span'), i = TV.el('i'); s.append(i, text); return [s, i]; };
         key.replaceChildren(...SLAMS.map((s, i) => { const [k, c] = note(s[0]); c.style.background = `var(--slam-${s[1]})`; k.onpointerenter = e => { if (e.pointerType === 'mouse') { group = hubs[i]; heat(0); } }; k.onpointerleave = () => { group = null; heat(0); }; return k; }),
           ...[[great, '--net-great', { great: true }], ['Player', '--net-dot', null]].map(([t, c, g]) => { const [k, i] = note(t); i.style.background = `var(${c})`; if (!g) i.className = 'net-coin'; if (g) { k.onpointerenter = e => { if (e.pointerType === 'mouse') { group = g; heat(0); } }; k.onpointerleave = () => { group = null; heat(0); }; } return k; }));
-        if (chosen && !chosen.hub && !found.has(chosen.id)) chosen = null; view = ''; over = current = null;
+        chosen = named(); if (chosen && !chosen.hub && !found.has(chosen.id)) chosen = null;
+        opener.textContent = `All ${d.people.length} champions`; view = ''; over = current = null; remember();
         const to = keepYear === null ? d.last - start() : clamp(Math.round(keepYear) - start(), 0, d.last - start());
         if (!tl) { tl = TV.timeline(time, timing()); tl.set(to); } else tl.reset(timing(), to);
-        fillPanel(true);
+        if (chosen && !open) show(true); else fillPanel(true);
         if (!begun) begin(); else if (TV.reduced()) { live.forEach(n => { n.shown = n.n; }); finish(); } else { heat(.6, .02); if (again) tl.play(); }
       },
       session() { read(); if (begun) draw(1, 0, settled); },
-      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(panelWait); eye.disconnect(); frameSize.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); document.removeEventListener('pointerdown', away); removeEventListener('scroll', forget); },
+      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(panelWait); eye.disconnect(); frameSize.disconnect(); around.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); removeEventListener('_dashprivate_pushstate', follow); removeEventListener('scroll', forget); },
     };
   });
 })();

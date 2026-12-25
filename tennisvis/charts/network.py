@@ -6,6 +6,12 @@ from ..feeds import feed, one_of
 ERAS = {"open": True, "all": False}
 
 
+def old_champions(tour):
+    """The ids of those who won before the Open Era only."""
+    everybody, open_era = ({r["player_id"] for r in queries.slam_titles(tour, since)} for since in (False, True))
+    return everybody - open_era
+
+
 @feed("network")
 def network(tour="M", era="open"):
     """Every Grand Slam singles title in order of date. Players and beaten finalists are positions in a list, so names travel once."""

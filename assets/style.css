@@ -81,7 +81,7 @@ main:focus { outline: none; }       /* the skip link puts the focus here */
 .brand-own, .brand b { color: transparent; background: linear-gradient(100deg, var(--accent), var(--gold) 55%, var(--accent)); -webkit-background-clip: text; background-clip: text; white-space: nowrap; }
 .brand-own { font: 600 16px/1.15 Guozili, "Noto Serif SC", "Songti SC", serif; letter-spacing: .03em; }
 .brand b { font: 700 32px/.9 var(--title); letter-spacing: .005em; padding-bottom: 3px; }
-.brand small { display: none; font-size: 14px; line-height: 16px; letter-spacing: .145em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
+.brand small { font-size: 14px; line-height: 16px; letter-spacing: .145em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
 #menu .links { display: flex; gap: 2px; margin: 0 14px 0 auto; }
 .group { position: relative; }
 .group-button { position: relative; display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 17px; border: 0; border-radius: 99px; background: none; color: var(--ink); font-size: 17px; font-weight: 500; cursor: pointer; transition: background-color .2s, color .2s; }

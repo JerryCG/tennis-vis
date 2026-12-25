@@ -265,7 +265,7 @@ def latest_champions(limit=8):
 @cached
 def biggest_upsets(limit=8, days=120):
     """Recent tour wins that the Elo ratings thought least likely."""
-    return db.rows(f"""select a.player_id, p.name, a.opp_id, o.name opp_name, a.elo, a.opp_elo, a.score, a.round, a.start, e.name event, e.event_id, left(a.player_id,1) tour, a.best_of
+    return db.rows(f"""select a.player_id, p.name, a.opp_id, o.name opp_name, a.elo, a.opp_elo, a.score, a.round, a.start, e.name event, e.label, e.event_id, left(a.player_id,1) tour, a.best_of
         from apps a join events e using(event_id) join players p on p.player_id=a.player_id join players o on o.player_id=a.opp_id
         where a.won and a.season>=2025 and a.status='' and a.tier in ('G','F','M','O','500','250') and a.elo is not null and a.opp_elo is not null
           and a.start >= (select max(start) from events where tier in {TOUR}) - ?::int
