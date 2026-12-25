@@ -15,7 +15,7 @@ html[data-theme=day] .home::before { background: radial-gradient(ellipse 64% 60%
 .home-choice > * + * { margin-left: 16px; padding-left: 16px; background: linear-gradient(var(--edge), var(--edge)) 0 50% / 1px 18px no-repeat; }
 .home-choice .switch { flex-wrap: nowrap; gap: 0; padding: 0; border: 0; }
 .home-choice .switch label { position: relative; min-height: 42px; padding: 0 11px 1px; border-radius: 10px; color: var(--muted); white-space: nowrap; }
-.home-choice .switch label:hover, .home-choice .switch label:has(input:checked) { background: none; color: var(--ink); }
+.home-choice .switch label:hover, .home-choice .switch label:has(input:checked), .home-choice .switch label:has(input:checked):focus-within { background: none; color: var(--ink); }
 .home-choice .switch label, .home-choice .switch label:has(input:checked) { font-weight: 500; }
 .home-choice .switch label:has(input:checked)::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 5px; height: 1px; background: var(--gold); }
 
