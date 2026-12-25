@@ -4,11 +4,13 @@ import json
 import os
 import re
 import sys
+import threading
 from pathlib import Path
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
 
 import pytest
+from werkzeug.serving import make_server
 
 import app as site
 from tennisvis import live, queries, ui
@@ -89,6 +91,44 @@ def test_the_page_and_the_network_use_the_same_states():
     states = {"net-timed", "net-listing", "net-tight"}
     assert set(re.findall(r"classList\.toggle\('(net-[\w-]+)'", script)) == states
     assert all("." + s in styles for s in states)
+    sheets = re.search(r"const sheets = matchMedia\('([^']+)'\)", script).group(1)
+    assert f"@media {sheets} {{" in styles       # where the list is a sheet from below
+
+
+def test_a_tap_chooses_whoever_is_under_the_finger():
+    """The list comes up as a sheet under the finger. The click that a browser sends after a tap must not reach it: it would open a profile or choose somebody else.
+    Needs a browser: uv run --with playwright pytest -k tap"""
+    play = pytest.importorskip("playwright.sync_api", reason="playwright is not installed")
+    touch = """([x, y]) => ["pointerdown", "pointerup"].forEach(k => document.querySelector(".net-stage").dispatchEvent(
+        new PointerEvent(k, { clientX: x, clientY: y, pointerType: "touch", pointerId: 9, bubbles: true })))"""       # the same without the click
+    where = "location.pathname + location.search"
+    server = make_server("127.0.0.1", 0, site.server, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        with play.sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(channel="msedge")
+            except play.Error:
+                pytest.skip("no browser")
+            page = browser.new_page(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True, reduced_motion="reduce")       # everybody is at their place at once
+            page.goto(f"http://127.0.0.1:{server.server_port}/")
+            page.wait_for_selector(".net-stage.begun")
+            chosen = []
+            for x, y in ((208, 473), (210, 643), (133, 443), (79, 458), (181, 504)):
+                page.wait_for_timeout(800)
+                page.evaluate(touch, [x, y])
+                meant = page.evaluate(where)
+                page.locator(".net-shut").click()
+                page.wait_for_timeout(800)
+                page.touchscreen.tap(x, y)
+                page.wait_for_timeout(700)
+                assert page.evaluate(where) == meant
+                chosen.append(meant)
+                page.locator(".net-shut").click()
+            assert sum(c.startswith("/?who=") for c in chosen) >= 3
+            browser.close()
+    finally:
+        server.shutdown()
 
 
 @pytest.fixture(scope="module")

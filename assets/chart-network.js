@@ -17,6 +17,7 @@
   const SPOTS = [[1, 0, 1], [-1, 0, 1], [0, 1], [0, -1], [.78, .62], [-.78, .62], [.78, -.62], [-.78, -.62], [.93, .36, 1], [-.93, .36, 1], [.93, -.36, 1], [-.93, -.36, 1], [.45, .89], [-.45, .89], [.45, -.89], [-.45, -.89]];       // where a name can stand
   const ZOOM = { rg: 1.075, wc: 1.06 };      // the white corners of these two files stay outside the circle
   const ROW = 44;
+  const sheets = matchMedia('(max-width: 899px) and (min-height: 501px), (max-width: 699px)');       // here the list is a sheet from below, as in the styles. A phone held sideways is too low for that
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
   const plural = (n, one) => `${TV.num(n)} ${one}${n === 1 ? '' : 's'}`;
   const pen = document.createElement('canvas').getContext('2d');
@@ -41,7 +42,8 @@
     let W = 0, H = 0, S = 1, dpr = 1, data, wins = [], cursor = 0, tl, colours = {}, step = 0;
     let boxes = [], aside = 0, beside = 0, lift = 0, sunk = 0, crowd = 1;       // aside, lift: what the list covers of the side and of the lower part, on the way to beside and sunk. crowd: dots shrink a little when there are many
     let pace = 0, raf = 0, then = 0, owed = 0, count = 0, begun = false, seen = false, settled = false, opening = true;       // pace: how far the fastest moved in the last step. opening: everybody still springs apart
-    let over = null, told = false, chosen = null, current = null, held = null, down = null, playing = false, panelAt = 0, panelWait = 0, open = false;
+    let over = null, telling = null, told = null, chosen = null, current = null, held = null, down = null, playing = false, panelAt = 0, panelWait = 0, open = false;       // telling: whose tooltip is open, told: where it lies
+    let keyed = false, spot = null, hushed = 0;       // the keyboard has the stage, and the last one it was on
     const people = new Map(); let live = [];
     const packed = (n = live.length) => clamp(Math.sqrt((W < 600 ? 48 : 66) / Math.max(1, n)), W < 600 ? .7 : .74, 1);
     let known = 11, timed = false, restAt = 0;       // known: this many titles earn a name and a number at rest, so that five or six champions have them. The list and the pointer tell the others
@@ -49,11 +51,13 @@
     const radius = (n, c = crowd) => Math.max(2.1 * clamp(n, 0, 1), 26 * S * Math.pow(c, clamp(1.4 - n / MOST, .4, 1.4)) * Math.pow(Math.max(0, n) / MOST, .7) * (1 - .15 * clamp(2 - n, 0, 1)));       // the greatest carry the picture and shrink least, one title is a tiny dot
     const thick = w => Math.max(.8, S * (.35 + .75 * w));       // of a line, for so many titles
     const focus = () => held || over || current || chosen;
+    const keys = () => keyed ? current || (spot && (spot.hub || spot.n) ? spot : null) || chosen || live.reduce((a, b) => b.n > a.n ? b : a, live[0] || hubs[0]) : null;       // where the keyboard is: a ring shows it
+    const quiet = () => { TV.tip.hide(); if (telling) { telling = null; stir(); } };
 
     /* ---- colours: read once for each session, because a canvas cannot use CSS variables ---- */
     function read() {
       const css = getComputedStyle(el), get = k => css.getPropertyValue(k).trim();
-      colours = { card: get('--card'), ink: get('--ink'), link: get('--net-link'), alpha: +get('--net-link-alpha'), dot: get('--net-dot'), rim: get('--net-rim'), great: get('--net-great'), onDot: get('--net-on-dot'), onGreat: get('--net-on-great'), slam: SLAMS.map(s => get('--slam-' + s[1])) };
+      colours = { card: get('--card'), ink: get('--ink'), link: get('--net-link'), alpha: +get('--net-link-alpha'), dot: get('--net-dot'), rim: get('--net-rim'), great: get('--net-great'), focus: get('--accent'), onDot: get('--net-on-dot'), onGreat: get('--net-on-great'), slam: SLAMS.map(s => get('--slam-' + s[1])) };
       pen.fillStyle = colours.link; const link = pen.fillStyle, thin = a => link + Math.round(a * 255).toString(16).padStart(2, '0');
       colours.fade = Array.from({ length: 9 }, (_, i) => {
         const t = i / 8, g = ctx.createLinearGradient(0, 0, 1, 0); [[0, thin(.5)], [.2, link], [.45, thin(.5 + t * .15)], [1, thin(.16 + t * .44)]].forEach(([at, c]) => g.addColorStop(at, c)); return g;
@@ -267,7 +271,7 @@
       const dx = n.sx - h.sx, dy = n.sy - h.sy, l = Math.sqrt(dx * dx + dy * dy) || 1, at = Math.max(0, 1 - from / l); ctx.setTransform(dpr * dx, dpr * dy, -dpr * dy / l, dpr * dx / l, dpr * h.sx, dpr * h.sy); ctx.fillRect(from ? at : 0, -w / 2, from ? 1 - at : 1, w);
     };
     function draw(f, dt, still) {
-      const k = 1 - Math.exp(-dt / 90), lit = lights(), on = focus(), some = !!on, slam = on && on.hub ? on.i : -1; let moving = false;
+      const k = 1 - Math.exp(-dt / 90), lit = lights(), on = focus(), at = keys(), some = !!on, slam = on && on.hub ? on.i : -1; let moving = false;
       const ease = (from, to) => { const x = from + (to - from) * k; if (Math.abs(to - x) < .004) return to; moving = true; return x; };
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
       for (const h of hubs) { h.sx = still ? h.x : h.px + (h.x - h.px) * f; h.sy = still ? h.y : h.py + (h.y - h.py) * f; }
@@ -283,7 +287,7 @@
         if (hue) { ctx.globalAlpha = hue; ctx.fillStyle = colours.slam[i]; strip(h, n, w, from); }
       };
       for (const n of live) for (let i = 0; i < 4; i++) {      // quiet lines first
-        const hue = Math.max(Math.min(1, n.flash[i] * 1.7), n.glow * (slam < 0 || slam === i ? 1 : 0)); n.hue[i] = hue > .02 ? hue : 0;
+        const hue = Math.max(Math.min(1, n.flash[i] * 1.7), n.glow * (slam < 0 || slam === i ? 1 : 0)); n.hue[i] = hue > .02 ? hue : 0; if (n.flash[i]) moving = true;
         n.dull[i] = .22 + .78 * (slam < 0 || slam === i ? 1 : 1 - n.glow) * n.lit; if (n.wide[i] >= .03 && !n.hue[i]) thread(n, i, 0);
       }
       for (const n of live) for (let i = 0; i < 4; i++) if (n.wide[i] >= .03 && n.hue[i]) thread(n, i, 0);
@@ -297,11 +301,13 @@
         for (let i = 0; i < 4; i++) if (n.wide[i] >= .03) thread(n, i, round ? r + 6 : r); if (round) ctx.restore();
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const circle = (n, r, colour) => { ctx.globalAlpha = 1; ctx.strokeStyle = colour; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 7); ctx.stroke(); };
+      const ringed = (n, r) => { const own = n === on || n === chosen; if (own) circle(n, r + 4, colours.ink); if (n === at) circle(n, r + (own ? 8 : 5), colours.focus); };       // the ring of the keyboard has the colour of every focus on the site
       for (const h of hubs) {
         h.lit = ease(h.lit, !some || on === h || (!on.hub && on.per[h.i]) ? 1 : .35); face(h);
         ctx.globalAlpha = h.lit; ctx.fillStyle = colours.slam[h.i]; ctx.beginPath(); ctx.arc(h.sx, h.sy, h.r, 0, 7); ctx.fill();
         if (h.face) { const r = h.r - ring(); ctx.drawImage(h.face, h.sx - r, h.sy - r, 2 * r, 2 * r); }
-        if (h === on || h === chosen) { ctx.globalAlpha = 1; ctx.strokeStyle = colours.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.sx, h.sy, h.r + 4, 0, 7); ctx.stroke(); }
+        ringed(h, h.r);
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
       for (const n of live) {
@@ -309,7 +315,7 @@
         ctx.beginPath(); ctx.arc(n.sx, n.sy, r, 0, 7);
         if (n.red < 1) { ctx.globalAlpha = show; ctx.fillStyle = colours.dot; ctx.fill(); if (colours.rim !== 'none') { ctx.strokeStyle = colours.rim; ctx.lineWidth = Math.min(1.5, r * .4); ctx.stroke(); } }
         if (n.red > 0) { ctx.globalAlpha = show * n.red; ctx.fillStyle = colours.great; ctx.fill(); }
-        if (n === on || n === chosen) { ctx.globalAlpha = 1; ctx.strokeStyle = colours.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.sx, n.sy, r + 4, 0, 7); ctx.stroke(); }
+        ringed(n, r);
         /* the number in a disc: all titles of the greatest, or the titles at the Slam that is pointed at or chosen */
         const about = slam >= 0 && n.per[slam] ? slam : -1, sum = about < 0 ? n.n >= known || n === on ? n.n : 0 : n.per[about], fits = r >= (sum > 9 ? 11.4 : 10);
         if (about !== n.about && n.say > .1) n.say = ease(n.say, 0); else { n.about = about; if (sum) n.told = sum; n.say = ease(n.say, sum && fits ? 1 : 0); }
@@ -342,23 +348,25 @@
       return t1 > t0 ? (t1 - t0) * Math.sqrt(dx * dx + dy * dy) : 0;
     };
     function place() {
-      const f = focus(), now = performance.now(), tall = high(), taken = boxes.filter(b => !b.year || timed).map(b => [b.x0, b.y0, b.x1, b.y1]), lines = [];
-      const rank = n => (n === f || n === chosen ? 1e4 : 0) + (f && f.hub && n.per[f.i] ? 2000 + 10 * n.per[f.i] : 0) + (n.news > now ? 1000 : 0) + n.n, ringed = n => n === f || n === chosen;
-      const want = live.filter(n => n.n > 0 && (!opening || n === f) && (n.n >= known || n.news > now || (n === f && !(told && n !== held)) || n === chosen || (f && f.hub && n.per[f.i] > 1))).sort((a, b) => rank(b) - rank(a) || a.order - b.order);       // the tooltip tells the name of a small one who is pointed at
+      const f = focus(), now = performance.now(), tall = high(), taken = boxes.filter(b => !b.year || timed).map(b => [b.x0, b.y0, b.x1, b.y1]), lines = []; if (telling) taken.push(told);
+      const rank = n => (n === f || n === chosen ? 1e4 : 0) + (f && f.hub && n.per[f.i] ? 2000 + 100 * n.per[f.i] : 0) + (n.news > now ? 1000 : 0) + n.n, ringed = n => n === f || n === chosen;
+      const want = live.filter(n => n.n > 0 && (!opening || n === f) && n !== telling && (n.n >= known || n.news > now || ringed(n) || (f && f.hub && n.per[f.i] > 1))).sort((a, b) => rank(b) - rank(a) || a.order - b.order);       // the name of whoever is pointed at stands in the tooltip
+      const best3 = f && f.hub ? want.filter(n => n.per[f.i]).slice(0, 3) : [];       // the first three of a Slam get a name before all others, if need be over dimmed ones and the smallest dots
       for (const n of live) for (let i = 0; i < 4; i++) if (n.wide[i] > 1.6) lines.push([hubs[i], n, n.wide[i]]);
-      const keep = new Set(), calm = !playing && pace < 1 && done();
+      const keep = new Set(), calm = !playing && pace < 1 && done(); let missed = false;
       for (const n of want) {
+        const first = best3.includes(n); if (missed && !first && !playing) continue;
         let best = Infinity, spot = -1, bx = 0, by = 0;
         const rx = n.long + n.r + 32, ry = n.r + tall + 30, dots = [], near = [];      // look only at what is close
-        for (const o of hubs) if (Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, o.r + 4]);
-        for (const o of live) if (o !== n && o.r >= 1 && Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, o.r + 1, o.n >= GREAT ? 2 : 1]);
+        for (const o of hubs) if (Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, first && o !== f ? o.r - 8 : o.r + 4]);
+        for (const o of live) if (o !== n && o.r >= 1 && Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, o.r + 1, o.n >= GREAT ? 2 : 1, n === chosen || (first && (!o.per[f.i] || o.r < 6))]);
         for (const l of lines) if (cross(n.sx - rx, n.sy - ry, n.sx + rx, n.sy + ry, l[0].sx, l[0].sy, l[1].sx, l[1].sy)) near.push(l);
-        for (let away = 0; away < (n.n >= known ? 15 : 8); away += 7) for (let s = 0; s < SPOTS.length; s++) {      // the greatest may stand further out
+        for (let away = 0; away < (first || n.n >= known ? 15 : 8); away += 7) for (let s = 0; s < SPOTS.length; s++) {      // the greatest may stand further out
           const [ox, oy] = spotAt(s, n.r + (ringed(n) ? 10 : 6) + away, n.long, tall), x0 = n.sx + ox, y0 = n.sy + oy, x1 = x0 + n.long, y1 = y0 + tall; let cost = s * .8 + away * 3 - (n.spot === s && n.named ? 22 : 0) - (calm && n.side === s ? 30 : 0);
           if (cost >= best || x0 < 3 || y0 < 0 || x1 > W - aside - 3 || y1 > H - lift - 1 || taken.some(b => x0 < b[2] + 5 && x1 > b[0] - 5 && y0 < b[3] && y1 > b[1])) continue;
           let free = true;
-          for (const [ox2, oy2, o, big] of dots) {
-            const gap = apart(ox2, oy2, x0, y0, x1, y1) - o; if (big && n === chosen) { if (gap < 0) cost += 30 + 4 * o; continue; }       // over a dimmed one, but never without a name
+          for (const [ox2, oy2, o, big, dim] of dots) {
+            const gap = apart(ox2, oy2, x0, y0, x1, y1) - o; if (dim) { cost += gap < 0 ? 30 + 4 * o : first && gap < 10 ? (10 - gap) * 3 : 0; continue; }       // over others, but never without a name
             if (gap < 0 || (big === 2 && gap < 14) || (big && away && gap < away + 2)) { free = false; break; }       // a name so near to a red disc would be read as its name
             if (big && gap < 16) cost += (16 - gap) * 5 * big;      // so close to another champion it would look like the wrong name
           }
@@ -366,7 +374,7 @@
           for (const [h, o, w] of near) { if (cost >= best) break; const e = thick(w) / 2 + 1, l = cross(x0 - e, y0 - e, x1 + e, y1 + e, h.sx, h.sy, o.sx, o.sy); if (l) cost += l * Math.min(w, 9) * .16 + (w > 4.5 ? 140 : 0); }      // never on a strong line while there is another side
           if (cost < best) { best = cost; spot = s; bx = ox; by = oy; }
         }
-        if (spot < 0) continue;
+        if (spot < 0) { if (first || sunk) missed = true; continue; }       // a lesser champion with a name beside a better one without would look like the better one
         taken.push([n.sx + bx, n.sy + by, n.sx + bx + n.long, n.sy + by + tall]); keep.add(n);
         if (!n.named && n.seen < .3) n.fresh = true;
         else if (Math.abs(bx - n.tx) + Math.abs(by - n.ty) > 40) { n.fresh = true; n.seen = 0; }      // to the other side: fade in there, never slide over the dot
@@ -383,7 +391,7 @@
       n.on = true; if (!live.includes(n)) { live.push(n); live.sort((a, b) => a.order - b.order); }
       if (n.shown < .05) { const dx = x - from.x, dy = y - from.y, d = from.r * .7 / (Math.hypot(dx, dy) || 1); n.x = n.px = n.sx = from.x + dx * d; n.y = n.py = n.sy = from.y + dy * d; n.vx = n.vy = 0; n.shown = n.grow = 0; }
     }
-    function leave(n) { n.on = false; n.shown = n.grow = 0; n.wide.fill(0); n.named = false; n.seen = 0; n.tag = null; if (!n.wins.length) people.delete(n.id); if (over === n) over = null; if (current === n) current = null; }
+    function leave(n) { n.on = false; n.shown = n.grow = 0; n.wide.fill(0); n.named = false; n.seen = 0; n.tag = null; if (!n.wins.length) people.delete(n.id); if (over === n) over = null; if (current === n) current = null; if (spot === n) spot = null; if (telling === n) { telling = null; TV.tip.hide(); } }
     function go(t, play) {
       const at = start() + t + 1e-6, was = cursor, clock = performance.now(); let fast = tl ? tl.speed : 1;
       while (cursor < wins.length && wins[cursor].at <= at) {
@@ -391,16 +399,17 @@
         if (play) { n.flash[w.slam] = 1; n.news = clock + 700 + 1100 / fast; }
       }
       while (cursor > 0 && wins[cursor - 1].at > at) { const w = wins[--cursor]; w.who.n--; w.who.per[w.slam]--; hubs[w.slam].n--; w.who.news = 0; }
-      const y = String(Math.max(data.first, Math.ceil(start() + t - 1e-4))); if (year.textContent !== y) year.textContent = y;
+      const y = String(Math.max(data.first, Math.ceil(start() + t - 1e-4))), next = year.textContent !== y; if (next) year.textContent = y;
       if (play !== playing) { playing = play; stage.classList.toggle('playing', play); if (play) over = null; }
       if (play || !done()) timeline(true); if (!play && done()) later(); else clearTimeout(restAt);
-      if (cursor !== was) { fame(); if (!play && begun && TV.reduced()) finish(); else stir(); fillPanel(); } else if (play) run();
+      if (cursor !== was) { fame(); if (!play && begun && TV.reduced()) finish(); else stir(); } else if (play) run();
+      if (cursor !== was || next) fillPanel();       // the list says up to which year it counts
     }
     /* The timeline with its speeds and the year comes with the first press on play, in the place of the other choices and the caption. It leaves by its cross, with Escape, or by itself
        after the last year, unless the pointer is on the rail, the speeds or the cross, or the keyboard is in it. */
     function timeline(to) { if (to === timed) return; timed = to; clearTimeout(restAt); el.classList.toggle('net-timed', to); if (begun) stir(); }
     function resting() {
-      clearTimeout(restAt); if (!timed) return; const inside = foot.contains(document.activeElement); tl.pause(); if (!done()) tl.set(data.last - start()); clearTimeout(restAt); timeline(false); people.forEach(n => { n.news = 0; });
+      clearTimeout(restAt); if (!timed) return; const inside = foot.contains(document.activeElement); tl.pause(); people.forEach(n => { n.news = 0; }); if (!done()) tl.set(data.last - start()); clearTimeout(restAt); timeline(false);
       if (inside) time.querySelector('.tv-play').focus({ preventScroll: true });
     }
     function busy() {
@@ -443,7 +452,7 @@
       clearTimeout(panelWait); panelAt = clock; buildPanel();
       if (chosen && !chosen.hub) {
         const won = chosen.wins.filter(w => w.on()), n = won.length;
-        sub.textContent = n ? `${plural(n, 'title')}${done() ? `, ${won[0].year}${n > 1 ? '–' + won[n - 1].year : ''}` : ` ${span()}`}` : `No title ${span()}`;
+        sub.textContent = n ? `${plural(n, 'title')}${done() ? `, ${won[0].year}${won[n - 1].year > won[0].year ? '–' + won[n - 1].year : ''}` : ` ${span()}`}` : `No title ${span()}`;
         detail.nums.forEach(([c, b], i) => { b.textContent = chosen.per[i]; c.classList.toggle('none', !chosen.per[i]); }); detail.items.forEach(([w, li]) => { li.hidden = !w.on(); });
         return;
       }
@@ -458,7 +467,7 @@
           const li = TV.el('li'), row = TV.el('button', 'net-row'), f = new Image(24, 24), [bar, parts] = slamBar(), num = TV.el('b'); row.type = 'button'; f.src = TV.flag(n.ioc); f.alt = '';
           const mid = TV.el('span', 'net-who'); mid.append(TV.el('span', '', n.name), bar); row.append(f, mid, num); li.append(row);
           row.onclick = e => { choose(people.get(n.id)); if (!e.detail) panel.querySelector('.net-back').focus(); };
-          row.onpointerenter = e => { if (e.pointerType === 'mouse') { over = people.get(n.id) || null; told = false; stir(); } }; row.onpointerleave = () => { over = null; stir(); };
+          row.onpointerenter = e => { if (e.pointerType === 'mouse') { over = people.get(n.id) || null; stir(); } }; row.onpointerleave = () => { over = null; stir(); };
           li.style.transform = `translateY(${Math.min(i + 1, top.length) * ROW}px)`; li.style.opacity = 0;
           r = { li, row, parts, num }; rows.set(n.id, r); list.append(li); void li.offsetWidth;
         }
@@ -468,11 +477,11 @@
       if (!playing) list.append(...top.map(o => rows.get(o[0].id).li));     // reading order follows the ranking
       list.style.height = top.length * ROW + 'px';
     }
-    function choose(n) { chosen = n; current = over = null; TV.tip.hide(); fillPanel(true); remember(); if (open && begun && cover()) arrange(); stir(); }
+    function choose(n) { chosen = n; current = over = null; quiet(); fillPanel(true); remember(); if (open && begun && cover()) arrange(); stir(); }
     /* What the list covers: a side of the stage, or on a small screen its lower part. There the network keeps its size while the whole list is open, but whoever is chosen stays in sight:
        everybody gathers in the free part above the sheet. */
     function cover() {
-      const was = beside + ',' + sunk; beside = innerWidth >= 900 ? side.offsetWidth + 12 : 0;
+      const was = beside + ',' + sunk; beside = sheets.matches ? 0 : side.offsetWidth + 12;
       sunk = open && chosen && !beside ? Math.round(clamp(stage.getBoundingClientRect().bottom - innerHeight + side.offsetHeight, 0, Math.max(0, H - 180))) : 0; return was !== beside + ',' + sunk;
     }
     function arrange() { plan(); if (TV.reduced()) finish(); else stir(); }
@@ -502,20 +511,23 @@
       if (n.hub) { const c = live.filter(p => p.per[n.i]), best = Math.max(...c.map(p => p.per[n.i]), 0); return { title: n.name, rows: [[n.n === 1 ? 'title' : 'titles', n.n], [c.length === 1 ? 'champion' : 'champions', c.length]], note: best ? 'Most: ' + c.filter(p => p.per[n.i] === best).slice(0, 3).map(p => p.name).join(', ') + `, ${best}` : '' }; }
       return { title: n.name, flag: n.ioc || 'none', rows: [[n.n === 1 ? 'Grand Slam title' : 'Grand Slam titles', n.n], ...SLAMS.map((s, i) => [s[0], n.per[i], `var(--slam-${s[1]})`]).filter(r => r[1])], note: n.n >= GREAT ? `Red: ${GREAT} titles or more` : '' };
     };
-    /* The tooltip stands still beside a Slam or a champion, on the outer side, where it covers nobody and none of the lines that are lit. */
+    /* The tooltip stands still beside a Slam or a champion, on the outer side. It never covers the words of the page, a Slam or the one it tells about, and as little as it can of the lines
+       that are lit, of the others and of their names. */
     function tell(n, e) {
-      TV.tip.show(e, about(n)); told = true; const tip = document.querySelector('.tv-tip'), lit = n.hub ? [] : hubs.filter(h => n.per[h.i]), lean = n.hub ? 26 : 8;
-      const w = tip.offsetWidth, h = tip.offsetHeight, s = stage.getBoundingClientRect(), edge = W - aside, out = Math.atan2(n.y - H / 2, n.x - edge / 2); let best = Infinity, bx = 0, by = 0;
-      for (let i = 0; i < 40; i++) for (let far = 0; far < 8; far++) {
-        const a = i * .15708, d = n.r + (n.hub ? 10 : 12) + far * 16, ux = Math.cos(a), uy = Math.sin(a), x = n.x + ux * d + (ux - 1) * w / 2, y = n.y + uy * d + (uy - 1) * h / 2; let cost = far * 7 + (1 - Math.cos(a - out)) * lean;
-        if (cost >= best || x + s.left < 8 || x + w > edge + 20 || x + s.left + w > innerWidth - 8 || y + s.top < 8 || y + s.top + h > innerHeight - 8) continue;
-        for (const p of live) if (p.r > .5 && apart(p.x, p.y, x, y, x + w, y + h) < p.r + 5) cost += 60 + 10 * p.n;
-        for (const p of hubs) if (apart(p.x, p.y, x, y, x + w, y + h) < p.r + 6) cost += 400; for (const p of lit) cost += cross(x, y, x + w, y + h, p.x, p.y, n.x, n.y) * .6;
-        for (const b of boxes) if ((!b.year || timed) && x < b.x1 - 8 && x + w > b.x0 + 8 && y < b.y1 - 6 && y + h > b.y0 + 6) cost += 80;
-        for (const p of live) if (p.named && x < p.x + p.tx + p.long + 4 && x + w > p.x + p.tx - 4 && y < p.y + p.ty + 20 && y + h > p.y + p.ty - 2) cost += 90;
+      TV.tip.show(e, about(n)); if (telling !== n) { telling = n; stir(); } const tip = document.querySelector('.tv-tip'), bright = lights(), ends = n.hub ? [] : hubs.filter(h => n.per[h.i]), lean = n.hub ? 26 : 8;
+      const w = tip.offsetWidth, h = tip.offsetHeight, s = stage.getBoundingClientRect(), edge = W - aside, out = Math.atan2(n.y - H / 2, n.x - edge / 2), toX = Math.min(edge + 35, innerWidth - 8 - s.left) - w, toY = Math.min(H + 6, innerHeight - 8 - s.top) - h; let best = Infinity, bx = 0, by = 0;
+      for (let far = 0; far < 14; far++) for (let i = 0; i < 40; i++) {
+        const a = i * .15708, d = n.r + (n.hub ? 10 : 12) + far * 16, ux = Math.cos(a), uy = Math.sin(a), x = clamp(n.x + ux * d + (ux - 1) * w / 2, 8 - s.left, toX), y = clamp(n.y + uy * d + (uy - 1) * h / 2, 8 - s.top, toY);
+        const gap = apart(n.x, n.y, x, y, x + w, y + h) - n.r; let cost = gap * (.4 + .006 * gap) + (1 - Math.cos(a - out)) * lean + (gap < 8 ? 1e3 : 0) + (open ? 12 * Math.max(0, x + w - edge - 12) : 0); if (cost >= best) continue;
+        for (const p of hubs) if (apart(p.x, p.y, x, y, x + w, y + h) < p.r + 6) cost += 400; for (const p of ends) cost += cross(x, y, x + w, y + h, p.x, p.y, n.x, n.y) * .6;
+        for (const b of boxes) if ((!b.year || timed) && x < b.x1 - 8 && x + w > b.x0 + 8 && y < b.y1 - 6 && y + h > b.y0 + 6) cost += 600;
+        for (const p of live) {
+          if (cost >= best) break; if (p === n) continue; const lit = bright(p); if (p.r > .5 && apart(p.x, p.y, x, y, x + w, y + h) < p.r + 5) cost += lit ? 60 + 30 * p.per[n.i] : 8 + 3 * p.n;
+          if (p.named && x < p.x + p.tx + p.long + 4 && x + w > p.x + p.tx - 4 && y < p.y + p.ty + 20 && y + h > p.y + p.ty - 2) cost += lit ? 90 : 25;
+        }
         if (cost < best) { best = cost; bx = x; by = y; }
       }
-      if (best < Infinity) tip.style.transform = `translate(${Math.round(s.left + bx)}px, ${Math.round(s.top + by)}px)`;
+      told = [bx, by, bx + w, by + h]; tip.style.transform = `translate(${Math.round(s.left + bx)}px, ${Math.round(s.top + by)}px)`;
     }
     const find = (x, y, reach) => {
       let best = null, near = Infinity;
@@ -524,39 +536,43 @@
       return best;
     };
     let box = null; const local = e => { box = box || stage.getBoundingClientRect(); return [e.clientX - box.left, e.clientY - box.top]; };
-    const forget = () => { box = null; };
+    const forget = () => { box = null; quiet(); };
     stage.addEventListener('pointerdown', e => {
-      if (e.button || !begun) return; forget(); const [x, y] = local(e), n = find(x, y, e.pointerType === 'mouse' ? 9 : 16);
+      if (e.button || !begun) return; box = null; keyed = false; spot = null; const [x, y] = local(e), n = find(x, y, e.pointerType === 'mouse' ? 9 : 16);
       down = { n, x: e.clientX, y: e.clientY, id: e.pointerId };
     });
     stage.addEventListener('pointermove', e => {
       if (!begun) return; const [x, y] = local(e);
-      if (down && down.n && !held && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { held = down.n; held.hx = held.x; held.hy = held.y; stage.setPointerCapture(e.pointerId); stage.classList.add('held'); TV.tip.hide(); }
+      if (down && down.n && !held && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) { held = down.n; held.hx = held.x; held.hy = held.y; stage.setPointerCapture(e.pointerId); stage.classList.add('held'); quiet(); }
       if (held) { held.hx = clamp(x, held.r, W - held.r); held.hy = clamp(y, held.r, H - held.r); stir(); return; }
       if (e.pointerType !== 'mouse') return;
       const n = find(x, y, 9), same = n === over; if (!same) { over = n; current = null; stage.classList.toggle('on', !!n); stir(); }
-      if (!n) TV.tip.hide(); else if (!same || !told || pace > .5) tell(n, e);
+      if (!n) quiet(); else if (telling !== n || pace > .5) tell(n, e);
     });
     const drop = () => { if (held) { held = null; stage.classList.remove('held'); stir(); } down = null; };
     stage.addEventListener('pointerup', e => {
-      if (!held && down) { const n = down.n; if (!n) close(); else { if (n !== chosen) choose(n); show(true); } }
+      if (!held && down) {
+        const n = down.n; if (!n) close(); else { if (n !== chosen) choose(n); show(true); }
+        if (e.pointerType !== 'mouse') { side.style.pointerEvents = 'none'; clearTimeout(hushed); hushed = setTimeout(() => { side.style.pointerEvents = ''; }, 400); }       // the sheet comes up under the finger, but the click that the browser sends after a tap is not for it
+      }
       drop();
     });
     stage.addEventListener('pointercancel', drop);
-    stage.addEventListener('pointerleave', e => { if (held || e.pointerType !== 'mouse') return; TV.tip.hide(); if (over) { over = null; stage.classList.remove('on'); stir(); } });
+    stage.addEventListener('pointerleave', e => { if (held || e.pointerType !== 'mouse') return; quiet(); if (over) { over = null; stage.classList.remove('on'); stir(); } });
     stage.addEventListener('keydown', e => {
       const go = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
-      if (e.key === 'Escape') { if (current) { current = null; TV.tip.hide(); stir(); } return; }
-      if ((e.key === 'Enter' || e.key === ' ') && current) { e.preventDefault(); const n = current; choose(n); current = n; show(true); return; }
-      if (!go) return; e.preventDefault();
-      const from = current || chosen, some = [...hubs, ...live.filter(n => n.n)]; let best = null, near = Infinity;
-      if (!from) best = live.reduce((a, b) => b.n > a.n ? b : a, live[0]);
+      if (e.key === 'Escape') { if (current) { current = null; quiet(); stir(); } return; }
+      if (!go && !(keyed && (e.key === 'Enter' || e.key === ' '))) return; e.preventDefault(); keyed = true; const at = keys();
+      if (!go) { choose(at); current = spot = at; show(true); return; }
+      const from = current || (at === chosen ? chosen : null), some = [...hubs, ...live.filter(n => n.n)]; let best = null, near = Infinity;
+      if (!from) best = at;       // the first press lights the one with the ring
       else for (const n of some) { const dx = n.x - from.x, dy = n.y - from.y, f = dx * go[0] + dy * go[1], s = Math.abs(dx * go[1]) + Math.abs(dy * go[0]); if (n === from || f <= 1 || s > f * 1.6) continue; const d = f + s * 2; if (d < near) { near = d; best = n; } }
-      if (!best) return; over = null; current = best; stir(); const r = stage.getBoundingClientRect(); said.textContent = `${best.name}, ${plural(best.n, 'title')}`;
+      if (!best) return stir(); over = null; current = spot = best; stir(); const r = stage.getBoundingClientRect(); said.textContent = `${best.name}, ${plural(best.n, 'title')}`;
       tell(best, { clientX: r.left + best.sx + best.r, clientY: r.top + best.sy });
     });
-    stage.addEventListener('blur', () => { if (current) { current = null; TV.tip.hide(); stir(); } });
-    const away = e => { if (!stage.contains(e.target)) TV.tip.hide(); };       // after a tap the numbers stay until the next one
+    stage.addEventListener('focus', () => { if (!stage.matches(':focus-visible')) return; keyed = true; spot = null; stir(); });
+    stage.addEventListener('blur', () => { if (!keyed && !current) return; keyed = false; current = null; quiet(); stir(); });
+    const away = e => { if (!stage.contains(e.target)) quiet(); };       // after a tap the numbers stay until the next one
     document.addEventListener('pointerdown', away); addEventListener('scroll', forget, { passive: true });
 
     /* ---- size, start ---- */
@@ -573,7 +589,7 @@
       for (const n of [...hubs, ...live]) { n.x = n.px = W / 2 + (n.tox - W / 2) * f; n.y = n.py = H / 2 + (n.toy - H / 2) * f; n.vx = n.vy = 0; }
     };
     const sweep = () => { live = live.filter(p => { const gone = p.n === 0 && p.shown < .06; if (gone) leave(p); return !gone; }); };
-    function finish() { search(Infinity); aside = open ? beside : 0; lift = sunk; anchors(); live.forEach(n => { n.shown = n.n; n.r = radius(n.shown); }); sweep(); crowd = packed(); settle(1); for (let i = 0; i < 300 && (i < 40 || pace > .01); i++) tick(); settled = true; place(); draw(1, 5000, true); }
+    function finish() { search(Infinity); aside = open ? beside : 0; lift = sunk; anchors(); live.forEach(n => { n.shown = n.n; n.r = radius(n.shown); n.flash.fill(0); }); sweep(); crowd = packed(); settle(1); for (let i = 0; i < 300 && (i < 40 || pace > .01); i++) tick(); settled = true; place(); draw(1, 5000, true); }
     function begin() {       // everything opens from the middle, like a flower
       if (begun || !seen || !data) return; begun = true; cover(); clear(); if (open) { aside = beside; lift = sunk; } anchors(); plan(); if (el.dataset.clear) document.querySelectorAll(el.dataset.clear).forEach(e => around.observe(e));
       stage.classList.add('begun'); if (TV.reduced()) return finish();
@@ -612,7 +628,7 @@
       },
       session() { read(); if (begun) draw(1, 0, settled); },
       print() { if (!data) return; seen = true; begin(); finish(); },
-      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(panelWait); clearTimeout(restAt); clearTimeout(lookAt); eye.disconnect(); frameSize.disconnect(); around.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); removeEventListener('_dashprivate_pushstate', follow); removeEventListener('scroll', forget); removeEventListener('afterprint', repaint); },
+      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(hushed); clearTimeout(panelWait); clearTimeout(restAt); clearTimeout(lookAt); eye.disconnect(); frameSize.disconnect(); around.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); document.removeEventListener('pointerdown', away); document.removeEventListener('keydown', escape); removeEventListener('_dashprivate_pushstate', follow); removeEventListener('scroll', forget); removeEventListener('afterprint', repaint); },
     };
   });
 })();
