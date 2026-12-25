@@ -5,7 +5,7 @@ from urllib.parse import quote
 
 import dash
 from dash import ALL, Dash, Input, Output, State, clientside_callback, dcc, html
-from flask import has_request_context, jsonify
+from flask import has_request_context, jsonify, request
 
 from tennisvis import __version__, feeds, live, ui
 from tennisvis.charts import theme
@@ -105,6 +105,13 @@ clientside_callback(
     })""",
     Output({"type": "nav", "href": ALL}, "className"), Input("_pages_location", "pathname"), State({"type": "nav", "href": ALL}, "id"),
 )
+
+
+@server.before_request
+def visited():
+    """A visitor is here, so an update should wait. Health checks and files do not count."""
+    if request.path.startswith(("/_dash-update-component", "/feed/")):
+        live.visit()
 
 
 @server.get("/healthz")

@@ -39,7 +39,7 @@ archive (to June 2026)  ──►  data/base   committed, never changes         
 TennisMyLife (daily)    ──►  data/live   built on each machine, not in git ┘
 ```
 
-- **Nothing is done by hand.** The running site looks for new results twice a day, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
+- **Nothing is done by hand.** The running site looks for new results twice a day in a quiet moment, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
 - **GitHub Actions** run the tests on every push, start the site in the same 512 MB that the host gives it, and check the live site and the sources every week. A failure sends an email.
 - **The moving charts are drawn in the browser** with D3, in the style of the Flourish charts of earlier versions. Everything they need (scripts, fonts, flags, map) is in `assets/`, so no page depends on another site.
 - **AI agents** find the workflows, rules and pitfalls in [AGENTS.md](AGENTS.md).

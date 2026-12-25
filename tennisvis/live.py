@@ -1,10 +1,15 @@
 """Which data the site serves, and how it keeps itself up to date.
 
-The committed base always works. On top of it, a background thread downloads TennisMyLife results
-twice a day and builds data/live/<time stamp> in a separate process, so the site stays responsive
-and the memory is returned afterwards. New data is served only if every check passes.
+The committed base always works. On top of it, TennisMyLife results are downloaded twice a day and
+data/live/<time stamp> is built in a separate process. New data is served only if every check passes.
+
+A build needs about 300 MB, and a worker with visitors about as much, so on a server with 512 MB the
+two do not fit together: once, that made the site crash in a loop. Therefore a new server builds its
+data before it opens its port, later builds wait for a quiet moment, and a build is stopped when
+visitors come and memory gets short.
 """
 
+import contextlib
 import json
 import logging
 import os
@@ -14,6 +19,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -22,8 +28,11 @@ from . import db
 from .config import BASE, LIVE, ROOT
 
 log = logging.getLogger("tennisvis.live")
-EVERY = 12 * 3600
+EVERY = int(os.environ.get("TENNISVIS_EVERY", 12 * 3600))       # seconds between updates
+QUIET = int(os.environ.get("TENNISVIS_QUIET", 300))             # seconds without a visitor before one starts
 RETRY = 3600
+FULL = 475      # MB of 512. A build beside a worker is stopped at this point
+UPDATE = [sys.executable, "-m", "tennisvis", "update", "--quiet"]
 STAMP = re.compile(r"^\d{8}-\d{6}$")
 READY = "ready"         # written last and naming the base it was built from, so a half-written folder is never used
 
@@ -70,17 +79,72 @@ def meta():
 
 
 busy = threading.Event()        # a refresh is running: do not replace the worker now, or its successor would start a second one beside it
+_visit = float("-inf")          # when a visitor last asked for something
 
 
-def refresh():
-    """Fetch, build and check in a child process, then serve the result. Returns True if data changed."""
+def visit():
+    global _visit
+    _visit = time.monotonic()
+
+
+def memory(*pids):
+    """MB used by some processes together, with shared parts counted once. 0 where the system does not say (it is Linux only)."""
+    total = 0
+    for pid in pids:
+        with contextlib.suppress(OSError, TypeError):
+            total += int(re.search(r"^Pss:\s+(\d+)", Path(f"/proc/{pid}/smaps_rollup").read_text(), re.M)[1])
+    return total >> 10
+
+
+def build(limit=1800, full=None):
+    """Fetch, build and check in a child process. Returns the most MB that it used together with this process and its parent. With `full`, stop above that."""
     busy.set()
+    most = 0
     try:
-        done = subprocess.run([sys.executable, "-m", "tennisvis", "update", "--quiet"], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as said:
+            child = subprocess.Popen(UPDATE, cwd=ROOT, stdout=said, stderr=subprocess.STDOUT, env={**os.environ, "MALLOC_ARENA_MAX": "1"})
+            end = time.monotonic() + limit
+            try:
+                while child.poll() is None:
+                    if time.monotonic() > end:
+                        raise RuntimeError(f"the update took more than {limit} s")
+                    most = max(most, used := memory(os.getpid(), os.getppid(), child.pid))
+                    if full and used > full:
+                        raise RuntimeError(f"stopped at {used} MB, because visitors need the memory")
+                    time.sleep(0.2)
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                    child.wait()
+            if child.returncode:
+                said.seek(0)
+                raise RuntimeError(said.read().strip()[-600:] or f"the update ended with {child.returncode}")
+        return most
     finally:
         busy.clear()
-    if done.returncode:
-        raise RuntimeError((done.stderr or done.stdout).strip()[-600:])
+
+
+def age():
+    """Seconds since the newest build was made or confirmed. Without one, an update is due."""
+    newest = next(iter(builds()), None)
+    return time.time() - (newest / READY).stat().st_mtime if newest else EVERY
+
+
+def prepare(limit=180):
+    """Build the newest data before the server opens its port. If that fails, it starts with the data it has."""
+    if os.environ.get("TENNISVIS_OFFLINE") == "1" or age() < EVERY:
+        return
+    start = time.monotonic()
+    try:
+        most = build(limit)
+        log.info("prepare: the newest data is ready after %d s, with at most %d MB", time.monotonic() - start, most)
+    except Exception as error:
+        log.warning("prepare failed, starting with the data at hand: %s", error)
+
+
+def refresh(full=None):
+    """Build, then serve the result. Returns True if data changed."""
+    log.info("refresh: built with at most %d MB", build(full=full))
     newest = next(iter(builds()), None)
     if newest is None or db.current().version.startswith(newest.name):
         return False
@@ -96,28 +160,39 @@ def prune(keep=2):
             shutil.rmtree(old, ignore_errors=True)
 
 
+def todo(late, quiet, old):
+    """What to do about an update that is `late` seconds overdue, when the last visitor came `quiet` seconds ago to a worker that is `old` seconds old."""
+    if late < 0:
+        return "sleep"
+    if quiet < QUIET and late < EVERY:      # visitors first. After another half day of waiting it tries all the same
+        return "wait"
+    # A worker full of cached pages leaves too little memory. So ask gunicorn for a fresh one, which then builds in its first seconds.
+    return "renew" if old > min(RETRY, EVERY) / 2 else "build"
+
+
 def _loop(recycle):
     born = time.monotonic()
     time.sleep(5)       # let the server answer its first requests
     while True:
-        wait = EVERY
-        try:
-            newest = next(iter(builds()), None)
-            age = time.time() - (newest / READY).stat().st_mtime if newest else EVERY
-            if age >= EVERY and recycle and time.monotonic() - born > RETRY / 2:
-                # The build needs about 300 MB, which a worker full of cached pages does not leave free on a
-                # 512 MB server. So ask gunicorn for a fresh worker, which then updates in its first seconds.
-                log.info("refresh: due, starting a fresh worker first")
-                os.kill(os.getpid(), signal.SIGTERM)
-                return
-            if age >= EVERY:
-                log.info("refresh: %s", "new data is live" if refresh() else "no change")
-            else:
-                wait = EVERY - age
-        except Exception as error:          # the site keeps serving what it has
-            log.warning("refresh failed, will retry: %s", error)
-            wait = RETRY
-        time.sleep(wait + random.uniform(0, 300))
+        now, late = time.monotonic(), age() - EVERY
+        do = todo(late, now - _visit, now - born) if recycle else "build" if late >= 0 else "sleep"
+        if do == "sleep":
+            wait = -late + random.uniform(0, EVERY / 100)
+        elif do == "wait":
+            wait = min(30, QUIET)
+        elif do == "renew":
+            log.info("refresh: due, starting a fresh worker first")
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
+        else:
+            log.info("refresh: building")
+            wait = 60
+            try:
+                log.info("refresh: %s", "new data is live" if refresh(FULL if recycle else None) else "no change")
+            except Exception as error:          # the site keeps serving what it has
+                log.warning("refresh failed, will retry: %s", error)
+                wait = min(RETRY, EVERY)
+        time.sleep(wait)
 
 
 _started = threading.Lock()
@@ -128,7 +203,7 @@ def start(recycle=False):
     recycle: replace the worker before each later refresh. Only for servers that restart their workers."""
     if os.environ.get("TENNISVIS_OFFLINE") == "1" or not _started.acquire(blocking=False):
         return
-    logging.basicConfig(level=logging.INFO)
+    logging.basicConfig(level=logging.INFO)     # does nothing where a server has set up its own log
     threading.Thread(target=_loop, args=(recycle,), daemon=True, name="refresh").start()
 
 
