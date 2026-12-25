@@ -76,7 +76,7 @@ def test_stats_keeps_colours():
     assert slots == ["M104925", None, "W200033"]
     assert stats.colors(slots)["Serena Williams"] == compare.theme.SERIES[2]      # the colour belongs to the place
     for ids in ([], [None], ["M104925"], ["M104925", "M104745"]):
-        assert len(stats.together(ids, None, None, "", "tour")) == 4
+        assert len(stats.together(ids, None, None, "", "tour")) == 5
 
 
 @pytest.mark.parametrize("tour,star", [("M", "M104925"), ("W", "W200033")])
@@ -307,7 +307,7 @@ def test_old_players_are_not_judged_by_a_few_late_matches():
 
 def test_records_say_why_there_is_nothing():
     words = " ".join(texts(page("records").summary(queries.records("W213476"), ("W213476", *[None] * 8, "tour"))))
-    assert "No matches of Yanchong Chen are in the data." in words and "Remove one" not in words
+    assert "Yanchong Chen" in words and "no match is in the data" in words and "Remove one" not in words
 
 
 @pytest.mark.parametrize("pid", ["W250000", "M100028", "W230384"])

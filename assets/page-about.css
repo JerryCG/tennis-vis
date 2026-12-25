@@ -1,0 +1,47 @@
+/* About the data: one column to read, with its contents beside it. */
+.about { display: grid; grid-template-columns: minmax(170px, 1fr) minmax(0, 680px) minmax(0, 1fr); gap: 0 48px; }
+.stack > .court + .about { margin-top: 40px; }
+.about-list { position: sticky; top: calc(var(--bar-height) + 26px); align-self: start; display: grid; justify-items: start; gap: 4px; padding-top: 6px; }
+.about-list a { padding: 4px 0; color: var(--muted); font-size: 17px; line-height: 1.35; }
+.about-list a:hover { color: var(--accent); }
+.about-text { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); font-size: 18px; line-height: 1.6; }
+.about-text a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.about-text a:hover { text-decoration-color: var(--gold); }
+.about-lead { margin: 0; font: 500 29px/1.28 var(--title); font-variant-numeric: lining-nums; color: var(--ink); text-wrap: balance; }
+.about-text section { margin-top: 38px; padding-top: 34px; border-top: 1px solid var(--line); scroll-margin-top: -14px; }
+.about-text section:focus { outline: none; }        /* a link of the contents puts the focus here */
+.about-text h2 { margin: 0 0 14px; font-size: 34px; }
+.about-text p { margin: 0 0 14px; }
+.about-text section > :last-child { margin-bottom: 0; }
+.about-text .scroll { margin: 0 0 18px; }
+.about-text table.data { font-size: 17px; }
+.about-text table.data th { background: none; }
+.about-text table.data :is(th, td):first-child { padding-left: 0; }
+.about-text table.data td:first-child { white-space: normal; color: var(--muted); }
+.about-text table.data tbody tr:hover td { background: none; }
+
+.about-terms { display: grid; gap: 14px; margin: 0; }
+.about-terms > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 20px; }
+.about-terms dt { font: 600 21px/1.35 var(--title); color: var(--ink); }
+.about-terms dd { margin: 0; }
+.about-text details { margin-top: 18px; }
+.about-text summary { width: fit-content; color: var(--link); cursor: pointer; }
+.about-text ul { margin: 10px 0 0; padding-left: 20px; font-size: 17px; }
+.about-text li + li { margin-top: 6px; }
+
+@media (max-width: 1000px) {
+  .about { grid-template-columns: minmax(0, 680px); }
+  .stack > .court + .about { margin-top: 18px; }
+  .about-list { position: static; display: flex; flex-wrap: wrap; gap: 0 22px; margin-bottom: 20px; padding: 0; }
+  .about-list a { padding: 9px 0; color: var(--link); }
+}
+@media (max-width: 760px) {
+  .about-text { font-size: 17px; }
+  .about-lead { font-size: 26px; }
+  .about-text section { margin-top: 28px; padding-top: 26px; }
+  .about-text h2 { font-size: 30px; }
+  .about-text table.data { font-size: 16px; } .about-text table.data :is(th, td):not(:first-child) { padding-inline: 10px 0; }
+  .about-terms > div { grid-template-columns: minmax(0, 1fr); }
+  .about-text summary { padding: 8px 0; }
+}
+@media print { .about { display: block; } .about-list { display: none; } .about-text section { break-inside: avoid; } }
