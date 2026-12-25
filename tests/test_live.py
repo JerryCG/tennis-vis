@@ -1,9 +1,11 @@
-"""When the server updates itself. The whole of it runs on GitHub with tests/server.sh, in 512 MB."""
+"""When and how the server updates itself. The whole of it runs on GitHub with tests/server.sh, in 512 MB."""
 
 import argparse
 import os
+import runpy
 import sys
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -11,51 +13,145 @@ from tennisvis import __main__ as cli
 from tennisvis import config, live
 from tennisvis.pipeline import build, fetch
 
+HOUR = 3600
 SLEEPS = [sys.executable, "-c", "import time; time.sleep(60)"]
 
 
-def test_visitors_come_first():
-    due, hour, half_day = 0, 3600, 12 * 3600
-    assert live.todo(-hour, half_day, half_day) == "sleep"
-    assert live.todo(due, 10, half_day) == "wait"                   # somebody is here
-    assert live.todo(due, hour, half_day) == "renew"                # quiet, but the worker is full of cached pages
-    assert live.todo(due, float("inf"), 5) == "build"               # the fresh worker after that
-    assert live.todo(half_day, 10, 5) == "build"                    # it cannot wait for ever
+@pytest.fixture
+def made(monkeypatch, tmp_path):
+    """A folder of live data with one finished build, so that no test touches the real one."""
+    folder = tmp_path / "20261225-000000"
+    folder.mkdir()
+    (folder / live.READY).write_text("base")
+    monkeypatch.setattr(config, "LIVE", tmp_path)
+    monkeypatch.setattr(live, "LIVE", tmp_path)
+    monkeypatch.setattr(live, "builds", lambda: [folder])
+    monkeypatch.setattr(fetch, "fetch_live", lambda: {"2026.csv": "unchanged"})
+    monkeypatch.setattr(fetch, "state", lambda: "2026.csv 2 2")
+    monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
+    return folder
 
 
-def test_a_build_makes_room_for_visitors(monkeypatch):
-    monkeypatch.setattr(live, "UPDATE", SLEEPS)
-    monkeypatch.setattr(live, "memory", lambda *pids: 500)
-    start = time.monotonic()
-    with pytest.raises(RuntimeError, match="stopped at 500 MB"):
-        live.build(full=live.FULL)
-    assert time.monotonic() - start < 10 and not live.busy.is_set()
+@pytest.fixture
+def server():
+    """The hooks of gunicorn.conf.py, as gunicorn sees them."""
+    return SimpleNamespace(**runpy.run_path(str(config.ROOT / "gunicorn.conf.py")))
+
+
+def aged(path, seconds):
+    os.utime(path, (time.time() - seconds,) * 2)
+
+
+def test_an_update_waits_for_a_quiet_moment(made):
+    aged(made / live.READY, 11 * HOUR)
+    assert not live.due(float("inf"))
+    aged(made / live.READY, 13 * HOUR)
+    assert not live.due(10)                             # somebody is here
+    assert live.due(live.QUIET)
+    live._touch(live.TRIED)
+    assert not live.due(live.QUIET)                     # one try an hour
+    aged(live.LIVE / live.TRIED, live.RETRY + 5)
+    assert live.due(live.QUIET)
+    aged(made / live.READY, 25 * HOUR)
+    assert live.due(10)                                 # it cannot wait for ever
+
+
+def test_without_a_build_it_waits_for_a_quiet_moment(made, monkeypatch):
+    monkeypatch.setattr(live, "builds", list)
+    assert live.due(live.QUIET) and not live.due(10)
+
+
+def test_a_worker_makes_room_only_for_news(made, monkeypatch):
+    """The worker downloads. It ends only if there is something to build, and the master then builds without downloading again."""
+    ended, waits = [], iter([None, None])
+    monkeypatch.setattr(live.time, "sleep", lambda s: next(waits))      # StopIteration ends the watch
+    monkeypatch.setattr(live.os, "kill", lambda pid, sig: ended.append(pid))
+    monkeypatch.setattr(live, "QUIET", -1)
+
+    aged(made / live.READY, 40 * HOUR)
+    (live.LIVE / live.BUILT_FROM).write_text("2026.csv 2 2")
+    with pytest.raises(StopIteration):
+        live._watch()
+    assert not ended and not (live.LIVE / live.WANTED).exists() and live.age() < 60       # nothing new, only confirmed
+
+    aged(made / live.READY, 40 * HOUR)
+    aged(live.LIVE / live.TRIED, 2 * HOUR)
+    (live.LIVE / live.BUILT_FROM).write_text("2026.csv 1 1")
+    waits = iter([None])
+    live._watch()
+    assert ended == [os.getpid()] and (live.LIVE / live.WANTED).exists()
+
+
+def test_a_source_that_is_down_costs_no_worker(made, monkeypatch):
+    def down():
+        raise OSError("no answer")
+    waits = iter([None, None])
+    monkeypatch.setattr(live.time, "sleep", lambda s: next(waits))
+    monkeypatch.setattr(live.os, "kill", lambda *a: pytest.fail("the worker ended"))
+    monkeypatch.setattr(live, "QUIET", -1)
+    monkeypatch.setattr(fetch, "fetch_live", down)
+    aged(made / live.READY, 40 * HOUR)
+    with pytest.raises(StopIteration):
+        live._watch()
+    assert not live.due(float("inf"))                   # the next try is in an hour
+
+
+def test_the_master_builds_only_when_a_worker_has_made_room(made, monkeypatch, server):
+    built = []
+    monkeypatch.setattr(live, "build", lambda *a: built.append(a) or 300)
+    aged(made / live.READY, 40 * HOUR)
+    server.pre_fork(None, None)                         # the first worker, or one that was replaced because of its size
+    assert not built
+    live._touch(live.WANTED)
+    server.pre_fork(None, None)
+    assert built == [(100, "--no-download")]
+    server.pre_fork(None, None)
+    assert len(built) == 1
+
+
+def test_a_failed_build_never_reaches_the_master(made, monkeypatch, server):
+    """An error in a hook would end gunicorn."""
+    aged(made / live.READY, 40 * HOUR)
+    for update in ([sys.executable, "-c", "import sys; sys.exit('REJECTED, the old data stays')"], ["no such program"]):
+        monkeypatch.setattr(live, "UPDATE", update)
+        live._touch(live.WANTED)
+        server.pre_fork(None, None)
+        server.on_starting(None)
+    assert not live.due(float("inf"))
 
 
 def test_a_build_that_hangs_or_fails(monkeypatch):
     monkeypatch.setattr(live, "UPDATE", SLEEPS)
     with pytest.raises(RuntimeError, match="more than 1 s"):
-        live.build(limit=1)
+        live.build(1)
     monkeypatch.setattr(live, "UPDATE", [sys.executable, "-c", "import sys; sys.exit('REJECTED, the old data stays')"])
     with pytest.raises(RuntimeError, match="REJECTED"):
-        live.build()
-    monkeypatch.setattr(live, "age", lambda: live.EVERY + 1)
-    monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
-    live.prepare()                                                  # a source that is down does not keep the site from opening
-    assert not live.busy.is_set()
+        live.build(60)
 
 
-def test_a_new_server_does_not_build_twice(monkeypatch):
+def test_a_new_server_does_not_build_twice(monkeypatch, server):
     monkeypatch.setattr(live, "build", lambda *a, **k: pytest.fail("built again"))
     monkeypatch.setattr(live, "age", lambda: 60)
     monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
-    live.prepare()
+    server.on_starting(None)
     monkeypatch.setattr(live, "age", lambda: live.EVERY)
     monkeypatch.setenv("TENNISVIS_OFFLINE", "1")
-    live.prepare()
+    server.on_starting(None)
 
 
-def test_an_update_that_was_stopped_is_made_up_for(monkeypatch, tmp_path):
+def test_a_worker_that_got_too_large_is_replaced(monkeypatch, server):
+    ended, sizes = [], iter([399, 401, 401])
+    hook = server.post_request
+    monkeypatch.setitem(hook.__globals__, "used", lambda: next(sizes))
+    monkeypatch.setattr(os, "kill", lambda pid, sig: ended.append(pid))
+    worker = SimpleNamespace(alive=True, nr=7, log=SimpleNamespace(info=lambda *a: None))
+    hook(worker, None, None, None)
+    assert not ended
+    hook(worker, None, None, None)
+    assert ended == [os.getpid()]
+
+
+def test_an_update_that_was_stopped_is_made_up_for(made, monkeypatch):
     """Its files are downloaded already, so the next update must not take them for old news."""
     class Built(Exception):
         pass
@@ -63,30 +159,23 @@ def test_an_update_that_was_stopped_is_made_up_for(monkeypatch, tmp_path):
     def build_live():
         raise Built
 
-    made = tmp_path / "20261225-000000"
-    made.mkdir()
-    (made / live.READY).write_text("base")
-    os.utime(made / live.READY, (0, 0))
+    aged(made / live.READY, 10 * HOUR)
     monkeypatch.setattr(cli, "visitors_first", lambda: None)
-    monkeypatch.setattr(config, "LIVE", tmp_path)
-    monkeypatch.setattr(live, "builds", lambda: [made])
-    monkeypatch.setattr(fetch, "fetch_live", lambda: {"2026.csv": "unchanged"})
-    monkeypatch.setattr(fetch, "state", lambda: "2026.csv 2 2")
     monkeypatch.setattr(build, "build_live", build_live)
     args = argparse.Namespace(quiet=True, no_download=False, force=False)
 
     for used in ("2026.csv 1 1", None):         # stopped, or never finished
         if used:
-            (tmp_path / live.BUILT_FROM).write_text(used)
+            (live.LIVE / live.BUILT_FROM).write_text(used)
         else:
-            (tmp_path / live.BUILT_FROM).unlink()
+            (live.LIVE / live.BUILT_FROM).unlink()
         with pytest.raises(Built):
             cli.update(args)
-    assert (made / live.READY).stat().st_mtime == 0
+    assert live.age() > 9 * HOUR
 
-    (tmp_path / live.BUILT_FROM).write_text("2026.csv 2 2")
+    (live.LIVE / live.BUILT_FROM).write_text("2026.csv 2 2")
     assert cli.update(args) == 0                # really nothing new: only confirmed
-    assert time.time() - (made / live.READY).stat().st_mtime < 60
+    assert live.age() < 60
 
 
 def test_memory_leaves_program_files_out(monkeypatch):

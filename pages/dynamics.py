@@ -116,7 +116,7 @@ def start(tour, date=None, newest=None):
 
 
 @callback(Output("list-table", "children"), Input("dyn-tour", "value"), Input("list-date", "date"), prevent_initial_call=True)
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def ranking(tour, date):
     dates = queries.list_dates(tour)
     day = queries.nearest_list(tour, ui.as_date(date) or dates[-1])
@@ -139,7 +139,7 @@ def slam_lines(slots, view, by, count):
 
 
 @callback(Output("rank-lines", "figure"), Output("rank-key", "children"), Input("career-slots", "data"), Input("career-view", "value"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def rank_lines(slots, view):
     if view != "ranking":
         raise dash.exceptions.PreventUpdate

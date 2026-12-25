@@ -4,6 +4,8 @@ import datetime as dt
 from functools import lru_cache, partial, wraps
 from threading import Lock
 
+import pandas as pd
+
 from . import db, live
 
 TOUR = ("G", "F", "M", "O", "500", "250", "T", "D")     # tour-level matches, as counted in official records
@@ -35,9 +37,9 @@ class Once:
             return self.value
 
 
-def cached(fn=None, *, keep=128):
+def cached(fn=None, *, keep=32):
     """Remember the last `keep` results until the data changes. Callers must not modify what they get.
-    Lists are passed on as tuples. Also used on whole callbacks, so popular views cost almost nothing."""
+    Lists are passed on as tuples. Whole answers are kept by tennisvis/answers.py, as bytes: a page as Python objects takes up to 2 MB, so callbacks remember only one or two."""
     if fn is None:
         return partial(cached, keep=keep)
     slots = lru_cache(maxsize=keep)(lambda *key: Once())
@@ -57,6 +59,15 @@ def cached(fn=None, *, keep=128):
 
 def _marks(values):
     return ",".join("?" * len(values))
+
+
+def _named(rows, **columns):
+    """Rows with something about their players: name="opp_id.name" adds the name of the player in opp_id. The database would first build
+    a table of all 94,000 players for every join, which takes 15 MB or more and longer than asking for the few that are needed."""
+    columns = {new: asked.split(".") for new, asked in columns.items()}
+    ids = {r[key] for r in rows for key, _ in columns.values()} - {None}
+    who = {r["player_id"]: r for r in db.rows("select player_id, name, ioc, dob from players where player_id in (select unnest(?::text[]))", list(ids))}
+    return [r | {new: who[r[key]][what] if r[key] in who else None for new, (key, what) in columns.items()} for r in rows]
 
 
 # ---- players ----
@@ -91,7 +102,7 @@ def find_events(text, limit=4):
     return [{"tour": tour, "name": r["name"], "first": r["first"], "last": r["last"]} for _, tour, r in sorted(found, key=lambda f: f[:2])[:limit]]
 
 
-@cached(keep=24)       # up to 150 KB each, and every typed text is one
+@cached(keep=8)       # up to 150 KB each, and every typed text is one
 def people(tour, country=None, active=True, order="rank", text="", limit=25):
     """The list of all players, or of those with a match in the year before the newest result. Typed words work as in search().
     order: rank, elo, titles or slams. Those who play now are ordered by today's ranking and Elo, everyone by their best. In each row `found` counts all who fit."""
@@ -122,7 +133,7 @@ def countries():
     return [r["ioc"] for r in db.rows("select distinct ioc from players where ioc is not null")]
 
 
-@cached
+@cached(keep=128)
 def player(pid):
     found = db.rows("select * from players where player_id=?", pid)
     return found[0] if found else None
@@ -153,12 +164,22 @@ _SCORED = f"""(a.status<>'W/O' and a.tier in {PRO} and (a.tier in {TOUR} or a.pl
     or not bool_or(a.status<>'W/O' and a.tier in {TOUR}) over(partition by a.player_id, a.opp_id)))"""
 
 
-@cached(keep=12)       # the largest results, up to a few MB each
+@cached(keep=12)       # up to 1 MB each
 def career(pid):
-    """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent."""
-    f = db.frame(f"""select a.*, e.name event, e.full_name, e.label, e.indoor, coalesce(e.counts and (a.round<>'F' or a.player_id in (champion_id, finalist_id) and a.opp_id in (champion_id, finalist_id)), false) counts, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand, {_SCORED} scored
-        from apps a left join events e using(event_id) left join players o on o.player_id=a.opp_id
-        where a.player_id=? order by a.start, a.round_no, a.match_num, a.event_id, a.opp_id""", pid)
+    """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent, as in _SCORED."""
+    data = db.current()         # the same data for all three questions, also when newer data arrives in between
+    f = data.frame("select * from apps where player_id=? order by start, round_no, match_num, event_id, opp_id", [pid])
+    # Three small questions: as one with joins it takes 60 MB, and two visitors can ask at the same time.
+    e = data.frame("""select event_id, name event, full_name, label, indoor, counts, champion_id, finalist_id from events
+        where event_id in (select unnest(?::text[]))""", [f.event_id.unique().tolist()]).set_index("event_id").reindex(f.event_id).reset_index(drop=True)
+    o = data.frame("select player_id, name opp_name, ioc opp_ioc, hand opp_hand from players where player_id in (select unnest(?::text[]))",
+                 [f.opp_id.unique().tolist()]).set_index("player_id").reindex(f.opp_id).reset_index(drop=True)
+    final = ((e.champion_id == pid) | (e.finalist_id == pid)) & ((e.champion_id == f.opp_id) | (e.finalist_id == f.opp_id))
+    e["counts"] = e.counts & ((f["round"] != "F") | final)
+    f = pd.concat([f, e.drop(columns=["champion_id", "finalist_id"]), o], axis=1)
+    played = f.status != "W/O"
+    tour = played & f.tier.isin(TOUR)
+    f["scored"] = played & f.tier.isin(PRO) & (tour | pid.startswith("W") | ~f.opp_id.isin(f.opp_id[tour]))
     f["day"] = f.played.fillna(f.start)
     return f
 
@@ -213,9 +234,9 @@ def weeks_at_top(tour, first=1900, last=2100):
 
 @cached
 def slam_titles(tour, open_era=True):
-    return db.rows("""select e.champion_id player_id, p.name, p.ioc, e.name slam, e.season, e.start, e.final_score, q.name finalist, p.dob
-        from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
-        where e.tour=? and e.tier='G' and e.counts and e.start>=? order by e.start""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1))
+    return _named(db.rows("""select champion_id player_id, name slam, season, start, final_score, finalist_id from events
+        where tour=? and tier='G' and counts and champion_id is not null and start>=? order by start""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1)),
+                  name="player_id.name", ioc="player_id.ioc", dob="player_id.dob", finalist="finalist_id.name")
 
 
 BOARDS = {
@@ -239,11 +260,12 @@ BOARDS = {
 @cached
 def elo_now(tour, surface="All", limit=100, days=365):
     """Current ratings of players with 20 rated matches, at least five of them in the last `days` days."""
-    return db.rows("""with active as (select player_id from apps where season>=2025 and status<>'W/O'
-              and start >= (select max(last_date) from ratings) - ?::int group by 1 having count(*)>=5)
+    return db.rows("""with active as (select player_id from apps where season>=2025 and status<>'W/O' and player_id like ?
+              and start >= (select max(last_date) from ratings) - ?::int group by 1 having count(*)>=5),
+            r as materialized (select player_id, rating, played, peak, last_date from ratings
+              where surface=? and played>=20 and player_id like ? and player_id in (select player_id from active) order by rating desc limit ?)
         select r.player_id, p.name, p.ioc, p.dob, r.rating, r.played, r.peak, r.last_date, p.rank_now, p.rank_kind
-        from ratings r join players p using(player_id) join active using(player_id)
-        where p.tour=? and r.surface=? and r.played>=20 order by r.rating desc limit ?""", days, tour, surface, limit)
+        from r join (select * from players where player_id in (select player_id from r)) p using(player_id) order by r.rating desc""", tour + "%", days, surface, tour + "%", limit)
 
 
 @cached
@@ -297,9 +319,8 @@ def tournaments(tour):
 
 @cached
 def editions(tour, name):
-    return db.rows("""select e.event_id, e.season, e.start, e.surface, e.label, e.final_score, e.draw_size, e.champion_id, p.name champion, p.ioc,
-          e.finalist_id, q.name finalist from events e left join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
-        where e.tour=? and e.name=? and e.counts order by e.start desc""", tour, name)
+    return _named(db.rows("""select event_id, season, start, surface, label, final_score, draw_size, champion_id, finalist_id from events
+        where tour=? and name=? and counts order by start desc""", tour, name), champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
 
 
 @cached
@@ -317,19 +338,20 @@ def events_near(tour, day, surface, limit=4):
 
 @cached
 def latest_champions(limit=8):
-    return db.rows("""select e.tour, e.name, e.label, e.surface, e.start, e.final_score, e.champion_id, p.name champion, p.ioc, e.finalist_id, q.name finalist, e.event_id
-        from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
-        where e.counts and e.season>=2025 order by e.start desc, case tier when 'G' then 1 when 'F' then 2 when 'M' then 3 else 4 end, e.name limit ?""", limit)
+    return _named(db.rows("""select tour, name, label, surface, start, final_score, champion_id, finalist_id, event_id from events
+        where counts and season>=2025 and champion_id is not null
+        order by start desc, case tier when 'G' then 1 when 'F' then 2 when 'M' then 3 else 4 end, name, tour limit ?""", limit),
+                  champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
 
 
 @cached
 def biggest_upsets(limit=8, days=120):
     """Recent tour wins that the Elo ratings thought least likely."""
-    return db.rows(f"""select a.player_id, p.name, a.opp_id, o.name opp_name, a.elo, a.opp_elo, a.score, a.round, a.start, e.name event, e.label, e.event_id, left(a.player_id,1) tour, a.best_of
-        from apps a join events e using(event_id) join players p on p.player_id=a.player_id join players o on o.player_id=a.opp_id
-        where a.won and a.season>=2025 and a.status='' and a.tier in ('G','F','M','O','500','250') and a.elo is not null and a.opp_elo is not null
-          and a.start >= (select max(start) from events where tier in {TOUR}) - ?::int
-        order by a.opp_elo-a.elo desc limit ?""", days, limit)
+    return _named(db.rows(f"""with a as materialized (select player_id, opp_id, elo, opp_elo, score, round, start, event_id, best_of from apps
+            where won and season>=2025 and status='' and tier in ('G','F','M','O','500','250') and elo is not null and opp_elo is not null
+              and start >= (select max(start) from events where tier in {TOUR}) - ?::int order by opp_elo-elo desc limit ?)
+        select a.*, e.name event, e.label, left(a.player_id,1) tour from a join events e using(event_id) order by a.opp_elo-a.elo desc""", days, limit),
+                  name="player_id.name", opp_name="opp_id.name")
 
 
 # ---- match search ----
@@ -420,7 +442,7 @@ def race_weeks(tour, top=13):
     return lists, {p: who[p] for p in ids}
 
 
-@cached(keep=2)
+@cached(keep=1)
 def quarter_lists(tour):
     """The Top 100 once a quarter, plus the newest list: (lists, players). From each quarter the first list with
     points, or simply the first where none has points. A list holds its players, ranks, points and guesses in order of rank."""
@@ -436,13 +458,11 @@ def quarter_lists(tour):
 
 # ---- brackets ----
 
-@cached(keep=24)
+@cached(keep=8)
 def bracket(event_id):
     """Matches of one event, winner first, in round order, with how they ended and the ratings before them."""
-    return db.rows("""select a.round, a.round_no, a.match_num, a.score, a.status, a.best_of, a.minutes, a.sets, a.opp_sets, a.player_id, a.opp_id, a.seed, a.opp_seed,
-          a.entry, a.opp_entry, a.elo, a.opp_elo, w.name, l.name opp_name, w.ioc, l.ioc opp_ioc
-        from apps a left join players w on w.player_id=a.player_id left join players l on l.player_id=a.opp_id
-        where a.event_id=? and a.won order by a.round_no, a.match_num""", event_id)
+    return _named(db.rows("""select round, round_no, match_num, score, status, best_of, minutes, sets, opp_sets, player_id, opp_id, seed, opp_seed, entry, opp_entry, elo, opp_elo
+        from apps where event_id=? and won order by round_no, match_num""", event_id), name="player_id.name", opp_name="opp_id.name", ioc="player_id.ioc", opp_ioc="opp_id.ioc")
 
 
 # ---- leaderboards: only what is known, and the Open Era from its first day ----

@@ -36,6 +36,6 @@ jobs:
           EXPECT_REFRESH: "1"
           CPU: "50%"
           MANY: "300"
-          TENNISVIS_EVERY: "100"
+          TENNISVIS_EVERY: "90"
           TENNISVIS_QUIET: "15"
       - run: python -m tennisvis check --fresh-days 75

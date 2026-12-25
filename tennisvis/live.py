@@ -1,12 +1,13 @@
 """Which data the site serves, and how it keeps itself up to date.
 
-The committed base always works. On top of it, TennisMyLife results are downloaded twice a day and
-data/live/<time stamp> is built in a separate process. New data is served only if every check passes.
+The committed base always works. On top of it, TennisMyLife results are downloaded twice a day, and data/live/<time stamp>
+is built in a separate process. New data is served only if every check passes.
 
-A build needs about 300 MB, and a worker with visitors about as much, so on a server with 512 MB the
-two do not fit together: once, that made the site crash in a loop. Therefore a new server builds its
-data before it opens its port, later builds wait for a quiet moment, and a build is stopped when
-visitors come and memory gets short.
+A build and a worker with visitors do not fit into 512 MB together: once, that made the site crash in a loop. So only the
+master process of gunicorn builds, and only while it has no worker:
+- A new server builds before it opens its port. At a release, the old one answers until then.
+- Later the worker downloads the new files in a quiet moment. Only if they bring something new, it ends. The master builds
+  and then starts the next worker. Who comes in these seconds waits in the queue of the port.
 """
 
 import contextlib
@@ -14,7 +15,6 @@ import datetime as dt
 import json
 import logging
 import os
-import random
 import re
 import shutil
 import signal
@@ -30,10 +30,10 @@ from .config import BASE, LIVE, ROOT
 
 log = logging.getLogger("tennisvis.live")
 EVERY = int(os.environ.get("TENNISVIS_EVERY", 12 * 3600))       # seconds between updates
-QUIET = int(os.environ.get("TENNISVIS_QUIET", 300))             # seconds without a visitor before one starts
-RETRY = 3600
-FULL = 450      # MB of 512, see memory(). A build beside a worker is stopped at this point
+QUIET = int(os.environ.get("TENNISVIS_QUIET", 300))             # seconds without a visitor before the worker makes room
+RETRY = min(3600, EVERY)
 UPDATE = [sys.executable, "-m", "tennisvis", "update", "--quiet"]
+TRIED, WANTED = "tried", "wanted"       # in data/live: when an update was last tried, and that the worker has made room for a build
 STAMP = re.compile(r"^\d{8}-\d{6}$")
 BUILT_FROM = "built-from"       # in data/live: the downloads that the last finished build used. A build that was stopped leaves the old list, so it is made up for
 READY = "ready"         # written last and naming the base it was built from, so a half-written folder is never used
@@ -86,7 +86,6 @@ def newest(tour):
     return max(through["tour"], through["challenger"])
 
 
-busy = threading.Event()        # a refresh is running: do not replace the worker now, or its successor would start a second one beside it
 _visit = float("-inf")          # when a visitor last asked for something
 
 
@@ -105,32 +104,26 @@ def memory(*pids):
     return total >> 10
 
 
-def build(limit=1800, full=None):
-    """Fetch, build and check in a child process. Returns the most MB that it used together with this process and its parent. With `full`, stop above that."""
-    busy.set()
+def build(limit, *options):
+    """Build and check in a child process. Returns the most MB that it used together with this process. Never call this beside a worker."""
     most = 0
-    try:
-        with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as said:
-            child = subprocess.Popen(UPDATE, cwd=ROOT, stdout=said, stderr=subprocess.STDOUT, env={**os.environ, "MALLOC_ARENA_MAX": "1"})
-            end = time.monotonic() + limit
-            try:
-                while child.poll() is None:
-                    if time.monotonic() > end:
-                        raise RuntimeError(f"the update took more than {limit} s")
-                    most = max(most, used := memory(os.getpid(), os.getppid(), child.pid))
-                    if full and used > full:
-                        raise RuntimeError(f"stopped at {used} MB, because visitors need the memory")
-                    time.sleep(0.2)
-            finally:
-                if child.poll() is None:
-                    child.kill()
-                    child.wait()
-            if child.returncode:
-                said.seek(0)
-                raise RuntimeError(said.read().strip()[-600:] or f"the update ended with {child.returncode}")
-        return most
-    finally:
-        busy.clear()
+    with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as said:
+        child = subprocess.Popen([*UPDATE, *options], cwd=ROOT, stdout=said, stderr=subprocess.STDOUT, env={**os.environ, "MALLOC_ARENA_MAX": "1", "OPENBLAS_NUM_THREADS": "1"})
+        end = time.monotonic() + limit
+        try:
+            while child.poll() is None:
+                if time.monotonic() > end:
+                    raise RuntimeError(f"the update took more than {limit} s")
+                most = max(most, memory(os.getpid(), child.pid))
+                time.sleep(0.2)
+        finally:
+            if child.poll() is None:
+                child.kill()
+                child.wait()
+        if child.returncode:
+            said.seek(0)
+            raise RuntimeError(said.read().strip()[-600:] or f"the update ended with {child.returncode}")
+    return most
 
 
 def checked():
@@ -144,26 +137,41 @@ def age():
     return time.time() - dt.datetime.fromisoformat(when).timestamp() if (when := checked()) else EVERY
 
 
-def prepare(limit=180):
-    """Build the newest data before the server opens its port. If that fails, it starts with the data it has."""
+def _touch(name):
+    LIVE.mkdir(parents=True, exist_ok=True)
+    (LIVE / name).touch()
+
+
+def prepare(limit=180, *options):
+    """Build the newest data while nobody is served. If that fails, the site goes on with the data it has."""
     if os.environ.get("TENNISVIS_OFFLINE") == "1" or age() < EVERY:
         return
     start = time.monotonic()
     try:
-        most = build(limit)
+        _touch(TRIED)
+        most = build(limit, *options)
         log.info("prepare: the newest data is ready after %d s, with at most %d MB", time.monotonic() - start, most)
     except Exception as error:
-        log.warning("prepare failed, starting with the data at hand: %s", error)
+        log.warning("prepare failed after %d s, going on with the data at hand: %s", time.monotonic() - start, error)
 
 
-def refresh(full=None):
-    """Build, then serve the result. Returns True if data changed."""
-    log.info("refresh: built with at most %d MB", build(full=full))
-    newest = next(iter(builds()), None)
-    if newest is None or db.current().version.startswith(newest.name):
+def between_workers():
+    """The master calls this before it starts a worker. It builds only if the last worker has made room for that."""
+    try:
+        (LIVE / WANTED).unlink()
+    except OSError:
+        return
+    prepare(100, "--no-download")
+
+
+def news():
+    """Download the newest files. If the last build has used them all, it is confirmed, and there is nothing to do."""
+    from .pipeline import fetch
+    fetch.fetch_live()
+    last, used = next(iter(builds()), None), LIVE / BUILT_FROM
+    if last and used.exists() and used.read_text(encoding="utf-8") == fetch.state():
+        (last / READY).touch()
         return False
-    db.swap(open_store(newest))
-    prune()
     return True
 
 
@@ -174,51 +182,40 @@ def prune(keep=2):
             shutil.rmtree(old, ignore_errors=True)
 
 
-def todo(late, quiet, old):
-    """What to do about an update that is `late` seconds overdue, when the last visitor came `quiet` seconds ago to a worker that is `old` seconds old."""
-    if late < 0:
-        return "sleep"
-    if quiet < QUIET and late < EVERY:      # visitors first. After another half day of waiting it tries all the same
-        return "wait"
-    # A worker full of cached pages leaves too little memory. So ask gunicorn for a fresh one, which then builds in its first seconds.
-    return "renew" if old > min(RETRY, EVERY) / 2 else "build"
+def due(quiet):
+    """Is it time for an update? The last visitor came `quiet` seconds ago."""
+    late, tried = age() - EVERY, LIVE / TRIED
+    if late < 0 or tried.exists() and time.time() - tried.stat().st_mtime < RETRY:
+        return False
+    return quiet >= QUIET or late >= EVERY      # visitors first. After another half day of waiting it goes ahead all the same
 
 
-def _loop(recycle):
-    born = time.monotonic()
-    time.sleep(5)       # let the server answer its first requests
+def _watch():
     while True:
-        now, late = time.monotonic(), age() - EVERY
-        do = todo(late, now - _visit, now - born) if recycle else "build" if late >= 0 else "sleep"
-        if do == "sleep":
-            wait = -late + random.uniform(0, EVERY / 100)
-        elif do == "wait":
-            wait = min(30, QUIET)
-        elif do == "renew":
-            log.info("refresh: due, starting a fresh worker first")
-            os.kill(os.getpid(), signal.SIGTERM)
-            return
-        else:
-            log.info("refresh: building")
-            wait = 60
-            try:
-                log.info("refresh: %s", "new data is live" if refresh(FULL if recycle else None) else "no change")
-            except Exception as error:          # the site keeps serving what it has
-                log.warning("refresh failed, will retry: %s", error)
-                wait = min(RETRY, EVERY)
-        time.sleep(wait)
+        time.sleep(min(60, QUIET))
+        try:
+            if not due(time.monotonic() - _visit):
+                continue
+            _touch(TRIED)
+            if news():
+                log.info("update: there are new results, making room for a build")
+                _touch(WANTED)
+                os.kill(os.getpid(), signal.SIGTERM)
+                return
+            log.info("update: nothing new")
+        except Exception as error:          # the site keeps serving what it has
+            log.warning("update failed, will retry: %s", error)
 
 
 _started = threading.Lock()
 
 
-def start(recycle=False):
-    """Start the refresh thread once per process. TENNISVIS_OFFLINE=1 turns it off.
-    recycle: replace the worker before each later refresh. Only for servers that restart their workers."""
+def start():
+    """In a worker of gunicorn: watch the age of the data. TENNISVIS_OFFLINE=1 turns it off."""
     if os.environ.get("TENNISVIS_OFFLINE") == "1" or not _started.acquire(blocking=False):
         return
-    logging.basicConfig(level=logging.INFO)     # does nothing where a server has set up its own log
-    threading.Thread(target=_loop, args=(recycle,), daemon=True, name="refresh").start()
+    visit()         # the last worker may have had a visitor a moment ago
+    threading.Thread(target=_watch, daemon=True, name="update").start()
 
 
 db.configure(open_store)

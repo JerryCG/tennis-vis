@@ -19,7 +19,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Test in a real browser | `uv run --with playwright pytest -k "tap or typing"` (needs Microsoft Edge, otherwise skipped) |
 | After changing dependencies | `uv lock`, then `uv export --locked --no-dev --no-hashes -q -o requirements.txt` |
 
-`TENNISVIS_OFFLINE=1` turns the updates of a running site off. A build and visitors do not fit into 512 MB together, so a new server builds before it opens its port, later builds wait for a quiet moment, and visitors stop a build that takes too much memory (`tennisvis/live.py`). After a change there, run the weekly check by hand: `gh workflow run health.yml`. On the server the worker is replaced when it uses more than 400 MB (`TENNISVIS_RENEW`, see `gunicorn.conf.py`).
+`TENNISVIS_OFFLINE=1` turns the updates of a running site off. A build and visitors do not fit into 512 MB together, so only the master process of gunicorn builds, and only while no worker is alive (`tennisvis/live.py`): before a new server opens its port, and twice a day in a quiet moment, when the worker ends to make room. Who comes in these seconds waits. After a change there, run the weekly check by hand: `gh workflow run health.yml`. On the server the worker is replaced when it uses more than 400 MB (`TENNISVIS_RENEW`, see `gunicorn.conf.py`).
 
 ## When something breaks
 

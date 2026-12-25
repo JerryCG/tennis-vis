@@ -92,7 +92,7 @@ def layout(player=None, opponent=None, event=None, surface=None, round=None, res
 
 
 @callback(Output("rec-event", "options"), Input(ui.pick("rec"), "value"))
-@queries.cached
+@queries.cached(keep=4)
 def events(pid):
     names = queries.career(pid).query("tier in ['G','F','M','O','500','250','T','D']").event.value_counts() if pid else {}
     return [{"label": v, "value": k} for k, v in EVENTS.items()] + [{"label": n, "value": n} for n in sorted(names.index if len(names) else []) if n not in EVENTS and n]

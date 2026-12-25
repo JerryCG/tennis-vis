@@ -222,7 +222,7 @@ def notes(kind, tour, years, level, guessed=False):
 @callback(Output("lb-any", "data-json"), Output("lb-name", "children"), Output("lb-about", "children"), Output("lb-note", "children"), Output("lb-next", "children"),
           Output("lb-surface-box", "hidden"), Output("lb-level-box", "hidden"), Output("lb-least-box", "hidden"), Output("lb-near", "hidden"), Output("lb-near", "children"), Output("lb-near", "value"),
           Input("lb-kind", "value"), Input("lb-tour", "value"), Input("lb-years", "value"), Input("lb-surface", "value"), Input("lb-level", "value"), Input("lb-least", "value"), Input("lb-n", "value"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def board(kind, tour, years, surface, level, least, n):
     _, title, slot = BOARDS[kind]
     surface, level = surface if surface in SURFACES and kind != "weeks" else None, level if kind not in FIXED else None

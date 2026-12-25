@@ -7,7 +7,6 @@ newer results and are replaced while the site runs, so queries always go through
 
 import os
 import threading
-import time
 from functools import lru_cache
 
 import duckdb
@@ -19,10 +18,10 @@ AT_ONCE = 2     # queries running together; the others wait. More would exceed D
 class Store:
     """One DuckDB connection with a view per table. `views` maps a table name to its SQL."""
 
-    def __init__(self, views: dict[str, str], version: str, threads=1, memory="128MB"):
+    def __init__(self, views: dict[str, str], version: str, threads=1, memory="64MB"):
         self.version = version
         self.gate = threading.BoundedSemaphore(AT_ONCE)
-        self.con = duckdb.connect(config={"threads": threads, "memory_limit": memory})
+        self.con = duckdb.connect(config={"threads": threads, "async_threads": 1, "memory_limit": memory})     # else four more threads for each processor, 11 MB on a large machine
         for name, sql in views.items():
             self.con.execute(f'create view "{name}" as {sql}')
 
@@ -41,7 +40,6 @@ _lock = threading.RLock()
 _store = None
 _pid = None
 _factory = None
-_retired = []
 
 
 def configure(factory):
@@ -72,13 +70,11 @@ def swap(new: Store, check=lambda store: None):
         new.con.close()
         raise
     with _lock:
-        now = time.monotonic()
         if _store is not None and _pid == os.getpid():
-            _retired.append((now, _store))
+            closing = threading.Timer(GRACE, _store.con.close)      # not at the next swap: that is half a day later, and it holds about 10 MB
+            closing.daemon = True
+            closing.start()
         _store, _pid = new, os.getpid()
-        for item in [r for r in _retired if now - r[0] > GRACE]:
-            _retired.remove(item)
-            item[1].con.close()
 
 
 @lru_cache(maxsize=256)

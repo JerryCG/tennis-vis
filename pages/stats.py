@@ -211,7 +211,7 @@ clientside_callback(
 BASE = [Input(SLOTS, "data"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), Input("st-surface", "value"), Input("st-level", "value")]
 
 
-@queries.cached(keep=8)
+@queries.cached(keep=4)
 def rows(ids, start, end, surface, level):
     """{name: match rows, oldest first} in the chosen order."""
     return {n: queries.records(i, surface=surface or None, start=start, end=end, level=level).iloc[::-1] for i, n in names([i for i in ids or [] if i][:theme.MAX_PLAYERS]).items()}
@@ -240,7 +240,7 @@ def numbers(info):
 def chart(key, draw, *more):
     """Register one chart: it redraws when the players, a filter or its own tab change."""
     @callback(Output(f"g-{key}", "figure"), Output(f"g-{key}", "style"), Output(f"n-{key}", "children"), Output(f"t-{key}", "children"), *BASE, Input("st-small", "data"), Input(f"st-{key}", "value"), *more)
-    @queries.cached(keep=12)        # with many players one answer is about 250 KB
+    @queries.cached(keep=2)        # with many players one answer is about 250 KB
     def update(slots, start, end, surface, level, small, *mode):
         if small is None:       # the browser has not said yet
             raise dash.exceptions.PreventUpdate
@@ -336,7 +336,7 @@ def opponents(i, f):
 
 
 @callback(Output("st-board", "children"), Output("st-scope", "children"), Output("st-versus-title", "children"), Output("st-versus-table", "children"), Output("st-averages-table", "children"), *BASE)
-@queries.cached(keep=12)
+@queries.cached(keep=2)
 def together(slots, *rest):
     frames, who, said = rows(slots, *rest), names(chosen(slots)), scope(*rest)
     if not frames:

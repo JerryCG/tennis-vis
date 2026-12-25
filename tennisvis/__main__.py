@@ -31,15 +31,9 @@ def update(args):
     from .pipeline import build, check, fetch
     say = (lambda *a: None) if args.quiet else print
     t = time.time()
-    if not args.no_download:
-        status = fetch.fetch_live()
-        changed = sum(s == "updated" for s in status.values())
-        say(f"Downloaded {changed} changed files of {len(status)}.")
-        used = LIVE / live.BUILT_FROM
-        if live.builds() and used.exists() and used.read_text(encoding="utf-8") == fetch.state() and not args.force:
-            (live.builds()[0] / live.READY).touch()
-            say("Nothing new. The current data stays.")
-            return 0
+    if not args.no_download and not live.news() and not args.force:
+        say("Nothing new. The current data stays.")
+        return 0
     sources = fetch.state()
     out, meta = build.build_live()
     store = live.open_store(out)

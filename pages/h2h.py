@@ -238,7 +238,7 @@ def layout(a=None, b=None, **_):
     return page(*two, None if two == (a, b) else (a, b))
 
 
-@queries.cached(keep=6)
+@queries.cached(keep=2)
 def page(a, b, asked):
     """asked: the address, if it does not name these two players."""
     pa, pb = queries.player(a) if a else None, queries.player(b) if b else None

@@ -28,7 +28,7 @@ def plain(x):
 def feed(name):
     """Register a function whose arguments are strings from the address. It must reject what it does not know with ValueError."""
     def wrap(fn):
-        @queries.cached(keep=8)
+        @queries.cached(keep=1)        # for several who ask at once; tennisvis/answers.py keeps the answers
         def body(**args):
             return json.dumps(fn(**args), default=plain, separators=(",", ":"), ensure_ascii=False).encode()
         _feeds[name] = body

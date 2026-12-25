@@ -8,7 +8,7 @@ import dash
 from dash import ALL, Dash, Input, Output, State, clientside_callback, dcc, html
 from flask import has_request_context, jsonify, request
 
-from tennisvis import __version__, feeds, live, menu, ui
+from tennisvis import __version__, answers, feeds, live, menu, ui
 from tennisvis.charts import theme
 from tennisvis.config import ATTRIBUTION, OFFICIAL_END
 
@@ -136,6 +136,9 @@ def visited():
     """A visitor is here, so an update should wait. Health checks and files do not count."""
     if request.path.startswith(("/_dash-update-component", "/feed/")):
         live.visit()
+
+
+answers.register(server)        # after visited(), which must see every request
 
 
 @server.get("/healthz")

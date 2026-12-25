@@ -237,7 +237,7 @@ def layout(tour="M", name=None, season=None, **_):
     return page(tour, name, season)
 
 
-@queries.cached(keep=6)
+@queries.cached(keep=2)
 def page(tour, name, season):
     asked, (tour, name, keyed, at, away, note) = season, find(tour, name, season)
     if away > NEAR or not keyed:

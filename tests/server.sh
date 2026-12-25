@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Start the site as Render does, in 512 MB, and visit every page. Linux only (needs systemd).
-# With EXPECT_REFRESH=1 the server also updates itself: before it opens, in a quiet moment, and while visitors ask for pages.
+# With EXPECT_REFRESH=1 the server also updates itself: before it opens, and between two workers in a quiet moment. Visitors who come meanwhile must only wait.
 # CPU=50% gives the server half a processor.
 # With TENNISVIS_RENEW=<MB> it also makes sure that the worker is replaced when it gets that large.
 set -euo pipefail
@@ -23,29 +23,28 @@ for i in $(seq 240); do curl -fsS -m 5 "localhost:$PORT/healthz" -o /tmp/health.
 cat /tmp/health.json; memory
 
 if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
-  built() { curl -fsS -m 20 "localhost:$PORT/healthz" | python -c "import json, sys; print(json.load(sys.stdin)['built'])"; }
+  built() { curl -fsS -m 120 "localhost:$PORT/healthz" | python -c "import json, sys; print(json.load(sys.stdin)['built'])"; }
+  asked() { log | grep -c "making room for a build" || true; }
   grep -q '"estimated ranking":"2' /tmp/health.json || fail "the server opened without the newest data"
   log | grep "prepare:" || true
 
-  rm -f data/live/built-from              # as if the last build had been stopped, so the next update has something to do
+  rm -f data/live/built-from              # as if there were new results
   before=$(built)
   start=$SECONDS
   while [ $((SECONDS - start)) -lt $((TENNISVIS_EVERY + 20)) ]; do
     python tests/visit.py "http://localhost:$PORT" --many 100 > /tmp/due.txt || { cat /tmp/due.txt; fail "a page did not answer while an update was due"; }
   done
   echo "visitors while an update becomes due, at the end: $(cat /tmp/due.txt)"; memory
-  [ "$(log | grep -c "refresh: building" || true)" = 0 ] || fail "the update did not wait for the visitors"
-  for i in $(seq 60); do now=$(built); [ "$now" != "$before" ] && break; sleep 5; done
-  [ "$now" != "$before" ] || fail "no update in a quiet moment"
-  echo "updated in a quiet moment: $before -> $now"; memory
-
-  rm -f data/live/built-from
-  seen=$(log | grep -c "refresh: building" || true)
-  for i in $(seq 90); do [ "$(log | grep -c "refresh: building" || true)" -gt "$seen" ] && break; sleep 2; done
+  [ "$(asked)" = 0 ] || fail "the update did not wait for the visitors"
+  for i in $(seq 120); do [ "$(asked)" -gt 0 ] && break; sleep 1; done
+  [ "$(asked)" -gt 0 ] || fail "no update in a quiet moment"
+  sleep 3
+  curl -fsS -m 1 "localhost:$PORT/healthz" -o /dev/null 2>/dev/null && fail "a worker was alive during the build"
   python tests/visit.py "http://localhost:$PORT" --many 250 > /tmp/during.txt || { cat /tmp/during.txt; fail "a page did not answer during an update"; }
   echo "visitors during an update: $(cat /tmp/during.txt)"
+  [ "$(built)" != "$before" ] || fail "the update brought no new data"
   memory
-  log | grep "refresh" || true
+  log | grep -E "prepare|update" || true
 fi
 
 python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"

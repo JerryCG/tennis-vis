@@ -3,10 +3,11 @@
 "Wide" means one row per match, with the winner's and the loser's values side by side.
 """
 
-import tempfile
 from pathlib import Path
 
 import duckdb
+
+from ..config import RAW
 
 MAPS = Path(__file__).parent / "maps"
 
@@ -33,7 +34,8 @@ ROUND_ORDER = {
 
 
 def connect(path=":memory:", threads=4, memory="3GB"):
-    spill = Path(tempfile.gettempdir()) / "tennisvis-duckdb"
+    spill = RAW / "_spill"      # not the system's folder for temporary files: on some hosts that is memory
+    RAW.mkdir(parents=True, exist_ok=True)
     con = duckdb.connect(str(path), config={"threads": threads, "memory_limit": memory, "temp_directory": spill.as_posix()})
     con.execute("set preserve_insertion_order=false")
     # Event key of a tour event: year + tournament number without leading zeros.

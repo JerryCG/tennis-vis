@@ -86,7 +86,7 @@ def rank(r, guessed):
 @callback(Output("elo-now", "data-json"), Output("elo-peaks", "data-json"), Output("elo-now-table", "children"), Output("elo-peaks-table", "children"), Output("elo-now-note", "children"), Output("elo-peaks-note", "children"),
           Output("elo-now-title", "children"), Output("elo-peaks-title", "children"),
           Input("elo-tour", "value"), Input("elo-surface", "value"), Input("elo-rows", "data"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def lists(tour, surface, shown=ROWS):
     now, best = queries.elo_now(tour, surface, 50), queries.elo_peaks(tour, surface, 50)
     top = max([r["peak"] for r in best[:1]] + [r["rating"] for r in now[:1]], default=None)      # one scale for both boards
@@ -120,7 +120,7 @@ def picker(tour):
 
 
 @callback(Output("elo-lines", "figure"), Input(ui.pick("elo", ALL), "value"), Input("elo-by", "value"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def lines(ids, by):
     if not ids:         # the picker is not on the page yet
         raise dash.exceptions.PreventUpdate

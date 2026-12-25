@@ -311,7 +311,7 @@ def pair(*cards):
     return there
 
 
-@queries.cached(keep=6)
+@queries.cached(keep=2)
 def page(pid):
     p = queries.player(pid) if pid else None
     if not p:

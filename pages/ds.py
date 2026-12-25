@@ -242,7 +242,7 @@ def name_dots(names, px, py, stars, band, w, h):
 
 @callback(Output("ds-one", "figure"), Output("ds-one", "style"), Output("ds-one-note", "children"), Output("ds-one-says", "children"), Output("ds-gaps", "children"),
           Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y", "value"), Input("ds-x", "value"), Input("ds-show", "value"), Input("ds-small", "data"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def one(tour, least, y, x, shown=None, small=False):
     if small is None:       # the browser has not said yet
         raise dash.exceptions.PreventUpdate
@@ -350,7 +350,7 @@ def gaps(f, y):
 
 @callback(Output("ds-many", "figure"), Output("ds-many", "style"), Output("ds-many-note", "children"), Output("ds-many-says", "children"),
           Input("ds-tour", "value"), Input("ds-min", "value"), Input("ds-y2", "value"), Input({"type": "ds-x2", "group": ALL}, "value"), Input("ds-small", "data"))
-@queries.cached(keep=40)
+@queries.cached(keep=2)
 def many(tour, least, y, groups, small=False):
     """groups: the chosen factors, one list for each of GROUPS."""
     if small is None:
