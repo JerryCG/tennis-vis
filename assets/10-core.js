@@ -308,7 +308,8 @@
     const move = to => { t = Math.max(0, Math.min(last(), to)); paint(); o.onTime(t, playing); };
     const step = now => {
       raf = 0; if (!playing) return;
-      const dt = Math.max(0, Math.min(0.1, (now - before) / 1000));      // the first frame can be older than the click before = now;
+      const dt = Math.max(0, Math.min(0.1, (now - before) / 1000));      // the first frame can be older than the click
+      before = now;
       let to = t + dt * o.pace * speed;
       if (to >= last()) { if (o.loop) to = 0; else playing = false; }
       move(to); run();

@@ -124,3 +124,10 @@ def test_both_sessions_have_every_colour():
             assert "innerHTML" not in re.sub(r"play\.innerHTML = '<svg", "", text), f"{f.name}: text from data must go in with textContent"
             used |= set(re.findall(r"url\([\"']?(https?://[^\"')]+)", text))
     assert not used       # nothing loads from another site
+
+
+def test_the_clock_of_the_timeline():
+    """Every frame counts only the time since the last one. This statement once slid into the comment before it, and a year of the race took one second."""
+    script = (ROOT / "assets" / "10-core.js").read_text(encoding="utf-8")
+    code = re.sub(r"(?m)(?<!:)//.*$", "", script)
+    assert re.search(r"const dt = [^;]*now - before[^;]*;\s*before = now;", code)
