@@ -35,7 +35,7 @@
     let alpha = 0, warm = 0, cool = .03, drag = .6, raf = 0, then = 0, owed = 0, count = 0, begun = false, seen = false, settled = false, hungry = false;
     let over = null, chosen = null, group = null, current = null, held = null, down = null, all = false, playing = false, panelAt = 0, panelWait = 0;
     const people = new Map(); let live = [];
-    const famous = () => W < 600 && live.length > 90 ? 6 : 4;       // titles that earn a name; a phone with 150 champions has room for fewer
+    const famous = () => W < 600 ? 10 : 7;       // titles that earn a name of its own; the panel and the pointer tell the others
     const radius = n => Math.max(0, 27 * S * crowd * Math.sqrt(Math.max(0, n) / MOST));
     const focus = () => held || over || group || current || chosen;
 
@@ -117,17 +117,18 @@
 
     /* ---- pictures of discs and names, made once at the resolution of the screen ---- */
     const sheet = (w, h) => { const c = document.createElement('canvas'); c.width = Math.ceil(w * dpr); c.height = Math.ceil(h * dpr); const p = c.getContext('2d'); p.scale(dpr, dpr); return [c, p]; };
+    const ring = () => W < 600 ? 3.5 : 5;       // around every Slam, in the colour of its lines
     function face(h) {
       const im = h.image; if (!im.complete || !im.naturalWidth) return null;
-      const size = 2 * h.r, zoom = ZOOM[h.code] || 1, side = Math.min(im.naturalWidth, im.naturalHeight) / zoom; let from = im, sx = (im.naturalWidth - side) / 2, sy = (im.naturalHeight - side) / 2, now = side;
+      const r = h.r - ring(), size = 2 * r, zoom = ZOOM[h.code] || 1, side = Math.min(im.naturalWidth, im.naturalHeight) / zoom; let from = im, sx = (im.naturalWidth - side) / 2, sy = (im.naturalHeight - side) / 2, now = side;
       while (now > size * dpr * 2) {       // halve in steps, or the small letters break up
         const half = Math.max(size * dpr, Math.round(now / 2)), c = document.createElement('canvas'); c.width = c.height = half; const p = c.getContext('2d'); p.imageSmoothingQuality = 'high'; p.drawImage(from, sx, sy, now, now, 0, 0, half, half); from = c; sx = sy = 0; now = half;
       }
-      const [c, p] = sheet(size, size); p.beginPath(); p.arc(h.r, h.r, h.r, 0, 7); p.clip(); p.imageSmoothingQuality = 'high'; p.drawImage(from, sx, sy, now, now, 0, 0, size, size); return c;
+      const [c, p] = sheet(size, size); p.beginPath(); p.arc(r, r, r, 0, 7); p.clip(); p.imageSmoothingQuality = 'high'; p.drawImage(from, sx, sy, now, now, 0, 0, size, size); return c;
     }
     function tag(n) {
-      const w = n.wides[n.said] + 8, h = high() + 8, [c, p] = sheet(w, h); p.font = font(); p.textBaseline = 'alphabetic'; p.lineJoin = 'round'; p.lineWidth = 4.5;
-      p.strokeStyle = colours.card; p.strokeText(n.texts[n.said], 5, h / 2 + 5); p.fillStyle = colours.ink; p.fillText(n.texts[n.said], 5, h / 2 + 5); return c;
+      const w = n.long + 8, h = high() + 8, [c, p] = sheet(w, h); p.font = font(); p.textBaseline = 'alphabetic'; p.lineJoin = 'round'; p.lineWidth = 4.5;
+      p.strokeStyle = colours.card; p.strokeText(n.label, 5, h / 2 + 5); p.fillStyle = colours.ink; p.fillText(n.label, 5, h / 2 + 5); return c;
     }
 
     /* ---- drawing ---- */
@@ -163,7 +164,8 @@
       for (const h of hubs) {
         h.lit = ease(h.lit, !some || on === h || on.great || (!on.hub && on.per[h.i]) ? 1 : .35); if (!h.face) h.face = face(h);
         ctx.globalAlpha = 1; ctx.fillStyle = colours.card; ctx.beginPath(); ctx.arc(h.sx, h.sy, h.r + 3, 0, 7); ctx.fill();
-        if (h.face) { ctx.globalAlpha = h.lit; ctx.drawImage(h.face, h.sx - h.r, h.sy - h.r, 2 * h.r, 2 * h.r); }
+        ctx.globalAlpha = h.lit; ctx.fillStyle = colours.slam[h.i]; ctx.beginPath(); ctx.arc(h.sx, h.sy, h.r, 0, 7); ctx.fill();
+        if (h.face) { const r = h.r - ring(); ctx.drawImage(h.face, h.sx - r, h.sy - r, 2 * r, 2 * r); }
         if (h === on || h === chosen) { ctx.globalAlpha = 1; ctx.strokeStyle = colours.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(h.sx, h.sy, h.r + 4, 0, 7); ctx.stroke(); }
       }
       ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
@@ -174,11 +176,11 @@
         if (n.red < 1) { ctx.globalAlpha = show; ctx.fillStyle = colours.dot; ctx.fill(); if (colours.rim !== 'none') { ctx.strokeStyle = colours.rim; ctx.lineWidth = Math.min(1.5, r * .4); ctx.stroke(); } }
         if (n.red > 0) { ctx.globalAlpha = show * n.red; ctx.fillStyle = colours.great; ctx.fill(); }
         if (n === on || n === chosen) { ctx.globalAlpha = 1; ctx.strokeStyle = colours.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.sx, n.sy, r + 4, 0, 7); ctx.stroke(); }
-        if (r >= 12.5) { const size = Math.max(14, r * .92); ctx.globalAlpha = n.lit; ctx.fillStyle = n.red > .5 ? colours.onGreat : colours.onDot; ctx.font = `800 ${size}px Archivo, sans-serif`; ctx.fillText(n.n, n.sx, n.sy + size * .35); }
+        if (r >= 12.5 && n.n) { const size = Math.max(14, r * .92); ctx.globalAlpha = n.lit; ctx.fillStyle = n.red > .5 ? colours.onGreat : colours.onDot; ctx.font = `800 ${size}px Archivo, sans-serif`; ctx.fillText(n.n, n.sx, n.sy + size * .35); }
       }
       if (count % 5 === 0 || still) place();
       for (const n of live) {
-        n.seen = ease(n.seen, n.named ? (some && !lit(n) ? .22 : 1) : 0); if (n.said < 0 || (n.seen === 0 && !n.named)) continue;
+        n.seen = ease(n.seen, n.named ? (some && !lit(n) ? .22 : 1) : 0); if (n.spot < 0 || (n.seen === 0 && !n.named)) continue;
         const g = 1 - Math.exp(-dt / 70), dx = n.tx - n.ox, dy = n.ty - n.oy;
         if (n.fresh || still) { n.ox = n.tx; n.oy = n.ty; n.fresh = false; } else { n.ox += dx * g; n.oy += dy * g; if (Math.abs(dx) + Math.abs(dy) > .4) moving = true; }
         if (!n.tag) n.tag = tag(n);
@@ -192,7 +194,8 @@
     /* ---- names: the biggest first, each on the side with most room; a name without room waits ---- */
     const high = () => W < 600 ? 17 : 18, font = () => `600 ${W < 600 ? 14 : 15}px "Source Sans 3", sans-serif`;
     const last = name => (/\b(?:Sanchez|del|de|van|von) \S+$/i.exec(name) || [name.split(' ').pop()])[0];
-    function measure() { pen.font = font(); people.forEach(n => { const short = (n.twin ? n.name[0] + '. ' : '') + last(n.name); n.texts = W < 600 ? [short] : [n.name, short]; n.wides = n.texts.map(t => Math.ceil(pen.measureText(t).width) + 2); n.said = -1; n.tag = null; n.named = false; n.seen = 0; }); }
+    /* One form for everybody: full names, or last names where the stage is narrow. */
+    function measure() { pen.font = font(); people.forEach(n => { n.label = W < 760 ? (n.twin ? n.name[0] + '. ' : '') + last(n.name) : n.name; n.long = Math.ceil(pen.measureText(n.label).width) + 2; n.spot = -1; n.tag = null; n.named = false; n.seen = 0; }); }
     const cross = (x0, y0, x1, y1, a, b) => {      // how far a line runs through a box
       const ax = a.sx, ay = a.sy, dx = b.sx - ax, dy = b.sy - ay; let t0 = 0, t1 = 1, u, v;
       if ((ax < x0 && b.sx < x0) || (ax > x1 && b.sx > x1) || (ay < y0 && b.sy < y0) || (ay > y1 && b.sy > y1)) return 0;
@@ -207,33 +210,32 @@
       for (const n of live) for (let i = 0; i < 4; i++) if (n.wide[i] > 1.6) lines.push([hubs[i], n, n.wide[i]]);
       const keep = new Set(), calm = !playing && alpha < .3, wishes = calm ? want.filter(n => n.wish) : []; hungry = false;
       for (const n of want) {
-        let best = Infinity, spot = -1, bx = 0, by = 0, say = 0, next = Infinity, wish = null;
-        const rx = n.wides[0] + n.r + 32, ry = n.r + tall + 30, dots = [], near = [];      // look only at what is close
+        let best = Infinity, spot = -1, bx = 0, by = 0, next = Infinity, wish = null;
+        const rx = n.long + n.r + 32, ry = n.r + tall + 30, dots = [], near = [];      // look only at what is close
         for (const o of hubs) if (Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, o.r + 4]);
         for (const o of live) if (o !== n && o.r >= 1 && Math.abs(o.sx - n.sx) < rx + o.r && Math.abs(o.sy - n.sy) < ry + o.r) dots.push([o.sx, o.sy, o.r + 1, o.n >= GREAT ? 2 : 1]);
         for (const l of lines) if (cross(n.sx - rx, n.sy - ry, n.sx + rx, n.sy + ry, l[0], l[1])) near.push(l);
-        for (let away = 0; away < (n.n >= 14 ? 15 : 8) && spot < 0; away += 7) for (let v = n.named && n.said === 1 && count - n.since < 90 ? 1 : 0; v < n.texts.length && spot < 0; v++) for (let s = 0; s < SPOTS.length; s++) {      // the full name, or the last name if only that fits; the greatest may stand further out
-          const wide = n.wides[v];
+        for (let away = 0; away < (n.n >= 14 ? 15 : 8) && spot < 0; away += 7) for (let s = 0; s < SPOTS.length; s++) {      // the greatest may stand further out
+          const wide = n.long;
           const [ux, uy] = SPOTS[s], g = n.r + (n === f || n === chosen ? 10 : 6) + away, ox = ux > 0 ? ux * g : ux < 0 ? ux * g - wide : -wide / 2, oy = uy === 0 ? -tall / 2 - 1 : s > 7 ? uy * g - tall / 2 - 1 : uy > 0 ? uy * g - (ux ? 5 : 2) : uy * g - tall + (ux ? 5 : 0);
           const x0 = n.sx + ox, y0 = n.sy + oy, x1 = x0 + wide, y1 = y0 + tall; let cost = (n.spot === s && n.named ? -26 : 0) + s * 1.5;
           if (x0 < 3 || y0 < 0 || x1 > W - 3 || y1 > H - 1) continue;
           const blocked = taken.some(b => x0 < b[2] + 5 && x1 > b[0] - 5 && y0 < b[3] && y1 > b[1]); if (blocked && (!calm || away)) continue;
           let free = true;
           for (const [ox2, oy2, o, big] of dots) {
-            const dx = clamp(ox2, x0, x1) - ox2, dy = clamp(oy2, y0, y1) - oy2, gap = Math.sqrt(dx * dx + dy * dy) - o; if (gap < 0 || (big && away && gap < away + 2)) { free = false; break; }
+            const dx = clamp(ox2, x0, x1) - ox2, dy = clamp(oy2, y0, y1) - oy2, gap = Math.sqrt(dx * dx + dy * dy) - o; if (gap < 0 || (big === 2 && gap < 20) || (big && away && gap < away + 2)) { free = false; break; }       // a name so near to a red disc would be read as its name
             if (big && gap < 13) cost += (13 - gap) * 3 * big;      // so close to another champion it would look like the wrong name
           }
           if (!free) continue;
           for (const [h, o, w] of near) { cost += cross(x0, y0, x1, y1, h, o) * Math.min(w, 8) * .12; }
-          if (blocked) { if (cost + 20 * !v < next) { next = cost + 20 * !v; wish = [ox, oy, wide]; } continue; }
+          if (blocked) { if (cost < next) { next = cost; wish = [ox, oy, wide]; } continue; }
           for (const o of wishes) if (o !== n && o.n <= n.n) { const [wx, wy, ww] = o.wish; if (x0 < o.sx + wx + ww + 5 && x1 > o.sx + wx - 5 && y0 < o.sy + wy + tall && y1 > o.sy + wy) cost += 60; }      // leave the only free side to a smaller neighbour
-          if (cost < best) { best = cost; spot = s; bx = ox; by = oy; say = v; }
+          if (cost < best) { best = cost; spot = s; bx = ox; by = oy; }
         }
         if (!calm) n.wish = null; else if (spot < 0 && wish && n.n >= known) n.wish = wish;
         if (spot < 0) { const most = clamp(n.n * 4, 24, 40); if (n.n >= known && !playing && alpha < .2 && n.need < most) { n.need = Math.min(most, n.need + 2); hungry = true; } continue; }      // no room yet: push the neighbours away, the greatest the most
         if (playing || alpha > .3) n.need *= .9;
-        taken.push([n.sx + bx, n.sy + by, n.sx + bx + n.wides[say], n.sy + by + tall]); keep.add(n);
-        if (n.said !== say) { n.said = say; n.since = count; n.tag = null; n.fresh = true; }
+        taken.push([n.sx + bx, n.sy + by, n.sx + bx + n.long, n.sy + by + tall]); keep.add(n);
         if (!n.named && n.seen < .3) n.fresh = true;
         else if (Math.abs(bx - n.tx) + Math.abs(by - n.ty) > 40) { n.fresh = true; n.seen = 0; }      // to the other side: fade in there, never slide over the dot
         n.spot = spot; n.tx = bx; n.ty = by;
@@ -242,7 +244,8 @@
     }
 
     /* ---- time ---- */
-    const now = () => data.first + (tl ? tl.t : data.last - data.first), done = () => cursor >= wins.length;
+    const start = () => data.first - 1;       // the timeline begins before the first season, so that season is played like the others
+    const now = () => tl ? start() + tl.t : data.last, done = () => cursor >= wins.length;
     function enter(n, h) {
       const turn = n.order * 2.39996, from = hubs[h];
       n.on = true; if (!live.includes(n)) { live.push(n); live.sort((a, b) => a.order - b.order); }
@@ -250,27 +253,27 @@
     }
     function leave(n) { n.on = false; n.shown = n.grow = 0; n.wide.fill(0); n.named = false; n.seen = 0; n.tag = null; if (!n.wins.length) people.delete(n.id); if (over === n) over = null; if (current === n) current = null; }
     function go(t, play) {
-      const at = data.first + t + 1e-6, was = cursor, clock = performance.now(); let fast = tl ? tl.speed : 1;
+      const at = start() + t + 1e-6, was = cursor, clock = performance.now(); let fast = tl ? tl.speed : 1;
       while (cursor < wins.length && wins[cursor].at <= at) {
         const w = wins[cursor++], n = w.who; n.n++; n.per[w.slam]++; hubs[w.slam].n++; if (!n.on) enter(n, w.slam);
         if (play) { n.flash[w.slam] = 1; n.news = clock + 700 + 1100 / fast; }
       }
       while (cursor > 0 && wins[cursor - 1].at > at) { const w = wins[--cursor]; w.who.n--; w.who.per[w.slam]--; hubs[w.slam].n--; w.who.news = 0; }
-      const y = String(Math.ceil(data.first + t - 1e-4)); if (year.textContent !== y) year.textContent = y;
-      const end = t >= data.last - data.first; dated = play || !end; year.classList.toggle('on', dated);
+      const y = String(Math.max(data.first, Math.ceil(start() + t - 1e-4))); if (year.textContent !== y) year.textContent = y;
+      const end = t >= data.last - start(); dated = play || !end; year.classList.toggle('on', dated);
       if (play !== playing) { playing = play; warm = play ? .1 : 0; drag = play ? .5 : .6; stage.classList.toggle('playing', play); if (play) over = null; }
       if (cursor !== was) { heat(play ? .1 : .3); fillPanel(); } else if (play) run();
     }
     const marks = () => {
-      const room = Math.max(200, W - (W < 600 ? 80 : 400)) / (data.last - data.first), by = [10, 20, 50].find(s => s * room > 46) || 50, out = [];
-      step = by; for (let y = Math.ceil(data.first / 10) * 10; y <= data.last; y += 10) out.push([y - data.first, y % by ? '' : String(y)]); return out;
+      const room = Math.max(200, W - (W < 600 ? 80 : 400)) / (data.last - start()), by = [10, 20, 50].find(s => s * room > 46) || 50, out = [];
+      step = by; for (let y = Math.ceil(data.first / 10) * 10; y <= data.last; y += 10) out.push([y - start(), y % by ? '' : String(y)]); return out;
     };
-    const timing = () => ({ frames: data.last - data.first + 1, marks: marks(), pace: 1 / YEAR, span: 1, whole: true, key: 'network', name: 'Year', label: t => String(Math.round(data.first + t)), onTime: go });
+    const timing = () => ({ frames: data.last - start() + 1, marks: marks(), pace: 1 / YEAR, span: 1, whole: true, key: 'network', name: 'Year', label: t => t < .5 ? `Before ${data.first}` : String(Math.round(start() + t)), onTime: go });
 
     /* ---- panel ---- */
     let view = '', rows = new Map(), list, more, sub, detail;
     const slamBar = () => { const b = TV.el('span', 'net-bar'), parts = SLAMS.map(s => { const i = TV.el('i'); i.style.background = `var(--slam-${s[1]})`; b.append(i); return i; }); return [b, parts]; };
-    const span = () => done() ? `${data.first}–${data.last}` : `by ${year.textContent}`;
+    const span = () => done() ? `${data.first}–${data.last}` : cursor ? `by ${year.textContent}` : `before ${data.first}`;
     const back = () => { const b = TV.el('button', 'net-back', 'All champions'); b.type = 'button'; b.onclick = e => { const from = chosen; choose(null); const r = !e.detail && from && rows.get(from.id); if (r) r.row.focus(); }; return b; };
     const small = (h, size) => { const i = new Image(size, size); i.src = h.image.src; i.alt = ''; const s = TV.el('span', `net-logo net-${h.code}`); s.style.width = s.style.height = size + 'px'; s.append(i); return s; };
     function buildPanel() {
@@ -353,7 +356,7 @@
       drop();
     });
     stage.addEventListener('pointercancel', drop);
-    stage.addEventListener('pointerleave', () => { if (held) return; TV.tip.hide(); if (over) { over = null; stage.classList.remove('on'); heat(0); } });
+    stage.addEventListener('pointerleave', e => { if (held || e.pointerType !== 'mouse') return; TV.tip.hide(); if (over) { over = null; stage.classList.remove('on'); heat(0); } });
     stage.addEventListener('keydown', e => {
       const go = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
       if (e.key === 'Escape') { if (chosen || current) { e.preventDefault(); choose(null); } return; }
@@ -366,14 +369,15 @@
       TV.tip.show({ clientX: r.left + best.sx + best.r, clientY: r.top + best.sy }, about(best));
     });
     stage.addEventListener('blur', () => { if (current) { current = null; TV.tip.hide(); heat(0); } });
-    addEventListener('scroll', forget, { passive: true });
+    const away = e => { if (!stage.contains(e.target)) TV.tip.hide(); };       // after a tap the numbers stay until the next one
+    document.addEventListener('pointerdown', away); addEventListener('scroll', forget, { passive: true });
 
     /* ---- size, start ---- */
     function size() {
       const w = stage.clientWidth, h = stage.clientHeight; if (!w || (w === W && h === H && dpr === Math.min(2, devicePixelRatio || 1))) return false;
       const was = [W, H]; W = w; H = h; dpr = Math.min(2, devicePixelRatio || 1); S = clamp(Math.sqrt(W * H / 640000), .62, 1.1); box = null;
       canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-      hubs.forEach(n => { n.r = Math.round(W < 600 ? 22 : 38 * S); n.face = null; }); anchors();
+      hubs.forEach(n => { n.r = Math.round(W < 600 ? 24 : 41 * S); n.face = null; }); anchors();
       if (was[0]) for (const n of [...hubs, ...live]) { n.x = n.px = n.x * W / was[0]; n.y = n.py = n.y * H / was[1]; }
       yearBox = W < 600 ? [158, 56] : [300, 88]; measure(); return true;
     }
@@ -398,7 +402,7 @@
         people.forEach(n => { n.n = 0; n.per.fill(0); n.wins = []; n.flash.fill(0); n.news = 0; }); hubs.forEach(h => { h.n = 0; }); cursor = 0;
         d.people.forEach(([id, name, ioc], i) => {
           let n = people.get(id); found.add(id);
-          if (!n) { n = { id, name, ioc, x: W / 2, y: H / 2, px: 0, py: 0, sx: 0, sy: 0, vx: 0, vy: 0, r: 0, n: 0, shown: 0, grow: 0, per: [0, 0, 0, 0], wide: [0, 0, 0, 0], flash: [0, 0, 0, 0], hue: [0, 0, 0, 0], dull: [1, 1, 1, 1], lit: 1, glow: 0, red: 0, need: 0, said: -1, since: 0, seen: 0, named: false, fresh: true, tag: null, spot: -1, texts: [name], wides: [60], ox: 0, oy: 0, tx: 0, ty: 0, news: 0, wins: [] }; people.set(id, n); }
+          if (!n) { n = { id, name, ioc, x: W / 2, y: H / 2, px: 0, py: 0, sx: 0, sy: 0, vx: 0, vy: 0, r: 0, n: 0, shown: 0, grow: 0, per: [0, 0, 0, 0], wide: [0, 0, 0, 0], flash: [0, 0, 0, 0], hue: [0, 0, 0, 0], dull: [1, 1, 1, 1], lit: 1, glow: 0, red: 0, need: 0, seen: 0, named: false, fresh: true, tag: null, spot: -1, label: name, long: 60, ox: 0, oy: 0, tx: 0, ty: 0, news: 0, wins: [] }; people.set(id, n); }
           n.order = i;
         });
         const same = new Map(); people.forEach(n => { const s = last(n.name); same.set(s, (same.get(s) || 0) + (found.has(n.id) ? 1 : 0)); }); people.forEach(n => { n.twin = same.get(last(n.name)) > 1; });
@@ -408,14 +412,14 @@
         key.replaceChildren(...SLAMS.map((s, i) => { const [k, c] = note(s[0]); c.style.background = `var(--slam-${s[1]})`; k.onpointerenter = e => { if (e.pointerType === 'mouse') { group = hubs[i]; heat(0); } }; k.onpointerleave = () => { group = null; heat(0); }; return k; }),
           ...[[great, '--net-great', { great: true }], ['Player', '--net-dot', null]].map(([t, c, g]) => { const [k, i] = note(t); i.style.background = `var(${c})`; if (!g) i.className = 'net-coin'; if (g) { k.onpointerenter = e => { if (e.pointerType === 'mouse') { group = g; heat(0); } }; k.onpointerleave = () => { group = null; heat(0); }; } return k; }));
         if (chosen && !chosen.hub && !found.has(chosen.id)) chosen = null; view = ''; over = current = null;
-        const to = keepYear === null ? d.last - d.first : clamp(Math.round(keepYear) - d.first, 0, d.last - d.first);
+        const to = keepYear === null ? d.last - start() : clamp(Math.round(keepYear) - start(), 0, d.last - start());
         if (!tl) { tl = TV.timeline(left, timing()); tl.set(to); } else tl.reset(timing(), to);
         fillPanel(true);
         if (!begun) begin(); else if (TV.reduced()) { live.forEach(n => { n.shown = n.n; }); finish(); } else { heat(.6, .02); if (again) tl.play(); }
       },
       resize() { if (!size()) return; if (data) { const old = step; if (marks() && old !== step) tl.reset({ marks: marks() }, tl.t); } if (!begun) return; if (TV.reduced()) finish(); else { draw(1, 0, true); heat(.4); } },
       session() { read(); if (begun) draw(1, 0, settled); },
-      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(panelWait); eye.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); removeEventListener('scroll', forget); },
+      destroy() { cancelAnimationFrame(raf); raf = 1; clearTimeout(panelWait); eye.disconnect(); if (tl) tl.destroy(); document.removeEventListener('visibilitychange', wake); document.removeEventListener('pointerdown', away); removeEventListener('scroll', forget); },
     };
   });
 })();

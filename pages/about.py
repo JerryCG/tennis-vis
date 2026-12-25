@@ -33,7 +33,9 @@ def layout(**_):
                 "Totals are what this database holds. They can differ slightly from official records, above all before 1990.",
                 "Men from 1877 to 1956: Grand Slams and Davis Cup only. From 1957 to 1967: most tournaments.",
                 "Women before 1930: only part of the matches.",
-                "Serve and return statistics start in 1991 for men and 2003 for women.",
+                "Serve and return statistics start in 1991 for men. For women they cover part of the matches from 2003, and most from 2007.",
+                "The day of a match is known only for some matches of 2026. All others carry the first day of their tournament.",
+                "In GeoTennis each player counts for the last country they played for, in all years.",
                 "The 500 and 250 levels exist since 2009. Earlier events are shown as other tour events.",
                 "A few early Grand Slam finals were added by hand from Wikipedia.")),
             ui.card(html.H2("Estimated rankings"), points(

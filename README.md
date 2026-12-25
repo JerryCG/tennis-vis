@@ -2,17 +2,19 @@
 
 Tennis careers in charts, for men and women, from the first Wimbledon in 1877 to this week. Live at **[tennis-vis.onrender.com](https://tennis-vis.onrender.com)**.
 
-1.94 million matches, 94,000 players, official rankings since 1973 (men) and 1987 (women), and an Elo rating after every match. Built with Dash, Plotly and DuckDB. New results arrive by themselves, twice a day.
+1.94 million matches, 94,000 players, official rankings since 1973 (men) and 1987 (women), and an Elo rating after every match. Built with Dash, Plotly, D3 and DuckDB. New results arrive by themselves, twice a day.
+
+Press `/` on any page to find a player. The sun and moon button switches between day and night.
 
 | Page | What you can do there |
 | --- | --- |
-| [Home](https://tennis-vis.onrender.com/) | A map of every Grand Slam champion, this week's Top 10, the latest champions and the biggest upsets |
-| [Dynamics](https://tennis-vis.onrender.com/dynamics) | Play the ranking race, compare Grand Slam titles by year or age, weeks at No. 1, any old ranking list |
-| [GeoTennis](https://tennis-vis.onrender.com/geotennis) | Where the Top 100 come from, played over the years |
+| [Home](https://tennis-vis.onrender.com/) | The network of all Grand Slam champions, which can grow year by year, the Top 10 of both tours, the latest champions and the biggest upsets |
+| [Dynamics](https://tennis-vis.onrender.com/dynamics) | The weekly ranking race at any speed, titles of up to eight players by year or age, weeks at No. 1, any old ranking list |
+| [GeoTennis](https://tennis-vis.onrender.com/geotennis) | A map of where the Top 100 come from, played over the years, by birthplace or country |
 | [Leaderboard](https://tennis-vis.onrender.com/leaderboard) | Titles, win percentage, serve, return and pressure leaders for any years and surface |
 | [Players](https://tennis-vis.onrender.com/players) | A full profile of any player: Slam results, ranking, Elo, titles, surfaces, opponents |
 | [Head to Head](https://tennis-vis.onrender.com/h2h) | Every meeting of two players, and who would win today |
-| [Tournaments](https://tennis-vis.onrender.com/tournaments) | The draw and champions of every edition of every tour event |
+| [Tournaments](https://tennis-vis.onrender.com/tournaments) | The draw and champions of every edition of every tour event; point at a player to follow them |
 | [Elo](https://tennis-vis.onrender.com/elo) | The strongest players now and ever, by surface |
 | [Records Search](https://tennis-vis.onrender.com/records) | Filter a player's matches by opponent, date, event, surface, round, result or streak, and download them |
 | [Stats Visualization](https://tennis-vis.onrender.com/stats) | Compare up to eight players: titles, meetings, win rate, serve, return, break points, thrillers |
@@ -39,6 +41,7 @@ TennisMyLife (daily)    ──►  data/live   built on each machine, not in git
 
 - **Nothing is done by hand.** The running site looks for new results twice a day, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
 - **GitHub Actions** run the tests on every push, start the site in the same 512 MB that the host gives it, and check the live site and the sources every week. A failure sends an email.
+- **The moving charts are drawn in the browser** with D3, in the style of the Flourish charts of earlier versions. Everything they need (scripts, fonts, flags, map) is in `assets/`, so no page depends on another site.
 - **AI agents** find the workflows, rules and pitfalls in [AGENTS.md](AGENTS.md).
 
 | Folder | Contents |
@@ -48,11 +51,12 @@ TennisMyLife (daily)    ──►  data/live   built on each machine, not in git
 | `tennisvis/pipeline/` | Download, merge, tournament levels, Elo, rankings and data checks |
 | `data/base/` | The committed data, as Parquet files |
 | `tests/` | Tests of the data, the site and the server |
+| `tools/` | How the open-source files in `assets/` were made |
 | `archive/` | Everything from versions 1 and 2: notebooks, scraped files and old tables ([what is where](archive/README.md)) |
 
 ## Data and licence
 
-The code is under the [MIT licence](LICENSE). The data is not: it is for **non-commercial use only**.
+The code is under the [MIT licence](LICENSE). The fonts, flags, map shapes and D3 in `assets/` have [their own open licences](assets/LICENCES.txt). The data is different: it is for **non-commercial use only**.
 
 - Matches, players and rankings to June 2026 come from [Jeff Sackmann / Tennis Abstract](https://github.com/JeffSackmann), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `data/base` is a changed version under the same licence ([details](data/README.md)).
 - Later results come from [TennisMyLife](https://stats.tennismylife.org). They are downloaded by each running copy and are not part of this repository.

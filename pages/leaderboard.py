@@ -9,14 +9,16 @@ from tennisvis.charts import moving
 dash.register_page(__name__, name="Leaderboard", title="Leaderboard: the best at everything | TennisVis")
 FIRST = 1877
 SURFACES = ("Hard", "Clay", "Grass", "Carpet")
-# A kind of title keeps its colour on every board of this page.
-LEVELS = {"slams": ("Grand Slams", 2), "masters": ("1000", 3), "finals": ("Tour Finals", 4), "olympics": ("Olympics", 5)}
+LEVELS = {"slams": moving.LEVELS["G"], "masters": moving.LEVELS["M"], "finals": moving.LEVELS["F"], "olympics": moving.LEVELS["O"]}
 SLAMS = (("ao", "Australian Open"), ("rg", "Roland Garros"), ("wc", "Wimbledon"), ("us", "US Open"))
 # The statistics in the order of the menu, each with its colour.
 KINDS = {"wins": 1, "win_pct": 4, "slam_wins": 2, "top10": 5, "finals": 3, "deciders": 6, "breakers": 8, "aces": 7, "ace_pct": 7, "hold": 7, "break": 6, "hours": 1}
 COUNTED = {"sum(deciders)": "deciding sets", "sum(breakers+opp_breakers)": "tie-breaks", "sum(served)": "matches with statistics"}
 SHARES = ("win_pct", "deciders", "breakers", "hold")      # a full bar is 100%
 ENOUGH = (300, 200, 100, 50, 20, 10)
+QUALIFY = 30        # the automatic minimum leaves at least this many players, however many are shown
+# The first season with these numbers, for men and women.
+STARTS = {"top10": {"M": 1973, "W": 1987}, "aces": {"M": 1991, "W": 2003}, "ace_pct": {"M": 1991, "W": 2003}, "hold": {"M": 1991, "W": 2015}, "break": {"M": 1991, "W": 2015}, "hours": {"M": 1991, "W": 2016}}
 
 
 def spans(now):
@@ -40,12 +42,7 @@ def layout(tour=None, surface=None, years=None, board=None, show=None, **_):
                   html.Div(dcc.RangeSlider(id="lb-years", min=FIRST, max=now, step=1, value=[first, last], allow_direct_input=False,
                                            marks={y: str(y) for y in (FIRST, 1900, 1930, 1968, 2000, now)}, tooltip={"placement": "bottom", "always_visible": False}), className="slider")],
                  className="lb-seasons")], className="field wide")
-    return html.Div([
-        ui.heading("Leaderboard", "The leaders of each tour, for any years and surface."),
-        html.Div(ui.filters(
-            ui.tour_switch("lb-tour", tour if tour in ui.TOUR_NAMES else "M"),
-            ui.field("Surface", dcc.RadioItems(id="lb-surface", options=["All", *SURFACES], value=surface if surface in SURFACES else "All", inline=True, className="switch"), "auto"),
-            seasons), className="lb-bar"),
+    boards = html.Div([
         html.Section([
             html.Div([
                 html.H2("Choose a leaderboard"),
@@ -69,6 +66,15 @@ def layout(tour=None, surface=None, years=None, board=None, show=None, **_):
             ui.card(html.H2("1000 and Tour Finals titles"), html.P("Masters 1000 since 1990. For women, Tier I until 2008 and WTA 1000 after that.", className="note top"),
                     ui.live("bars", id="lb-masters", height=430, label="Players with the most 1000 and Tour Finals titles")),
         ], className="grid"),
+    ], id="lb-boards", className="stack")
+    return html.Div([
+        ui.heading("Leaderboard", "The leaders of each tour, for any years and surface."),
+        html.Div(ui.filters(
+            ui.tour_switch("lb-tour", tour if tour in ui.TOUR_NAMES else "M"),
+            ui.field("Surface", dcc.RadioItems(id="lb-surface", options=["All", *SURFACES], value=surface if surface in SURFACES else "All", inline=True, className="switch"), "auto"),
+            seasons), className="lb-bar"),
+        html.Section([html.P(id="lb-none-text"), html.Button(id="lb-near", className="primary")], id="lb-none", className="card lb-none", hidden=True),
+        boards,
     ], className="stack")
 
 
@@ -97,6 +103,7 @@ clientside_callback(
         history.replaceState(history.state, '', location.pathname + (q.size ? '?' + q : ''));
     }""",
     Input("lb-tour", "value"), Input("lb-surface", "value"), Input("lb-years", "value"), Input("lb-kind", "value"), Input("lb-n", "value"), State("lb-years", "max"), prevent_initial_call=True)
+clientside_callback("(clicks, span) => span || dash_clientside.no_update", Output("lb-span", "value", allow_duplicate=True), Input("lb-near", "n_clicks"), State("lb-near", "value"), prevent_initial_call=True)
 # On a phone the menu is a strip: bring the chosen statistic into view. (The output is never set. Without one, Dash skips the first call.)
 clientside_callback("""() => {
         setTimeout(() => {
@@ -111,32 +118,47 @@ def on(surface):
     return surface if surface in SURFACES else None
 
 
+def open_era(years):
+    """The Open Era button means 22 April 1968 onwards. Any other choice counts whole seasons."""
+    return tuple(years) == (1968, dt.date.today().year)
+
+
 def leaders(kind, tour, years, surface, least, n):
-    """The best n with their countries, and the smallest number of matches that counted: asked for, or as many as still leave n players."""
+    """The best n with their countries, and the smallest number of matches that counted: asked for, or set by the tour, surface and years alone."""
     base = queries.BOARDS[kind][3]
+    first = max(years[0], STARTS.get(kind, {}).get(tour, FIRST))
     for m in (ENOUGH if least == "auto" else (least,)) if base else (0,):
-        rows = queries.board(kind, tour, *years, on(surface), m, n)
-        if len(rows) >= n:
+        rows = queries.leaders(kind, tour, first, years[1], on(surface), m, QUALIFY, open_era(years))
+        if len(rows) >= QUALIFY:
             break
-    found = queries.slam_split([r["player_id"] for r in rows])
-    return [r | {"ioc": found[r["player_id"]]["ioc"]} for r in rows], m, COUNTED.get(base, "matches")
+    return rows[:n], m, COUNTED.get(base, "matches")
+
+
+@callback(Output("lb-none", "hidden"), Output("lb-boards", "hidden"), Output("lb-none-text", "children"), Output("lb-near", "children"), Output("lb-near", "value"),
+          Input("lb-tour", "value"), Input("lb-years", "value"), Input("lb-surface", "value"))
+@queries.cached(keep=40)
+def nothing(tour, years, surface):
+    """One card instead of five empty ones when there was no tennis like this, with a way to the nearest period that has some."""
+    seasons, now = queries.played_seasons(tour, on(surface)), dt.date.today().year
+    if any(years[0] <= y <= years[1] for y in seasons) or queries.title_board(tour, *years, on(surface)):
+        return True, False, "", "", ""
+    near = f"{FIRST}-{now}" if years[1] < seasons[0] else next(k for k in reversed(spans(now)) if sum(y >= int(k[:4]) for y in seasons) >= 10)
+    text = f"No {'men' if tour == 'M' else 'women'}’s tour matches{f' on {surface.lower()}' if on(surface) else ''} {f'in {years[0]}' if years[0] == years[1] else f'from {years[0]} to {years[1]}'}. We have them from {seasons[0]} to {seasons[-1]}."
+    return False, True, text, f"Show {spans(now)[near][0].lower()}{spans(now)[near][1:]}", near
 
 
 @callback(Output("lb-big", "data-json"), Output("lb-slam", "data-json"), Output("lb-masters", "data-json"), Input("lb-tour", "value"), Input("lb-years", "value"), Input("lb-surface", "value"))
 @queries.cached(keep=40)
 def titles(tour, years, surface):
-    rows = queries.title_counts(tour, *years, on(surface))
+    rows = queries.title_board(tour, *years, on(surface), open_era(years))
 
     def top(*keys):
         some = [r | {"n": sum(r[k] for k in keys)} for r in rows if any(r[k] for k in keys)]
-        return sorted(some, key=lambda r: (-r["n"], -r["slams"], r["name"]))[:10]
-    boards = top(*LEVELS), top("slams"), top("masters", "finals")
-    more = queries.slam_split(sorted({r["player_id"] for b in boards for r in b}), *years, on(surface))
-    big, slams, masters = ([r | more[r["player_id"]] for r in b] for b in boards)
-    empty = "No such titles in this selection."
-    return (ui.pack(moving.bars(big, "n", parts=LEVELS, step=40, empty=empty)),
-            ui.pack(moving.bars(slams, "n", slot=2, step=43, empty=empty, note=lambda r: " + ".join(str(r[k]) for k, _ in SLAMS), tip=lambda r: [[name, r[k], f"var(--slam-{k})"] for k, name in SLAMS])),
-            ui.pack(moving.bars(masters, "n", parts={k: LEVELS[k] for k in ("masters", "finals")}, step=40, empty=empty)))
+        return sorted(some, key=lambda r: (-r["n"], -r["slams"], r["name"]))
+    more = {"show": 10, "empty": "No such titles in this selection."}
+    return (ui.pack(moving.bars(top(*LEVELS), "n", parts=LEVELS, step=40, **more)),
+            ui.pack(moving.bars(top("slams"), "n", slot=LEVELS["slams"][1], step=43, **more, note=lambda r: " + ".join(str(r[k]) for k, _ in SLAMS), tip=lambda r: [[name, r[k], f"var(--slam-{k})"] for k, name in SLAMS])),
+            ui.pack(moving.bars(top("masters", "finals"), "n", parts={k: LEVELS[k] for k in ("masters", "finals")}, step=40, **more)))
 
 
 @callback(Output("lb-win", "data-json"), Output("lb-win-note", "children"), Input("lb-tour", "value"), Input("lb-years", "value"), Input("lb-surface", "value"), Input("lb-min", "value"))
@@ -153,16 +175,24 @@ def win_rate(tour, years, surface, least):
 def any_board(kind, n, tour, years, surface, least):
     label, _, fmt, base = queries.BOARDS[kind]
     rows, least, what = leaders(kind, tour, years, surface, least, n)
-    share = fmt.endswith("%")
-    about = f"{ui.TOUR_NAMES[tour]}, {f'{surface.lower()} courts' if on(surface) else 'all surfaces'}, {years[0] if years[0] == years[1] else f'{years[0]} to {years[1]}'}"
-    if base:
+    share, starts = fmt.endswith("%"), STARTS.get(kind, {})
+    first, last = years
+    early = kind in STARTS and last < starts[tour]
+    if not early:
+        first = max(first, starts.get(tour, FIRST))
+    about = f"{ui.TOUR_NAMES[tour]}, {f'{surface.lower()} courts' if on(surface) else 'all surfaces'}, {first if first == last else f'{first} to {last}'}"
+    if base and not early:
         about += f", at least {least} {what}"
     notes = ["Tour-level matches only."]
-    if kind in ("aces", "ace_pct", "hold", "break", "hours"):
-        notes.append("Match statistics start in 1991 for men and 2003 for women, so earlier players are missing or incomplete.")
     if kind == "top10":
-        notes.append("Needs ranking lists, which start in 1973 for men and 1987 for women." + (" The women's ranks we have end in June 2026." if tour == "W" and years[1] >= 2026 else ""))
+        notes.append("Needs ranking lists, which start in 1973 for men and 1987 for women." + (" The women's ranks we have end in June 2026." if tour == "W" and last >= 2026 else ""))
+    elif kind in STARTS:
+        notes.append(f"These numbers start in {starts['M']} for men and {starts['W']} for women, so earlier players are missing or incomplete." + (" Many women’s matches before 2016 have none." if "ace" in kind and tour == "W" and first < 2016 else ""))
+    elif open_era(years):
+        notes.append("The Open Era began on 22 April 1968.")
+    record = "won and lost in these matches" if kind in ("hold", "break") else "won and lost in all matches"
     data = moving.bars(rows, slot=KINDS[kind], digits=1 if share else 0, unit="%" if share else "", top=100 if kind in SHARES else None, step=40 if n == 10 else 36, numbered=True,
-                       empty="No data for this selection.", note=(lambda r: ui.record(r["wins"], r["losses"])) if kind == "win_pct" else None,
-                       tip=lambda r: [["matches won and lost", ui.record(r["wins"], r["losses"])], ["of matches won", ui.pct(100 * r["wins"] / max(1, r["wins"] + r["losses"]))]])
+                       empty=f"These numbers start in {starts[tour]} for {ui.TOUR_NAMES[tour].lower()}." if early else "Nobody has played that many matches in this selection." if base else "No data for this selection.",
+                       note=(lambda r: ui.record(r["wins"], r["losses"])) if kind == "win_pct" else None,
+                       tip=lambda r: [[record, ui.record(r["wins"], r["losses"])], ["of them won", ui.pct(100 * r["wins"] / max(1, r["wins"] + r["losses"]))]])
     return ui.pack(data), label, about, " ".join(notes), not base

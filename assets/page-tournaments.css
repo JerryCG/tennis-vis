@@ -59,7 +59,7 @@ a.tn-step.on::after { content: ""; transform: rotate(45deg); }
 .following .tn-best { opacity: .12; }
 .tn-round { position: absolute; left: 0; top: 0; width: var(--wide); margin: 0; }
 .tn-match { position: absolute; left: 0; top: 0; width: var(--wide); padding: 2px; border-radius: 9px; background: var(--raised); }
-.tn-side { display: flex; align-items: center; height: 30px; padding: 0 5px 0 8px; border-radius: 7px; color: var(--muted); font-size: 16px; line-height: 1.1; transition: opacity .15s, background-color .1s; }
+.tn-side { display: flex; align-items: center; height: 30px; padding: 0 5px 0 8px; border-radius: 7px; color: var(--muted); font-size: 16px; line-height: 1.1; transition: opacity .25s, background-color .1s; }
 .tn-side img { flex: none; width: 20px; height: 20px; margin-right: 9px; border-radius: 50%; }
 .tn-name { color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 0; }
 .tn-side.win .tn-name { color: var(--ink); font-weight: 600; }
@@ -67,11 +67,11 @@ a.tn-step.on::after { content: ""; transform: rotate(45deg); }
 .tn-why { flex: none; margin-left: auto; padding-left: 8px; font-size: 14px; font-style: italic; }
 .tn-score { flex: none; display: flex; margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
 .tn-why + .tn-score { margin-left: 0; }
-.tn-score span { width: 18px; text-align: center; }
+.tn-score span { width: var(--digit, 18px); text-align: center; }
 .tn-score span.win { color: var(--ink); font-weight: 700; }
 .tn-tick { flex: none; width: 15px; height: 14px; margin-left: 1px; }
 .win > .tn-tick { background: var(--won); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M3 7.5 6.6 11 13.5 3' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
-.following .tn-match:not(.on) .tn-side { opacity: .38; }
+.following .tn-match:not(.on) .tn-side { opacity: .6; }
 .tn-side.lit { background: var(--picked); }
 .tn-side.lit .tn-name { color: var(--accent); }
 .tn-side.lit .tn-score span, .tn-side.lit .tn-mark, .tn-side.lit .tn-why { color: var(--ink); }

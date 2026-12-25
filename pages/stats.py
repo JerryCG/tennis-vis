@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 
 import dash
 from dash import ALL, Input, Output, State, callback, clientside_callback, ctx, dcc, html
@@ -8,7 +9,7 @@ from tennisvis.charts import compare, theme
 
 dash.register_page(__name__, name="Stats Visualization", title="Stats Visualization: compare up to eight players | TennisVis")
 DEFAULT = ["M104925", "M104745", "M103819"]
-GROUPS = {      # offered on top of the player list; choosing one replaces the players on the page
+GROUPS = {      # choosing one replaces the players on the page
     "@big3": ("Big Three", "Djokovic, Nadal, Federer", DEFAULT),
     "@big4": ("Big Four", "Djokovic, Nadal, Federer, Murray", [*DEFAULT, "M104918"]),
     "@now": ("Men now", "Sinner, Alcaraz, Zverev, Djokovic", ["M206173", "M207989", "M100644", "M104925"]),
@@ -80,8 +81,6 @@ def change(added, _, slots):
         return slots, dash.no_update
     if not added:
         raise dash.exceptions.PreventUpdate
-    if added in GROUPS:
-        return GROUPS[added][2], None
     if added not in slots and None in slots and queries.player(added):
         slots[slots.index(None)] = added
     return slots, None
@@ -90,7 +89,7 @@ def change(added, _, slots):
 @callback(Output("st-list", "children"), Output("st-strip", "children"), Output(PICK, "disabled"), Output(PICK, "placeholder"), Input(SLOTS, "data"))
 def show_lineup(slots):
     full = len(chosen(slots)) >= theme.MAX_PLAYERS
-    return *lineup(slots), full, "Eight is the most" if full else "Add a player or a group"
+    return *lineup(slots), full, "Eight is the most" if full else "Add a player"
 
 
 # ---- the page ----
@@ -99,24 +98,18 @@ def switch(id, options, value, **kw):
     return dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in options.items()], value=value, inline=True, className="switch", **kw)
 
 
-def section(key):
+def section(key, first=None):
+    """One card with its tabs. `first` is the tab to start with, if not the first one."""
     title, modes, wide = CARDS[key]
     head = [html.H2(title, id=f"st-{key}-title")]
     if modes:
         head.append(html.Div([html.Span("Matches in the window", className="label") if key == "form" else None,
-                              switch(f"st-{key}", modes, "50" if key == "form" else next(iter(modes))),
+                              switch(f"st-{key}", modes, first or next(iter(modes))),
                               dcc.Checklist(id="st-finals", options=[{"label": "Finals only", "value": "F"}], value=[], className="st-finals") if key == "win" else None], className="st-modes"))
     body = [html.Div(id=f"st-{key}-table")] if key in ("versus", "averages") else [
         html.Div(id=f"n-{key}", className="st-about"),
         dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), html.Div(id=f"t-{key}")]
     return html.Section([html.Div(head, className="st-head"), *body], className="card st-card" + (" wide" if wide else ""), id=f"at-{key}")
-
-
-def picker():
-    """The player list with the groups on top. The names in a group are only its tooltip: typing "Alcaraz" should find the man, not the group."""
-    box = ui.player_picker("stats", None, placeholder="Add a player or a group", extra=[(k, v) for k, (v, _, _) in GROUPS.items()])
-    box.options = [o | {"title": GROUPS[o["value"]][1]} if o["value"] in GROUPS else o for o in box.options]
-    return box
 
 
 def valid(day):
@@ -130,6 +123,7 @@ def layout(players=None, surface=None, level=None, start=None, end=None, **_):
     slots = [p if p and queries.player(p) else None for p in (players or "").split(",")][:theme.MAX_PLAYERS]
     slots = slots if any(slots) else DEFAULT
     listed, strip = lineup(slots)
+    many = len(chosen(slots)) > 4
     return html.Div([
         ui.heading("Stats Visualization", "Compare up to eight players, men or women, over their careers or any dates."),
         dcc.Store(id=SLOTS, data=slots), dcc.Store(id="st-small"), html.Div(id="st-url", hidden=True),
@@ -137,7 +131,9 @@ def layout(players=None, surface=None, level=None, start=None, end=None, **_):
             html.Aside([
                 html.Section([
                     html.H2("Players"), html.Ul(listed, id="st-list"),
-                    picker(),
+                    ui.player_picker("stats", None, placeholder="Add a player"),
+                    dcc.Dropdown(id="st-group", placeholder="Or start from a group", searchable=False, clearable=False, maxHeight=360,
+                                 options=[{"label": html.Span([title, html.Span(who, className="hint")], className="st-group"), "value": k} for k, (title, who, _) in GROUPS.items()]),
                 ], className="st-players"),
                 html.Details([
                     html.Summary("Dates, surface and level"),
@@ -150,25 +146,53 @@ def layout(players=None, surface=None, level=None, start=None, end=None, **_):
                 html.Nav([html.A(t.replace("percentage", "%") if k == "form" else t, href=f"#at-{k}") for k, (t, *_) in CARDS.items()], className="st-index", **{"aria-label": "Charts on this page"}),
             ], className="card st-side", id="st-side"),
             html.Div([html.Div(strip, id="st-strip"), html.A("Change", href="#st-side")], className="st-strip"),
-            html.Div([html.Section([html.H2("Scoreboard"), html.Div(id="st-board")], className="card wide st-card"), *[section(k) for k in CARDS]], className="st-main"),
-        ], className="st-page", id="st-page"),
+            html.Div([html.Section([html.H2("Scoreboard"), html.Div(id="st-board")], className="card wide st-card"), *[section(k, {"form": "100" if many else "50"}.get(k)) for k in CARDS]], className="st-main"),
+        ], className="st-page", id="st-page", **{"data-small": "st-small"}),
     ], className="stack")
 
 
-# Is the screen small? Also marks cards as seen, so that bars grow when they come into view, and shows the place in the index.
+# Is the screen small? Also marks cards as seen, so that bars grow when they come into view, shows the place in the index, and goes to the card named in the address.
 clientside_callback(
     """() => {
-        const page = document.getElementById('st-page'), small = matchMedia('(max-width: 760px)');
+        const page = document.getElementById('st-page');
         const links = new Map([...page.querySelectorAll('.st-index a')].map(a => [a.hash.slice(1), a]));
         page.classList.add('watched');
         const seen = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { x.target.classList.add('seen'); seen.unobserve(x.target); } }), { rootMargin: '0px 0px -18% 0px' });
         const here = new IntersectionObserver(list => list.forEach(x => { const a = links.get(x.target.id); if (a) x.isIntersecting ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }), { rootMargin: '-30% 0px -69% 0px' });
         page.querySelectorAll('.st-card').forEach(c => { seen.observe(c); here.observe(c); });
-        if (small.matches) page.querySelector('.st-filters').open = false;
-        small.onchange = () => { if (document.getElementById('st-page') === page) dash_clientside.set_props('st-small', { data: small.matches }); };
-        page.media = small;
-        return small.matches;
+        if (TV.small()) page.querySelector('.st-filters').open = false;
+        const at = location.hash && document.getElementById(location.hash.slice(1));
+        if (at) {       // the cards above it still grow while their charts arrive: stay with it until the visitor takes over
+            const go = new ResizeObserver(() => at.scrollIntoView()), stop = () => go.disconnect(); go.observe(page); setTimeout(stop, 5000);
+            for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, stop, { once: true });
+        }
+        // Moving win percentage: the player whose name or line is pointed at comes forward. A click keeps him or her there.
+        const card = document.getElementById('at-form'); let kept = null, over = null;
+        const lead = name => {
+            const plot = card.querySelector('.js-plotly-plot'), data = plot && plot.data || []; if (!data.some(t => t.name === name)) name = null;
+            data.forEach(t => plot.querySelectorAll('.scatterlayer .trace' + t.uid).forEach(g => { g.classList.toggle('back', !!name && t.name !== name); g.classList.toggle('front', t.name === name); }));
+            card.querySelectorAll('[data-name]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.name === kept)));
+        };
+        const keep = name => { kept = name === kept ? null : name; lead(kept); };
+        const near = (e, plot) => { const p = e.points.map(p => [Math.abs(p.y - e.yvals[0]) * (plot.clientHeight - 66), p.data.name]).sort((a, b) => a[0] - b[0])[0]; return p && p[0] < 20 ? p[1] : null; };
+        const key = e => e.target.closest('[data-name]');
+        for (const on of ['pointerover', 'focusin']) card.addEventListener(on, e => {
+            const plot = card.querySelector('.js-plotly-plot'), b = key(e);
+            if (plot && plot.on && !plot.armed) {
+                plot.armed = true;
+                plot.on('plotly_hover', e => { over = near(e, plot); lead(over || kept); }); plot.on('plotly_unhover', () => lead(kept)); plot.on('plotly_afterplot', () => lead(kept));
+                plot.on('plotly_click', () => keep(over));
+            }
+            if (b) lead(b.dataset.name);
+        });
+        for (const off of ['pointerout', 'focusout']) card.addEventListener(off, e => { if (key(e)) lead(kept); });
+        card.addEventListener('click', e => { const b = key(e); if (b) keep(b.dataset.name); });
+        return TV.small();
     }""", Output("st-small", "data"), Input("st-page", "id"))
+# A group takes the place of the whole list. That is a step of its own in the browser's history, so the back button brings the old list back.
+clientside_callback(
+    "group => { if (!group) return [dash_clientside.no_update, dash_clientside.no_update]; document.getElementById('st-page').step = true; return [" + json.dumps({k: ids for k, (*_, ids) in GROUPS.items()}) + "[group], null]; }",
+    Output(SLOTS, "data", allow_duplicate=True), Output("st-group", "value"), Input("st-group", "value"), prevent_initial_call=True)
 
 # The address follows the choices, so the page can be shared or reloaded.
 clientside_callback(
@@ -179,7 +203,9 @@ clientside_callback(
         if (level && level !== 'tour') q.set('level', level);
         if (start) q.set('start', start);
         if (end) q.set('end', end);
-        if (location.pathname === '/stats') history.replaceState(history.state, '', '/stats' + (String(q) ? '?' + String(q).replaceAll('%2C', ',') : '') + location.hash);
+        const page = document.getElementById('st-page');
+        if (location.pathname === '/stats') TV.note('/stats' + (String(q) ? '?' + String(q).replaceAll('%2C', ',') : '') + location.hash, page && page.step);
+        if (page) page.step = false;
         return '';
     }""", Output("st-url", "children"), Input(SLOTS, "data"), Input("st-surface", "value"), Input("st-level", "value"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), prevent_initial_call=True)
 
@@ -195,11 +221,13 @@ def rows(ids, start, end, surface, level):
     return {n: queries.records(i, surface=surface or None, start=start, end=end, level=level).iloc[::-1] for i, n in names([i for i in ids or [] if i][:theme.MAX_PLAYERS]).items()}
 
 
-def about(info, slots):
-    """What the chart measures, and one number per player beside their colour."""
+def about(info, slots, cover, lead):
+    """What the chart measures, and one number per player beside their colour. With `cover` also the matches behind that number. With `lead` a name can be pressed."""
     slot = {c: n + 1 for n, c in enumerate(theme.SERIES)}
     tints = colors(slots)
-    key = [html.Span([html.I(style={"background": f"var(--s{slot[tints[n]]})"}), n, html.B(v)]) for n, v in info["key"].items() if n in tints]
+    behind = {n: f"{known:,} matches, {when}" for n, (known, _, when, few) in cover.items() if known and (few or len(tints) <= 4)}
+    key = [(html.Button if lead else html.Span)([html.I(style={"background": f"var(--s{slot[tints[n]]})"}), n, html.B(v), html.Small(behind[n]) if n in behind else None], **({"data-name": n, "aria-pressed": "false"} if lead else {}))
+           for n, v in info["key"].items() if n in tints]
     return [html.P(info["note"], className="note top"), html.Div(key, className="tv-key") if key else None]
 
 
@@ -211,7 +239,7 @@ def numbers(info):
 def chart(key, draw, *more):
     """Register one chart: it redraws when the players, a filter or its own tab change."""
     @callback(Output(f"g-{key}", "figure"), Output(f"g-{key}", "style"), Output(f"n-{key}", "children"), Output(f"t-{key}", "children"), *BASE, Input("st-small", "data"), Input(f"st-{key}", "value"), *more)
-    @queries.cached
+    @queries.cached(keep=12)        # with many players one answer is about 250 KB
     def update(slots, start, end, surface, level, small, *mode):
         if small is None:       # the browser has not said yet
             raise dash.exceptions.PreventUpdate
@@ -220,7 +248,7 @@ def chart(key, draw, *more):
         info = fig.layout.meta
         fig.update_layout(meta=None)
         size = {"height": f"{fig.layout.height}px"}         # on a resize Plotly takes the height of the box
-        return (fig, size, about(info, slots), numbers(info)) if info else (fig, size, None, None)
+        return (fig, size, about(info, slots, compare.coverage(frames) if key == "breaks" else {}, key == "form"), numbers(info)) if info else (fig, size, None, None)
 
 
 chart("titles", compare.titles)
@@ -245,16 +273,16 @@ def best(values, higher=True):
 
 def scoreboard(who, frames, tints):
     """One row per player, like the board on court. The best number of each column stands out."""
-    lines = []
+    lines, old = [], {n: compare.before_1000(f) for n, f in frames.items()}
     for i, n in who.items():
         f = frames[n]
         played = f[f.status != "W/O"]
         won = f[f.won & (f["round"] == "F") & f.tier.isin(compare.TITLES)]
-        lines.append((i, n, [(100 * played.won.mean() if len(played) else None, "{:.1f}%"), (len(won), "{:,}"), (int((won.tier == "G").sum()), "{:,}"), (int((won.tier == "M").sum()), "{:,}"),
+        lines.append((i, n, [(100 * played.won.mean() if len(played) else None, "{:.1f}%"), (len(won), "{:,}"), (int((won.tier == "G").sum()), "{:,}"), (None if old[n] == "all" else int((won.tier == "M").sum()), "{:,}"),
                              (int((played.won & (played.opp_rank <= 10)).sum()), "{:,}")], ui.record(played.won.sum(), (~played.won).sum())))
     top = [best([v[k][0] for _, _, v, _ in lines]) for k in range(5)]
     slot = {c: n for n, c in enumerate(theme.SERIES)}
-    head = html.Tr([html.Th("Player", scope="col"), *[html.Th(t, scope="col") for t in ("Won and lost", "Won", "Titles", "Slams", "1000 events", "Top 10 wins")]])
+    head = html.Tr([html.Th("Player", scope="col"), *[html.Th(t, scope="col") for t in ("Won and lost", "Won", "Titles", "Slams", "1000 events" + (f" since {compare.FIRST_1000}" if any(old.values()) else ""), "Top 10 wins")]])
     body = [html.Tr([html.Th(html.Div([dot(slot[tints[n]]), ui.flag(queries.player(i)["ioc"]), ui.player_link(i, n)], className="st-who"), scope="row"), html.Td(record),
                      *[html.Td("–" if v is None else form.format(v), className="lead" if v is not None and v == top[k] else None) for k, (v, form) in enumerate(values)]]) for i, n, values, record in lines]
     return html.Div(html.Table([html.Thead(head), html.Tbody(body)], className="st-board"), className="scroll", tabIndex=0)
@@ -290,7 +318,7 @@ def opponents(i, f):
 
 
 @callback(Output("st-board", "children"), Output("st-versus-title", "children"), Output("st-versus-table", "children"), Output("st-averages-table", "children"), *BASE)
-@queries.cached
+@queries.cached(keep=12)
 def together(slots, *rest):
     frames, who = rows(slots, *rest), names(chosen(slots))
     if not frames:
@@ -298,14 +326,15 @@ def together(slots, *rest):
         return ask, CARDS["versus"][0], ask, ask
     alone = len(frames) == 1
     grid = opponents(*who, *frames.values()) if alone else [html.P("Wins and losses of the player on the left against the player above. Open a result to see the matches.", className="note top"), versus(who, frames)]
-    totals = {n: metrics.total_rates(f) for n, f in frames.items()}
-    body = [{"_": "Matches with statistics"} | {n: f"{int((f.svpt.fillna(0) > 0).sum()):,}" for n, f in frames.items()}]
+    totals, cover = {n: metrics.total_rates(f) for n, f in frames.items()}, compare.coverage(frames)
+    body = [{"_": "Matches with statistics"} | {n: f"{known:,}" for n, (known, *_) in cover.items()}, {"_": "Share of all matches"} | {n: ui.pct(100 * known / total, 0) if total else "–" for n, (known, total, *_) in cover.items()},
+            {"_": "Years"} | {n: when or "–" for n, (_, _, when, _) in cover.items()}]
     for k, (label, _, high) in metrics.RATES.items():
-        lead = best([round(t[k], 4) for t in totals.values()], high)
+        lead = best([round(t[k], 4) for n, t in totals.items() if not cover[n][3]], high)
         if any(t[k] == t[k] for t in totals.values()):
             cell = {n: "–" if t[k] != t[k] else f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k]) for n, t in totals.items()}
-            body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], 4) == lead else v for n, v in cell.items()})
-    rates = [html.P("All points added up over the selected matches." + ("" if alone else " The best of each row is bold."), className="note top"),
+            body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], 4) == lead and not cover[n][3] else v for n, v in cell.items()})
+    rates = [html.P("All points added up over the selected matches." + ("" if alone else " The best of each row is bold.") + compare.few(cover, frames, "Not counted among the best where"), className="note top"),
              html.Div(ui.table({"_": ""} | {n: ui.player_link(i, n) for i, n in who.items()}, body, numeric=tuple(frames)), className="st-averages" + (" many" if len(who) > 5 else "")),
              html.P("Dominance ratio: share of return points won divided by share of service points lost. Above 1 usually wins.", className="note")]
     return scoreboard(who, frames, colors(slots)), "Main rivals" if alone else CARDS["versus"][0], grid, rates

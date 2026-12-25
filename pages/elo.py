@@ -7,6 +7,7 @@ from tennisvis.charts import compare, moving, theme
 dash.register_page(__name__, path="/elo", name="Elo", title="Elo ratings: who is really the strongest | TennisVis")
 START = {"M": ["M104925", "M104745", "M103819", "M206173", "M207989"], "W": None}
 SURFACES = ("All", "Hard", "Clay", "Grass")
+TALL = 520      # the height of the career chart
 NEW = 1500      # the rating of a new player, where the bars start
 
 
@@ -19,9 +20,9 @@ def layout(tour=None, surface=None, **_):
             ui.card(html.H2("Strongest now"), html.P(id="elo-now-note", className="note top"), ui.live("bars", id="elo-now", height=760, label="Players with the highest rating now"), html.Div(id="elo-table")),
             ui.card(html.H2("Highest ratings ever"), html.P(id="elo-peaks-note", className="note top"), ui.live("bars", id="elo-peaks", height=760, label="Players with the highest ratings ever")),
         ], className="grid"),
-        html.Section([html.H2("Ratings over a career"), html.P("The rating after each tournament", className="note top"), ui.filters(ui.field("Players (up to 8)", html.Div(id="elo-pick"), "wide"),
+        html.Section([html.H2("Ratings over a career"), html.P("The overall rating after each tournament, all surfaces together", className="note top"), ui.filters(ui.field("Players (up to 8)", html.Div(id="elo-pick"), "wide"),
                                                            ui.field("Compare by", dcc.RadioItems(id="elo-by", options=[{"label": "Date", "value": "date"}, {"label": "Age", "value": "age"}], value="date", inline=True, className="switch"), "auto")),
-                ui.graph("elo-lines", style={"height": "520px"})], className="card elo-career"),
+                ui.graph("elo-lines", style={"height": f"{TALL}px"})], className="card elo-career"),
         html.Div([
             ui.card(html.H2("What a lead is worth"), html.P("Chance to win a best-of-three match against a player with a lower rating", className="note top"),
                     ui.live("bars", id="elo-chance", height=280, label="Chance to win by lead in rating points")),
@@ -70,7 +71,7 @@ def lists(tour, surface):
                          tip=lambda r: [["in best of three", f"{r['p']:.0f}%"], *([["in best of five", f"{r['five']:.0f}%"]] if tour == "M" else [])])
     where = "" if surface == "All" else f" on {surface.lower()}"
     return (ui.pack(strong), ui.pack(peaks), table,
-            f"Players with five or more matches in the past year, after results through {ui.day(through['tour'])}. Next to each bar: the world ranking{', estimated since' if guessed else ' of'} {official}.",
+            [f"Players with five or more matches in the past year, after results through {ui.day(through['tour'])}.", html.Span(f" Next to each bar: the world ranking{', estimated since' if guessed else ' of'} {official}.", className="elo-beside")],
             f"The best rating of each player{where} after 20 or more matches, and when it was reached. On both boards the bars start at {NEW}, the rating of a new player.", ui.pack(chance))
 
 
@@ -87,7 +88,7 @@ def lines(ids, by):
         raise dash.exceptions.PreventUpdate
     found = queries.players((ids[0] or [])[:theme.MAX_PLAYERS])
     if not found:
-        return theme.empty("Choose at least one player.")
+        return theme.empty("Choose at least one player.", height=TALL)
     careers = {p["name"]: queries.career(i) for i, p in found.items()}
     after = {n: f[f.elo_after.notna()].drop_duplicates("event_id", keep="last") for n, f in careers.items()}      # a third of the points, and no line goes straight up
-    return compare.elo_lines(after, by=by, dobs={p["name"]: p["dob"] for p in found.values()})
+    return compare.elo_lines(after, by=by, dobs={p["name"]: p["dob"] for p in found.values()}).update_layout(height=TALL)

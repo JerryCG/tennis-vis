@@ -1,4 +1,5 @@
 import math
+import random
 
 import dash
 import numpy as np
@@ -8,6 +9,7 @@ from dash import Input, Output, callback, clientside_callback, dcc, html
 from tennisvis import queries, ui
 from tennisvis.charts import theme
 from tennisvis.charts.compare import Scale, finish, trace_id
+from tennisvis.charts.lines import short_names
 
 dash.register_page(__name__, name="DSTennis", title="DSTennis: what goes with winning | TennisVis")
 
@@ -45,7 +47,7 @@ def words(key, change):
 
 def show(key, v):
     """One player's value of a measure."""
-    return f"{math.exp(v):.0f}" if key == "log_rank" else f"{v:.2f}" if key == "dominance" else f"{v:,.0f}" if key in ("matches", "titles", "elo_peak", "height") else f"{v:.1f}"
+    return f"{math.exp(v):.0f}" if key == "log_rank" else f"{v:.2f}" if key == "dominance" else f"{v:.0f}" if key == "elo_peak" else f"{v:,.0f}" if key in ("matches", "titles", "height") else f"{v:.1f}"
 
 
 def minus(v, digits):
@@ -90,16 +92,10 @@ def layout(**_):
                 html.P(id="ds-many-says", className="ds-says"),
                 dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), html.P(id="ds-many-note", className="note"), html.Div(id="ds-many-table")),
         html.P(WARNING, className="note ds-warning"),
-    ], className="stack", id="ds-page")
+    ], className="stack", id="ds-page", **{"data-small": "ds-small"})
 
 
-clientside_callback(
-    """() => {
-        const page = document.getElementById('ds-page'), small = matchMedia('(max-width: 760px)');
-        small.onchange = () => { if (document.getElementById('ds-page') === page) dash_clientside.set_props('ds-small', { data: small.matches }); };
-        page.media = small;
-        return small.matches;
-    }""", Output("ds-small", "data"), Input("ds-page", "id"))
+clientside_callback("() => TV.small()", Output("ds-small", "data"), Input("ds-page", "id"))       # and data-small tells it later changes
 # A click on a dot opens the player. Not on touch screens, where a tap shows the numbers.
 clientside_callback("""click => { const id = click && click.points[0].id; if (id && matchMedia('(hover: hover)').matches) TV.go('/player/' + id); return ''; }""",
                     Output("ds-go", "children"), Input("ds-one", "clickData"), prevent_initial_call=True)
@@ -141,32 +137,67 @@ def axis(fig, which, key, scale):
     getattr(fig, f"update_{which}axes")(showline=False, title=dict(text=FEATURES[key].replace("(log)", "(log scale)"), font=dict(color=theme.INK, size=16), standoff=10), **ticks)
 
 
-PLACES = [("middle right", 10, 0), ("middle left", -10, 0), ("middle center", 0, 17), ("middle center", 0, -17), ("middle left", -7, 13), ("middle right", 7, -13), ("middle right", 7, 13), ("middle left", -7, -13)]
+PLACES = [("middle right", 10, 0), ("middle left", -10, 0), ("middle center", 0, 17), ("middle center", 0, -17), ("middle left", -7, 13), ("middle right", 7, -13), ("middle right", 7, 13), ("middle left", -7, -13),
+          ("middle left", 9, -18), ("middle right", -9, 18), ("middle left", 9, 18), ("middle right", -9, -18)]
+# further away, at the end of a thin line
+FAR = [("middle right" if x > 0 else "middle left", r * x, r * y) for r in (28, 40, 54, 70, 88) for x, y in [(math.cos(a), math.sin(a)) for a in np.radians([20, 38, 56, 124, 142, 160, 200, 218, 236, 304, 322, 340])]]
 
 
-def name_dots(f, px, py, first, line, w, h):
-    """Names beside the best-known dots: [(row, x, y, side)] in pixels. A name never touches another name, and only the best few may cover a dot or the line.
-    px, py: the dots, w, h: the size of the plot. line: the height of the fitted line at a place."""
-    order = np.argsort(-(f.name.isin(first).to_numpy() * 1e6 + f.slams.to_numpy(float) * 10 + f.titles.to_numpy(float)))
-    boxes, out = [], []
-    for n, i in enumerate(order[:60]):
-        name, best = f.name.iat[i], None
-        must, long = name in first, 7.4 * len(name)
-        for side, dx, dy in PLACES:
-            a = px[i] + dx - {"right": 0, "left": long, "center": long / 2}[side.split()[1]]
-            box = a - 4, a + long + 4, py[i] + dy - 10, py[i] + dy + 10
-            if box[0] < 0 or box[1] > w or box[2] < 0 or box[3] > h or any(box[0] < right and box[1] > left and box[2] < top and box[3] > low for left, right, low, top in boxes):
-                continue
-            ends = line(box[0]), line(box[1])
-            under = int(((px > box[0] - 4) & (px < box[1] + 4) & (py > box[2] - 3) & (py < box[3] + 3) & (px != px[i])).sum()) + (min(ends) < box[3] and max(ends) > box[2])
-            if best is None or under < best[0]:
-                best = under, side, dx, dy, box
-        if best and (must or best[0] <= (n < 3)):
-            boxes.append(best[4])
-            out.append((i, px[i] + best[2], py[i] + best[3], best[1]))
-        if len(out) >= 16 + len(first):
+def crosses(link, box):
+    """Whether a thin line, as a few points on it, runs through a box."""
+    return link is not None and bool(((link[0] > box[0]) & (link[0] < box[1]) & (link[1] > box[2]) & (link[1] < box[3])).any())
+
+
+def spots(i, long, far, px, py, band, w, h):
+    """The places for one name, best first: [(cost, box, line to it, x, y, side)]. None is on the fitted line, and one that covers a dot costs 100."""
+    out = []
+    for n, (side, dx, dy) in enumerate(PLACES + FAR if far else PLACES):
+        x, y, away = px[i] + dx, py[i] + dy, n >= len(PLACES)
+        left = x - {"right": 0, "left": long, "center": long / 2}[side.split()[1]]
+        box = left - 4, left + long + 4, y - 10, y + 10
+        low, high = band(np.linspace(box[0], box[1], 7))
+        if box[0] < 0 or box[1] > w or box[2] < 0 or box[3] > h or ((low < box[3]) & (high > box[2])).any():
+            continue
+        under = (px > box[0] - 4) & (px < box[1] + 4) & (py > box[2] - 3) & (py < box[3] + 3)
+        under[i] = False
+        cost, link = 100 * int(under.sum()), None
+        if away:
+            link = np.linspace(px[i], x, 9), np.linspace(py[i], y, 9)
+            low, high = band(link[0])
+            touched = np.hypot(px[:, None] - link[0], py[:, None] - link[1]).min(1) < 6
+            cost += math.hypot(dx, dy) + 40 * bool(((link[1] > low) & (link[1] < high)).any()) + 15 * int(touched.sum())
+        out.append((cost, box, link, x, y, side))
+    return sorted(out, key=lambda s: s[0])
+
+
+def name_dots(names, px, py, stars, band, w, h):
+    """Names for dots, the most important first: [(row, x, y, side, far away?)] in pixels.
+    The first `stars` get a name if there is a way: one that finds no good place chooses earlier in the next try. The others fill the gaps.
+    px, py: the dots, w, h: the size of the plot. band: the lower and upper edge of the fitted line at some places."""
+    def put(rows, taken, most):
+        out = dict(taken)
+        for i in rows:
+            for spot in places[i]:
+                _, a, link, *_ = spot
+                if spot[0] <= most and not any(a[0] < b[1] and a[1] > b[0] and a[2] < b[3] and a[3] > b[2] or crosses(link, b) or crosses(other, a) for _, b, other, *_ in out.values()):
+                    out[i] = spot
+                    break
+        return out
+    places = [spots(i, 7.4 * len(n), i < stars, px, py, band, w, h) for i, n in enumerate(names)]
+    order, best, dice = list(range(stars)), None, random.Random(1)       # always the same tries
+    for _ in range(60):
+        out = put(order, {}, 1e9)
+        costs = [out[i][0] if i in out else 300 + 100 * (stars - i) for i in range(stars)]
+        if best is None or sum(costs) < best[0]:
+            best = sum(costs), out
+        poor = [i for i in order if costs[i] >= 100]
+        if not poor:
             break
-    return out
+        rest = [i for i in order if i not in poor]
+        dice.shuffle(rest)
+        order = poor + rest
+    out = put(range(stars, len(names)), best[1], 0)
+    return [(i, x, y, side, link is not None) for i, (_, _, link, x, y, side) in list(out.items())[:stars + 6]]
 
 
 @callback(Output("ds-one", "figure"), Output("ds-one", "style"), Output("ds-one-note", "children"), Output("ds-one-says", "children"), Output("ds-gaps", "children"),
@@ -184,11 +215,12 @@ def one(tour, least, y, x, shown=None, small=False):
     b, se, r2, v = fit
     f = f.assign(usual=b[0] + b[1] * f[x].astype(float))
     f["gap"] = f[y] - f.usual
-    first = set(f.name[f.player_id.isin((shown or ())[:theme.MAX_PLAYERS])])
+    first = set(f.player_id) & set((shown or ())[:theme.MAX_PLAYERS])
 
     line = np.linspace(float(f[x].min()), float(f[x].max()), 40)
     middle, half = b[0] + b[1] * line, 1.96 * np.sqrt(v[0, 0] + 2 * line * v[0, 1] + line ** 2 * v[1, 1])
-    across, up = span(f[x], room=0.08), span(f[y], middle)
+    across, up = span(f[x], room=0.06), span(f[y], middle)
+    across, up = Scale(across.low, across.low + across.size * 1.13), Scale(up.low, up.low + up.size * 1.05)       # room for the names of the best, who are often at the top right
     if y == "log_rank":         # No. 1 belongs on top
         up = Scale(up.low + up.size, up.low)
     f = f.assign(x_=across(f[x]).round(4), y_=up(f[y]).round(4))
@@ -197,19 +229,32 @@ def one(tour, least, y, x, shown=None, small=False):
     fig.add_scatter(x=across(line), y=up(middle), mode="lines", line=dict(color=theme.INK, width=3, simplify=False), hoverinfo="skip", uid="line")
     size = 9 if small else 11
     for part, color, uid in ((f[f.slams == 0], theme.fade(theme.TEAL, 0.72), "others"), (f[f.slams > 0], theme.ORANGE, "champions")):
-        told = part.name.isin(first)
+        told = part.player_id.isin(first)
         fig.add_scatter(x=part.x_, y=part.y_, ids=part.player_id, mode="markers", uid=uid, marker=dict(color=color, opacity=1, size=[size + 7 if t else size for t in told], line=dict(color=[theme.INK if t else theme.CARD for t in told], width=[2.5 if t else 1 for t in told])),
                         customdata=[[n, show(x, a), show(y, c), show(y, u)] for n, a, c, u in zip(part.name, part[x], part[y], part.usual, strict=True)],
                         hovertemplate="<b>%{customdata[0]}</b><br>" + FEATURES[x] + ": <b>%{customdata[1]}</b><br>" + FEATURES[y] + ": <b>%{customdata[2]}</b>, usual %{customdata[3]}<extra></extra>")
-    w, h = (310, 350) if small else (720, 530)      # the plot in pixels, roughly
-    start, slope = float(up(b[0] + b[1] * across.low)) * h, b[1] * across.size / up.size * h / w
+    w, h = (280, 350) if small else (700, 530)      # the plot in pixels, roughly: in a wider one the names only get more room
 
-    def fitted(at):
-        return start + slope * at
-    named = name_dots(f, f.x_.to_numpy() * w, f.y_.to_numpy() * h, first, fitted, w, h)
-    at = [i for i, *_ in named]
-    fig.add_scatter(x=[a / w for _, a, _, _ in named], y=[c / h for _, _, c, _ in named], mode="text", text=f.name.iloc[at], textposition=[side for *_, side in named],
-                    textfont=dict(color=theme.INK, size=14, weight=[700 if f.name.iat[i] in first else 500 for i in at]), hoverinfo="skip", uid=trace_id("names", x, y, tour, least, *(shown or ())))     # a new trace each time: the old names leave, the new ones appear when the dots have landed
+    def band(at):
+        x_ = across.low + at / w * across.size
+        middle, half = b[0] + b[1] * x_, 1.96 * np.sqrt(v[0, 0] + 2 * x_ * v[0, 1] + x_ ** 2 * v[1, 1])
+        edges = np.sort([up(middle - half) * h, up(middle + half) * h], axis=0)
+        return edges[0] - 2, edges[1] + 2
+    known = f.assign(first=f.player_id.isin(first)).sort_values(["first", "slams", "titles"], ascending=False)
+    names, points = known.name.tolist()[:60], (known.x_.to_numpy() * w, known.y_.to_numpy() * h)
+    if small:
+        names = short_names(names)
+    named = name_dots(names, *points, min(len(names), (6 if small else 10) + len(first)), band, w, h)
+    links = []
+    for i, a, c, _, far in named:
+        if far:         # a thin line, from the edge of the dot to the name
+            px, py = points[0][i], points[1][i]
+            start = 9 / math.hypot(a - px, c - py)
+            links += [((px + (a - px) * start) / w, (py + (c - py) * start) / h), (a / w, c / h), (None, None)]
+    this = x, y, tour, least, *(shown or ())        # new traces each time: the old names leave, the new ones appear when the dots have landed
+    fig.add_scatter(x=[p[0] for p in links], y=[p[1] for p in links], mode="lines", line=dict(color=theme.MUTED, width=1.5), hoverinfo="skip", uid=trace_id("links", *this))
+    fig.add_scatter(x=[a / w for _, a, *_ in named], y=[c / h for _, _, c, *_ in named], mode="text", text=[names[i] for i, *_ in named], textposition=[side for *_, side, _ in named],
+                    textfont=dict(color=theme.INK, size=14, weight=[700 if i < len(first) else 500 for i, *_ in named]), hoverinfo="skip", uid=trace_id("names", *this), cliponaxis=False)
     finish(fig, height=height, left=52, right=10, top=8, bottom=54, small=small, time=700)
     axis(fig, "x", x, across)
     axis(fig, "y", y, up)

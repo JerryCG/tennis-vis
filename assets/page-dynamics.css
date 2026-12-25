@@ -3,9 +3,15 @@
 .dyn-tour .switch { background: rgba(255, 255, 255, .13); }
 .dyn-tour .switch label { color: #fff; padding-inline: 20px; font-size: 17px; }
 .dyn-tour .switch label:hover { background: rgba(255, 255, 255, .13); }
-.dyn-tour .switch label:has(input:checked) { background: #fff; color: #12202b; }
+.dyn-tour .switch label:has(input:checked), .dyn-tour .switch label:has(input:checked):hover, .dyn-tour .switch label:has(input:checked):focus-within { background: #fff; color: #12202b; }
 .dyn-tour .switch label:has(input:focus-visible) { outline-color: #fff; }
-@media (min-width: 761px) { .dyn-tour { position: absolute; margin: 0; bottom: clamp(24px, 3vw, 40px); right: max(clamp(10px, 1.6vw, 28px), calc(50vw - 780px + clamp(10px, 1.6vw, 28px))); } }
+/* One line on wide screens, so that the race, its play button and the timeline fit on a laptop. */
+@media (min-width: 761px) {
+  .court.dyn-band { display: flex; align-items: baseline; gap: 0 24px; padding-block: 26px 24px; }
+  .court.dyn-band h1 { font-size: clamp(38px, 3.9vw, 56px); }
+  .court.dyn-band .lede { margin: 0; min-width: 0; }
+  .dyn-tour { margin: 0 0 0 auto; flex: none; align-self: center; }
+}
 .dyn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin-bottom: 10px; }
 .dyn-head .note { margin: 0; }
 /* the list is as high as the card beside it */
@@ -14,6 +20,10 @@
 .tall.dyn-list { flex: 1 1 0; min-height: 0; max-height: none; }
 .dyn-list th:first-child { width: 1%; }
 .dyn-list td:nth-child(2) { white-space: normal; }
+#list-table .note b { color: var(--ink); }
+/* Weeks at No. 1: the estimated part of a bar is striped, and the only number stands at its end. */
+#weeks .bars-seg b { display: none; }
+#weeks .bars-seg + .bars-seg, #weeks .tv-key span + span i { background: repeating-linear-gradient(-45deg, var(--s4) 0 3px, color-mix(in srgb, var(--s4) 28%, var(--card)) 3px 7px) !important; }
 /* A layer of their own: the browser then need not sort their parts again in every frame of the race. */
 #slam-count, #rank-lines, #list-table, #weeks { will-change: transform; }
 @media (max-width: 480px) { #slam-count-by.switch { flex-wrap: nowrap; } #slam-count-by label { padding-inline: 10px; } }

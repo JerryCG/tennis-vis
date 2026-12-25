@@ -61,8 +61,8 @@ def _load(con, tour):
 
 def _identify(con, tour):
     """Map TennisMyLife ids to player ids; unseen players get tour letter + T + their id."""
-    people = con.execute(f"""select id, any_value(nm), mode(ioc), mode(hand), max(num(ht)), max(start),
-          mode(case when age is not null then start - (round(age::double*365.25))::int end)
+    people = con.execute(f"""select id, mode(nm order by nm), mode(ioc order by ioc), mode(hand order by hand), max(num(ht)), max(start),
+          mode(case when age is not null then start - (round(age::double*365.25))::int end order by start)
         from ({' union all '.join(f"select coalesce({w}_id,'name:'||{w}_name) id, {w}_name nm, {w}_ioc ioc, {w}_hand hand, {w}_ht ht, {w}_age age, start from b" for w in SIDES.values())})
         where nm is not null group by 1""").fetchall()
     known = dict(con.execute("select tml_id, tour||player_id from tml_players where tour=? and tml_id is not null", [tour]).fetchall())

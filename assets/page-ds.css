@@ -12,8 +12,9 @@
 .tv-key .ds-key.fitted { width: 26px; height: 10px; border-radius: 3px; background: linear-gradient(transparent 3.5px, var(--ink) 3.5px 6.5px, transparent 6.5px) color-mix(in srgb, var(--ink) 20%, transparent); }
 #ds-one .points path.point { cursor: pointer; }
 .ds-card .scatterlayer path.js-line { stroke-linecap: round; }
-.ds-card .scatterlayer .trace:has(.textpoint):not(:has(.point)):has(~ .trace:not(:has(.point)) .textpoint) { opacity: 0; transition: opacity .12s; }       /* Plotly keeps the old ones until the end */
-.ds-card .textpoint { animation: ds-show .35s .62s backwards; }       /* names appear when the dots have landed */
+.ds-card .scatterlayer .trace:has(.textpoint):not(:has(.point)):has(~ .trace:not(:has(.point)) .textpoint), #ds-one [class*=tlinks]:has(~ [class*=tlinks]) { opacity: 0; transition: opacity .12s; }       /* Plotly keeps the old ones until the end */
+.ds-card .textpoint, #ds-one [class*=tlinks] { animation: ds-show .35s .62s backwards; }       /* names appear when the dots have landed */
+#ds-one .textpoint text { paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
 @keyframes ds-show { from { opacity: 0; } }
 
 .ds-gaps { display: grid; gap: 24px; }
@@ -35,6 +36,8 @@
 .ds-pills label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ds-pills input { position: absolute; opacity: 0; pointer-events: none; }
 #ds-page .switch label { margin: 0; }
+
+@media print { .ds-pills label:not(:has(:checked)) { display: none; } }
 
 @media (max-width: 1099px) { .ds-one { grid-template-columns: minmax(0, 1fr); gap: 18px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); } }
 @media (max-width: 760px) { .ds-pills label { padding: 7px 11px; } }

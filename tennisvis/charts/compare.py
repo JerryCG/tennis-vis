@@ -14,13 +14,17 @@ import plotly.graph_objects as go
 from .. import metrics
 from . import theme
 from .density import above, kde
+from .lines import short_names
 
 SLAMS = ("Australian Open", "Roland Garros", "Wimbledon", "US Open")
 SHORT = {"Australian Open": "Australian", "Roland Garros": "R. Garros", "Wimbledon": "Wimbledon", "US Open": "US"}
 MASTERS = ("Indian Wells Masters", "Miami Masters", "Monte Carlo Masters", "Madrid Masters", "Rome Masters", "Canada Masters",
            "Cincinnati Masters", "Shanghai Masters", "Paris Masters", "Hamburg Masters")
 TITLES = ("G", "M", "F", "O", "500", "250", "T")         # levels that count as tour titles
-NO_STATS = "No match statistics for this selection. They start in 1991 for men and 2003 for women."
+STATS_FROM = "They start in 1991 for men and 2003 for women."
+NO_STATS = "No match statistics for this selection. " + STATS_FROM
+NO_MATCHES = "No matches in this selection."
+FIRST_1000 = 1990        # the 1000 events begin here, in this data as in the tours' own records
 NUMBER = dict(family=theme.FONT, color=theme.INK, weight=600)
 
 
@@ -84,6 +88,32 @@ def _heads(fig, cats, at):
     fig.update_yaxes(visible=True, showticklabels=True, showgrid=False, showline=False, ticklabelposition="inside", ticklabeloverflow="allow", tickvals=at, ticktext=cats, tickfont=dict(color=theme.INK, size=15))
 
 
+def years(days):
+    """The span of some dates: 1991–93."""
+    a, b = days.min().year, days.max().year
+    return str(a) if a == b else f"{a}–{b % 100:02d}" if a // 100 == b // 100 else f"{a}–{b}"
+
+
+def coverage(frames):
+    """How far the match statistics speak for each player: {name: (matches with statistics, all matches, years of the former, few?)}.
+    Few means less than a third of the matches, as for careers that were nearly over when statistics began."""
+    out = {}
+    for name, f in frames.items():
+        f = f[["day", "svpt"]][f.status != "W/O"]
+        known = f[f.svpt.fillna(0) > 0]
+        out[name] = len(known), len(f), years(known.day) if len(known) else "", len(known) < len(f) / 3
+    return out
+
+
+def few(cover, shown, start="Faded:"):
+    """The warning when statistics cover only a small part of the matches of a player."""
+    return f" {start} fewer than a third of the matches have statistics. {STATS_FROM}" if any(known and thin and n in shown for n, (known, *_, thin) in cover.items()) else ""
+
+
+def _list(words):
+    return " and ".join([", ".join(words[:-1]), words[-1]] if len(words) > 1 else words)
+
+
 def _bars(fig, at, series, colors, show, notes, high, flat, **kw):
     """One set of bars per player. Nothing is an unseen bar of two pixels, not a missing one: only then can it grow into a real bar when the numbers change."""
     for name, values in series.items():
@@ -134,7 +164,7 @@ def _bubbles(cats, series, colors, notes, small):
     """Counts for many players and many groups: a grid of circles with the number inside."""
     fig, high, at, across = go.Figure(), _top(series), _middles(len(cats)), 1.14 * _middles(len(series))       # the same axes as the strips, so that a change from one to the other stands still
     for x, (name, values) in zip(across, series.items(), strict=True):
-        fig.add_scatter(x=[x] * len(cats), y=at, name=name, uid=trace_id(name, len(cats)), mode="markers+text", text=[f"{v:,}" for v in values], customdata=notes[name],
+        fig.add_scatter(x=[x] * len(cats), y=at, name=name, uid=trace_id(name, len(cats)), mode="markers+text", text=[f"{v:,}" if _known(v) else "–" for v in values], customdata=notes[name],
                         textfont=dict(NUMBER, size=14 if small else 15, color=[theme.INK if v else theme.MUTED for v in values]),
                         marker=dict(size=[0 if not v else 20 + (18 if small else 24) * (v / high) ** 0.5 for v in values], opacity=1, color=theme.fade(colors[name], 0.32), line=dict(color=colors[name], width=2)),
                         hovertemplate="<b>%{customdata}</b><br>" + name + "<extra></extra>", cliponaxis=False)
@@ -158,7 +188,7 @@ def _lanes(values, near):
     return out
 
 
-def _dots(cats, series, colors, notes, small, digits, height=None, wide=False):
+def _dots(cats, series, colors, notes, small, digits, height=None, wide=False, hollow=()):
     """Rates: one row per group, one dot per player. The ends of each row carry their numbers, so labels never collide."""
     known = [v for s in series.values() for v in s if _known(v)]
     low, high = min(known), max(known)
@@ -178,7 +208,7 @@ def _dots(cats, series, colors, notes, small, digits, height=None, wide=False):
                     textposition=[f"middle {side}" for *_, side in ends], textfont=dict(NUMBER, size=15), hoverinfo="skip", cliponaxis=False, uid=trace_id("ends", len(ends)))
     for name in series:
         fig.add_scatter(x=[r.get(name) for r in rows], y=[at[i] + step * lanes[i].get(name, 0) for i in range(len(cats))], name=name, uid=trace_id(name), mode="markers", customdata=notes[name],
-                        marker=dict(size=17, color=colors[name], line=dict(color=theme.CARD, width=2)), hovertemplate="<b>%{customdata}</b><br>" + name + "<extra></extra>", cliponaxis=False)
+                        marker=dict(size=14, color=theme.CARD, line=dict(color=colors[name], width=3)) if name in hollow else dict(size=17, color=colors[name], line=dict(color=theme.CARD, width=2)), hovertemplate="<b>%{customdata}</b><br>" + name + "<extra></extra>", cliponaxis=False)
     finish(fig, height=height, small=small, left=4 if small else _wide(cats) + 14, right=4)
     fig.update_xaxes(showline=False, **scale.ticks(4 if small else 6, lambda v: f"{v:g}%"))
     fig.update_yaxes(range=[1, 0], tickvals=at, ticktext=[c + "   " for c in cats], tickfont=dict(color=theme.INK), showline=False, showgrid=False, showticklabels=not small)
@@ -193,7 +223,7 @@ def _counts(cats, series, colors, small, what, half=False, height=430):
         keep = [i for i in range(len(cats)) if any(s[i] for s in series.values())] or list(range(len(cats)))
         cats, series = [cats[i] for i in keep], {n: [s[i] for i in keep] for n, s in series.items()}
     names = [c.replace("<br>", " ") for c in cats]
-    notes = {n: [f"{v:,} {what(v, c)}" for v, c in zip(s, names, strict=True)] for n, s in series.items()}
+    notes = {n: [f"{v:,} {what(v, c)}" if _known(v) else f"{c}: these matches are older" for v, c in zip(s, names, strict=True)] for n, s in series.items()}
     many = len(series) * len(cats)
     if many > (20 if small else 48) and len(series) > 2:
         return _bubbles(cats, series, colors, notes, small)
@@ -214,16 +244,24 @@ def titles(frames, mode="all", colors=None, small=False):
         events = [e for f in won.values() for e in f[f.tier == "M"].event]
         order = [m for m in MASTERS if m in events] + sorted(set(events) - set(MASTERS))
         if not order:
-            return theme.empty("None of these players has won a 1000 title in this selection.")
-        note, cats, series = "Titles at the 1000 events, the biggest after the Slams.", [m.removesuffix(" Masters") for m in order], {n: [int((f[f.tier == "M"].event == m).sum()) for m in order] for n, f in won.items()}
+            return theme.empty(f"None of these players has won a 1000 title in this selection. These events are counted from {FIRST_1000}.")
+        note, cats, series = f"Titles at the 1000 events, the biggest after the Slams, counted from {FIRST_1000}.", [m.removesuffix(" Masters") for m in order], {n: [int((f[f.tier == "M"].event == m).sum()) for m in order] for n, f in won.items()}
         if not small and len(cats) > 7:
             cats = [c.replace(" ", "<br>", 1) for c in cats]
     else:
         levels = [("Slams", ["G"]), ("1000 events", ["M"]), ("Tour Finals", ["F"]), ("Olympics", ["O"]), ("Other tour titles", ["500", "250", "T"])]
         note, cats, series = "Finals won, by level. The number beside each name is the total.", [c for c, _ in levels], {n: [int(f.tier.isin(t).sum()) for _, t in levels] for n, f in won.items()}
-    total = {n: sum(v) for n, v in series.items()}
+        old = {n: before_1000(f) for n, f in frames.items()}
+        cats[1] += f"<br>since {FIRST_1000}" if any(old.values()) else ""
+        series = {n: [None if t == ["M"] and old[n] == "all" else v for v, (_, t) in zip(s, levels, strict=True)] for n, s in series.items()}
+    total = {n: sum(v or 0 for v in s) for n, s in series.items()}
     fig = _counts(cats, series, colors, small, lambda n, c: f"{'title' if n == 1 else 'titles'}, {c}")
-    return _about(fig, note, {n: f"{v:,}" for n, v in total.items()}, [*[c.replace("<br>", " ") for c in cats], "All"], {n: [*map(str, v), str(total[n])] for n, v in series.items()})
+    return _about(fig, note, {n: f"{v:,}" for n, v in total.items()}, [*[c.replace("<br>", " ") for c in cats], "All"], {n: ["–" if v is None else str(v) for v in [*s, total[n]]] for n, s in series.items()})
+
+
+def before_1000(f):
+    """Are some of these matches, or "all" of them, older than the 1000 events?"""
+    return f.season.min() < FIRST_1000 and ("all" if f.season.max() < FIRST_1000 else "some") if len(f) else ""
 
 
 POINTS = 220        # in every moving line, whatever its length: lines with the same number of points change shape smoothly
@@ -251,26 +289,34 @@ def moving_win_rate(frames, window=50, colors=None, small=False):
                         line=dict(color=colors[name], width=3 if len(frames) <= 4 and not small else 2.5 if len(frames) <= 4 or not small else 2, shape="spline", smoothing=0.8, simplify=False), customdata=[[f"{rate[i]:.0f}", f"{i + window:,}", when[i]] for i in near],
                         hovertemplate="<b>%{customdata[0]}%</b> " + name + ", match %{customdata[1]}, %{customdata[2]}<extra></extra>")
         ends[name] = float(across(len(rate) + window - 1)), float(up(rate[-1]))
-    shown = _free_ends(fig, ends) if not small and len(ends) <= 4 else ()
+    height, right = 340 if small else 460, 8 if small else 132
+    called = dict(zip(ends, short_names(list(ends)) if small or len(ends) > 4 else ends, strict=True))
+    sides = _beside(ends, called, 300 if small else 920, height - 66, right)
     for name, (x, y) in ends.items():
-        fig.add_scatter(x=[x], y=[y], name=name, uid=trace_id(name, "end"), mode="markers+text", text=["  " + name if name in shown else " "], textposition="middle right", textfont=dict(color=theme.INK, size=15, weight=600),
-                        marker=dict(size=11, color=colors[name], line=dict(color=theme.CARD, width=2)), hoverinfo="skip", cliponaxis=False)
-    finish(fig, height=340 if small else 460, small=small, hover="x unified", left=_wide(["100%"]) + 4, right=132 if not small and len(ends) <= 4 else 8, bottom=54)
+        fig.add_scatter(x=[x], y=[y], name=name, uid=trace_id(name, "end"), mode="markers+text", text=[f" {called[name]} "], textposition=sides[name], textfont=dict(color=theme.INK, size=14 if small else 15, weight=600),
+                        marker=dict(size=9 if small else 11, color=colors[name], line=dict(color=theme.CARD, width=2)), hoverinfo="skip", cliponaxis=False)
+    finish(fig, height=height, small=small, hover="x unified", left=_wide(["100%"]) + 4, right=right, bottom=54)
     fig.update_xaxes(showgrid=False, title=dict(text="Matches played", font_size=15, standoff=8), unifiedhovertitle=dict(text=f"Last {window} matches"), showspikes=True, spikemode="across", spikethickness=1, spikedash="solid",
                      spikecolor=theme.AXIS, spikesnap="cursor", **across.ticks(4 if small else 8, lambda v: f"{v:,.0f}", whole=True))
     fig.update_yaxes(showline=False, **up.ticks(6, lambda v: f"{v:.0f}%", whole=True))
     return _about(fig, f"Share of the last {window} matches won, after each match. The number beside each name is the best stretch.", {n: f"{r.max():.0f}%" for n, (r, _) in rates.items()})
 
 
-def _free_ends(fig, ends):
-    """The lines with room for a name at their end: no other line or name is in the way. The key above the chart has all names."""
-    lines = {t.name: (np.asarray(t.x), np.asarray(t.y)) for t in fig.data}
-    tall, long, free = 0.045, 0.17, []
-    for name, (x, y) in ends.items():
-        crossed = any(((px > x + 0.004) & (px < x + long) & (np.abs(py - y) < tall)).any() for n, (px, py) in lines.items() if n != name)
-        if not crossed and not any(abs(ends[n][0] - x) < long and abs(ends[n][1] - y) < tall for n in free):
-            free.append(name)
-    return free
+def _beside(ends, called, w, h, right):
+    """Where each name stands at the end of its line: a side where it touches no other name or dot. The page draws a rim around the letters, so lines may pass behind.
+    w, h: the plot in pixels, roughly; right: the margin beside it."""
+    dots, boxes, out = {n: (x * w, (1 - y) * h) for n, (x, y) in ends.items()}, [], {}
+    for name, (x, y) in sorted(dots.items(), key=lambda d: -d[1][0]):
+        long, best = 8 + 7.6 * len(called[name]), None
+        for side, a, b in (("middle right", x, y), ("top center", x - long / 2, y - 16), ("bottom center", x - long / 2, y + 16), ("top left", x - long, y - 12), ("bottom left", x - long, y + 12), ("top right", x, y - 12), ("bottom right", x, y + 12), ("middle left", x - long, y)):
+            box = a, a + long, b - 9, b + 9
+            over = sum(box[0] < c[1] and box[1] > c[0] and box[2] < c[3] and box[3] > c[2] for c in [*boxes, *((p - 6, p + 6, q - 6, q + 6) for n, (p, q) in dots.items() if n != name)])
+            over += 9 * (box[1] > w + right or box[0] < 0 or box[2] < -10 or box[3] > h)
+            if best is None or over < best[0]:
+                best = over, side, box
+        boxes.append(best[2])
+        out[name] = best[1]
+    return out
 
 
 def win_rate(frames, by="surface", finals=False, colors=None, small=False):
@@ -324,7 +370,8 @@ def distribution(frames, rate, colors=None, small=False):
         if len(v) >= 10 and np.ptp(v) > 0:
             values[name] = v
     if not values:
-        return theme.empty(NO_STATS)
+        return theme.empty(NO_STATS if any(len(f) for f in frames.values()) else NO_MATCHES)
+    cover = coverage(frames)
     low, high = min(float(v.quantile(0.002)) for v in values.values()), max(float(v.quantile(0.995)) for v in values.values())
     low = 0 if low < (high - low) * 0.15 else low
     scale = Scale(low, high + (high - low) * 0.02)
@@ -336,22 +383,23 @@ def distribution(frames, rate, colors=None, small=False):
     hill = rise / max(c.max() for c in curves.values()) / whole
     fig = go.Figure()
     for i, (name, y) in enumerate(curves.items()):
-        base, mid, c = (n - 1 - i) / whole, float(values[name].median()), colors[name]
+        base, mid, thin = (n - 1 - i) / whole, float(values[name].median()), cover[name][3]
+        c = theme.fade(colors[name], 0.5) if thin else colors[name]
         up = (base + y * hill).round(4)
         fig.add_scatter(x=[0, 1], y=[base, base], mode="lines", line=dict(color=theme.GRID, width=1), hoverinfo="skip", uid=trace_id(name, "base"))
-        fig.add_scatter(x=across, y=up, name=name, uid=trace_id(name), mode="lines", line=dict(color=c, width=3, simplify=False), fill="tonexty", fillcolor=theme.fade(c, 0.34),
+        fig.add_scatter(x=across, y=up, name=name, uid=trace_id(name), mode="lines", line=dict(color=c, width=3, simplify=False), fill="tonexty", fillcolor=theme.fade(colors[name], 0.1 if thin else 0.34),
                         customdata=[f"{share:.0f}% of matches above {show(at)}" for share, at in zip(above(values[name], x), x, strict=True)], hovertemplate="%{customdata}<br><b>" + name + "</b><extra></extra>")
         fig.add_scatter(x=[float(scale(mid))] * 2, y=[base, float(np.interp(mid, x, up))], mode="lines", line=dict(color=c, width=2, dash="4px,3px"), hoverinfo="skip", uid=trace_id(name, "median"))
-    names = [f"{n if len(n) <= 16 else n[0] + '. ' + n.split(' ', 1)[-1]}<br><b>{show(float(v.median()))}</b>" for n, v in values.items()]
-    finish(fig, height=max(330, 70 + n * 62) if small else 430, small=small, left=_wide(names) + 10, right=4)
+    names = [f"{n if len(n) <= 16 else n[0] + '. ' + n.split(' ', 1)[-1]}{'<br>' if small else ' '}<b>{show(float(v.median()))}</b><br><span style='font-size:14px'>{len(v):,} matches" + ("" if small else f", {cover[n][2]}") + "</span>" for n, v in values.items()]
+    finish(fig, height=max(330, 70 + n * 70) if small else 430, small=small, left=_wide([re.sub("<(?!br).*?>", "", t) for t in names]) + 6, right=4)
     fig.update_layout(hoverdistance=70)         # anywhere on a hill
     fig.update_xaxes(showline=False, layer="below traces", **scale.ticks(4 if small else 6, lambda v: f"{v:g}{unit}"))
     fig.update_yaxes(range=[-0.012, 1], tickvals=[(n - 1 - i + (0.42 if n > 5 else 0.36)) / whole for i in range(n)], ticktext=[t.replace("<br>", "  <br>") + "  " for t in names], tickfont=dict(color=theme.INK, size=15), showgrid=False, showline=False)
-    absent = [n for n in frames if n not in values]
-    absent = f" No statistics for {' and '.join([', '.join(absent[:-1]), absent[-1]] if len(absent) > 1 else absent)}." if absent else ""
+    absent = [n if not cover[n][0] else f"{n} ({cover[n][0]} of {cover[n][1]:,} matches)" for n in frames if n not in values]
+    absent = f" Too few statistics for {_list(absent)}." if absent else ""
     counted = {k: f"{len(v):,}" for k, v in values.items()}
     quart = {k: [show(float(v.quantile(q))) for q in (0.1, 0.25, 0.5, 0.75, 0.9)] for k, v in values.items()}
-    return _about(fig, f"{label} in single matches. The higher the hill, the more matches like that. The dashed line and the number mark the median match." + absent, None,
+    return _about(fig, f"{label}, match by match. The higher the hill, the more matches like that. The dashed line and the number mark the median match." + few(cover, values) + absent, None,
                   ["Matches", "Lowest 10%", "Lowest 25%", "Median match", "Best 25%" if metrics.RATES[rate][2] else "Highest 25%", "Best 10%" if metrics.RATES[rate][2] else "Highest 10%"],
                   {k: [counted[k], *quart[k]] for k in values})
 
@@ -370,10 +418,11 @@ def break_points(frames, kind="saved", colors=None, small=False):
     cuts = {"All": lambda f: f, "Slams": lambda f: f[f.tier == "G"], "Finals": lambda f: f[f["round"] == "F"],
             "Hard": lambda f: f[f.surface == "Hard"], "Clay": lambda f: f[f.surface == "Clay"], "Grass": lambda f: f[f.surface == "Grass"]}
     keep = ["tier", "round", "surface", "svpt", "opp_svpt", "bp_faced", "bp_saved", "opp_bp_faced", "opp_bp_saved"]
+    whole, cover = frames, coverage(frames)
     frames = {n: f[keep][f.svpt.fillna(0) > 0] for n, f in frames.items()}
     cells = {n: [tuple(map(int, count(cut(f)))) for cut in cuts.values()] for n, f in frames.items()}
     if not any(b for c in cells.values() for _, b in c):
-        return theme.empty(NO_STATS)
+        return theme.empty(NO_STATS if any(len(f) for f in whole.values()) else NO_MATCHES)
     enough = min(30, max(b for c in cells.values() for _, b in c))         # a rate from a handful of points would only stretch the scale
     use = [i for i in range(len(cuts)) if any(c[i][1] >= enough for c in cells.values())]
     if any(0 < b < enough for c in cells.values() for _, b in c):
@@ -381,8 +430,8 @@ def break_points(frames, kind="saved", colors=None, small=False):
     cats, cells = [list(cuts)[i] for i in use], {n: [c[i] for i in use] for n, c in cells.items()}
     series = {n: [100 * a / b if b >= enough else None for a, b in c] for n, c in cells.items()}
     notes = {n: [f"{100 * a / b:.1f}% {cat}, {a:,} of {b:,}" if b else "" for (a, b), cat in zip(c, cats, strict=True)] for n, c in cells.items()}
-    fig = _dots(cats, series, colors, notes, small, 1, height=None if small else 430)
-    return _about(fig, note, {n: f"{s[0]:.1f}%" if _known(s[0]) else "–" for n, s in series.items()}, cats, {n: [f"{100 * a / b:.1f}% ({a:,}/{b:,})" if b else "–" for a, b in c] for n, c in cells.items()})
+    fig = _dots(cats, series, colors, notes, small, 1, height=None if small else 430, hollow=[n for n, c in cover.items() if c[3]])
+    return _about(fig, note + few(cover, whole, "Hollow dots:"), {n: f"{s[0]:.1f}%" if _known(s[0]) else "–" for n, s in series.items()}, cats, {n: [f"{100 * a / b:.1f}% ({a:,}/{b:,})" if b else "–" for a, b in c] for n, c in cells.items()})
 
 
 def thrill(frames, kind="wl", colors=None, small=False):

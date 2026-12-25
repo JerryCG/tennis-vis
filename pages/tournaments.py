@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 import dash
-from dash import Input, Output, State, callback, dcc, html
+from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import queries, ui
 from tennisvis.charts import moving
@@ -18,6 +18,7 @@ SHORTCUTS = (*queries.SLAMS, "ATP Finals", "WTA Finals", "Olympics")
 SAME = [("ATP Finals", "WTA Finals"), ("Canada Masters", "Canadian Open")]      # one event, two names
 SLOTS = {"Hard": 7, "Clay": 2, "Grass": 8}      # the colours of the surfaces, as in theme.SURFACE_COLORS
 SET = re.compile(r"(\d+)-(\d+)(?:\((\d+)\))?")
+FAMILY = {"de", "del", "della", "di", "da", "dos", "du", "van", "von", "der", "den", "ten", "ter", "le", "la", "el", "al", "ul", "o", "o'hara", "ugo"}      # a family name begins at these words
 
 
 # ---- small texts ----
@@ -34,6 +35,15 @@ def seed(text):
     """A seeding as a number. Sources also write "6/ITF", or an entry such as "Q" or "WC"."""
     found = re.match(r"\d+", str(text or ""))
     return int(found[0]) if found else None
+
+
+def first_names(name):
+    """How many of the words are first names: 1 in "Felix Auger Aliassime", 2 in "Juan Carlos Ferrero" and in "Juan Martin del Potro"."""
+    words, known = name.split(), queries.first_names()
+    n = min(1, len(words) - 1)
+    while 0 < n < len(words) - 1 and words[n].lower() not in FAMILY and (words[n] in known or len(words[n]) < 3):
+        n += 1
+    return n
 
 
 def link(tour, name, season):
@@ -60,8 +70,16 @@ def with_keys(rows):
 
 # ---- the draw ----
 
+def entrants(matches):
+    """How many played, if every match is known: in a knockout all but one lose once. The draw sizes in the sources are often rounded up."""
+    players = {p for m in matches for p in (m["player_id"], m["opp_id"])}
+    lost = sum(m["round"] not in ("RR", "BR") for m in matches)
+    return len(players) if None not in players and (lost == len(players) - 1 or any(m["round"] == "RR" for m in matches)) else None
+
+
 def tree(matches):
-    """The knockout draw, followed back from the final, for the bracket chart: rounds, players, and matches from top to bottom."""
+    """The knockout draw, followed back from the final, for the bracket chart: rounds, players, and matches from top to bottom.
+    "guess" says that the order from top to bottom is not in the data."""
     rounds = [r for r in ROUNDS if any(m["round"] == r for m in matches)]
     finals = [m for m in matches if m["round"] == "F"]
     if len(finals) != 1 or len(rounds) < 2:
@@ -101,7 +119,8 @@ def tree(matches):
         pid = m[side + ("id" if side else "player_id")]
         mark = seed(m[side + "seed"]) or m[side + "entry"] or m[side + "seed"]
         if pid not in found:
-            found[pid] = [pid, m[side + "name"] or "Unknown", m[side + "ioc"], mark]
+            name = m[side + "name"] or "Unknown"
+            found[pid] = [pid, name, m[side + "ioc"], mark, first_names(name)]
         return list(found).index(pid)
     out = []
     for n in (n for r in by_round for n in r):
@@ -112,7 +131,7 @@ def tree(matches):
         out.append([n["r"], -1, pair[::-1] if flip else pair, int(flip), m["score"] or "", m["status"], m["minutes"], chance and round(100 * chance)])
         for k in n["kids"]:
             out[k["i"]][1] = n["i"]
-    return {"rounds": [[r, ROUNDS[r]] for r in rounds], "players": list(found.values()), "matches": out}
+    return {"rounds": [[r, ROUNDS[r]] for r in rounds], "players": list(found.values()), "matches": out, "guess": not numbered}
 
 
 def groups(matches):
@@ -200,13 +219,13 @@ def page(tour, name, season):
     final = next((m for m in matches if m["round"] == "F" and m["player_id"] == now["champion_id"]), None)
 
     surface = {"Hard": " on hard court", None: ""}.get(now["surface"], f" on {str(now['surface']).lower()}")
-    about = [now["label"] + surface] + ([f"{now['draw_size']} players"] if now["draw_size"] else []) + [f"from {ui.day(now['start'])}".replace(" ", "\u00a0")]
+    about = [now["label"] + surface] + ([f"{entrants(matches)} players"] if entrants(matches) else []) + [f"from {ui.day(now['start'])}".replace(" ", "\u00a0")]
     return html.Div([
         ui.heading(f"{name} {label}", f"{ui.TOUR_NAMES[tour]}'s singles. {', '.join(about)}."),
         chooser(tour, name, key, known, keyed, at),
-        html.Section([board(now, final), facts(now, rows, matches), medal(matches)], className="card tn-final") if now["champion_id"] else None,
+        html.Section([board(now, final), facts(now, rows, matches), medal(name, matches)], className="card tn-final") if now["champion_id"] else None,
         *draw(name, label, matches),
-        html.Div([ui.card(html.H2("Most titles"), titles(rows, now["surface"])), ui.card(html.H2("Champions"), html.Div(champions(tour, name, keyed, now), className="tall tn-past"))], className="tn-two"),
+        html.Div([ui.card(html.H2(f"Most titles since {min(r['season'] for r in rows)}"), titles(rows, now["surface"])), ui.card(html.H2("Champions"), html.Div(champions(tour, name, keyed, now), id="tn-past", className="tall tn-past"))], className="tn-two"),
     ], className="stack")
 
 
@@ -218,7 +237,8 @@ def chooser(tour, name, key, known, keyed, at):
     def step(i, text, way):
         if not 0 <= i < len(keyed):
             return html.Span(text, className=f"tn-step {way}", **{"aria-disabled": "true"})
-        return dcc.Link(keyed[i][1][:4], href=link(tour, name, keyed[i][0]), className=f"tn-step {way}", title=f"{name} {keyed[i][1]}")
+        when, alone = keyed[i][2], "(" not in keyed[i][1]
+        return dcc.Link(str(when["season"]) if alone else f"{when['start']:%b} {when['season']}", href=link(tour, name, keyed[i][0]), className=f"tn-step {way}", title=f"{name} {keyed[i][1]}")
     offered = {t["name"] for t in known}
     quick = []
     for n in SHORTCUTS:
@@ -226,15 +246,19 @@ def chooser(tour, name, key, known, keyed, at):
             has = {k for k, _, _ in with_keys(queries.editions(tour, n))}
             quick.append(dcc.Link(n, href=link(tour, n, key[:4] if key[:4] in has else None), className="tn-chip" + (" on" if n == name else "")))
     return html.Div([
-        ui.filters(ui.tour_switch("tn-tour", tour), ui.field("Tournament", dcc.Dropdown(id="tn-name", options=options, value=name, clearable=False), "wide"),
+        ui.filters(ui.tour_switch("tn-tour", tour), ui.field("Tournament", dcc.Dropdown(id="tn-name", options=options, value=name, clearable=False, maxHeight=400), "wide"),
                    html.Div([html.Label("Season", htmlFor="tn-season"),
-                             html.Div([step(at + 1, "First", "back"), ui.choice("tn-season", {k: t for k, t, _ in keyed}, key, clearable=False), step(at - 1, "Latest", "on")], className="tn-season")], className="field auto tn-years")),
+                             html.Div([step(at + 1, "First", "back"), ui.choice("tn-season", {k: t for k, t, _ in keyed}, key, clearable=False, maxHeight=400), step(at - 1, "Latest", "on")], className="tn-season")], className="field auto tn-years")),
         html.Nav(quick, className="tn-chips", **{"aria-label": "Big tournaments"}), dcc.Location(id="tn-go", refresh="callback-nav")], className="tn-pick")
 
 
-def medal(matches):
+def third_place(name):
+    return "Bronze medal" if name == "Olympics" else "Third place"
+
+
+def medal(name, matches):
     third = next((m for m in matches if m["round"] == "BR"), None)
-    return third and html.P(["Bronze medal:", ui.flag(third["ioc"]), ui.player_link(third["player_id"], third["name"]), " beat ", ui.player_link(third["opp_id"], third["opp_name"]), f" {third['score'] or ''}."], className="tn-medal")
+    return third and html.P([f"{third_place(name)}:", ui.flag(third["ioc"]), ui.player_link(third["player_id"], third["name"]), " beat ", ui.player_link(third["opp_id"], third["opp_name"]), f" {third['score'] or ''}."], className="tn-medal")
 
 
 def draw(name, label, matches):
@@ -242,15 +266,17 @@ def draw(name, label, matches):
     data, stage, cards = tree(matches), groups(matches), []
     if stage:
         cards.append(ui.card(html.H2("Groups" if len(stage) > 1 else "Round robin"), html.Div([ui.table({"p": "Player", "m": "Matches", "s": "Sets", "t": ""}, rows, numeric=("m", "s")) for rows in stage], className="tn-groups")))
-    names = ROUNDS | {"RR": "Round robin", "BR": "Bronze medal"}
+    names = ROUNDS | {"RR": "Round robin", "BR": third_place(name)}
     rows = [{"r": names.get(m["round"], m["round"]), "w": ui.player_link(m["player_id"], m["name"]), "l": ui.player_link(m["opp_id"], m["opp_name"]), "s": m["score"], "t": hours(m["minutes"]) if m["minutes"] else ""} for m in reversed(matches)]
     columns = {"r": "Round", "w": "Winner", "l": "Loser", "s": "Score", "t": "Time"}
     if data:
-        cards.append(html.Section([html.H2("The draw"), ui.live("bracket", data=data, height=300, label=f"The draw of {name} {label}, round by round"),
+        cards.append(html.Section([html.H2("The draw"),
+                                   html.P("The results are exact. Which section stands above which is not in the data, so that order is only an estimate.", className="note top") if data["guess"] else None,
+                                   ui.live("bracket", data=data, height=300, label=f"The draw of {name} {label}, round by round"),
                                    ui.table_view(columns, rows, label=f"All {len(matches)} matches in a list") if len(data["matches"]) < len(matches) else None], className="card tn-draw"))
     elif matches:
         cards.append(ui.card(html.H2("Matches"), html.Div(ui.table(columns, rows), className="tall")))
-    beside = len(cards) == 2 and len(stage) <= 2 and len(data["rounds"]) <= 2      # the finals of eight players
+    beside = data and len(cards) == 2 and len(stage) <= 2 and len(data["rounds"]) <= 2      # the finals of eight players
     return [html.Div(cards, className="tn-beside")] if beside else cards
 
 
@@ -292,3 +318,11 @@ def go(_tour, name, season, tour):
     name = counterpart(name, tour)
     year = str(season or "")[:4]
     return link(tour, name, year if any(str(r["season"]) == year for r in queries.editions(tour, name)) else None)
+
+
+# The list of champions opens at the season that is shown.
+clientside_callback("""season => {
+    const list = document.getElementById('tn-past'), row = list.querySelector('tr:has(.here)');
+    if (row) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
+    return season;
+}""", Output("tn-past", "data-season"), Input("tn-season", "value"))

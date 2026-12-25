@@ -8,15 +8,16 @@ from . import moving, theme
 
 SLAMS = {"Australian Open": "ao", "Roland Garros": "rg", "Wimbledon": "wc", "US Open": "us"}      # with the colour token of each
 DEPTH = {"R128": 1, "R64": 2, "R32": 3, "R16": 4, "QF": 5, "SF": 6, "F": 7}
+LISTS = {"M": 1973, "W": 1987}      # the first year with ranking lists
 FULL = {"R128": "round of 128", "R64": "round of 64", "R32": "round of 32", "R16": "round of 16", "QF": "quarterfinal", "SF": "semifinal", "F": "final", "W": "champion"}
 
 
 def still(fig, first=None, last=None):
-    """Leave dragging to the page: a finger on the chart scrolls, and no zoom starts by accident.
-    Lines get their dates fixed, and no transition: Plotly keeps the old range when it moves from one player to the next."""
-    fig.update_layout(dragmode=False)
+    """Leave dragging to the page: a finger on the chart scrolls, and no zoom starts by accident. The page sets the height.
+    Lines get their dates fixed, at least a year, and no transition: Plotly keeps the old range when it moves from one player to the next."""
+    fig.update_layout(dragmode=False, height=None, autosize=True)
     if first is not None:
-        room = max(last - first, pd.Timedelta(days=60)) * 0.012
+        room = max((last - first) * 0.012, (pd.Timedelta(days=365) - (last - first)) / 2)
         fig.update_layout(transition=dict(duration=0))
         fig.update_xaxes(type="date", range=[first - room, last + room])
     fig.update_xaxes(fixedrange=True)
@@ -36,19 +37,16 @@ def slam_results(f):
     return out
 
 
-LEVELS = [("Grand Slams", ["G"]), ("Tour Finals and Olympics", ["F", "O"]), ("1000", ["M"]), ("Other tour titles", ["500", "250", "T"])]
-
-
 def titles_by_season(titles, first, last):
     if not titles:
         return None
     years = list(range(first, last + 1))
     fig = go.Figure()
-    for (label, tiers), color in zip(LEVELS, theme.SERIES, strict=False):
+    for tiers, (label, slot) in [*moving.LEVELS.items(), (("500", "250", "T"), ("Other tour titles", 1))]:
         n = [sum(t["season"] == y and t["tier"] in tiers for t in titles) for y in years]
         won = ["<br>".join(t["name"] for t in titles if t["season"] == y and t["tier"] in tiers) for y in years]
         if any(n):
-            fig.add_bar(x=years, y=n, name=label, marker=dict(color=color, line=dict(color=theme.CARD, width=1.5)), customdata=won,
+            fig.add_bar(x=years, y=n, name=label, marker=dict(color=theme.SERIES[slot - 1], line=dict(color=theme.CARD, width=1.5)), customdata=won,
                         hovertemplate="<b>%{x}: %{y}</b><br>%{customdata}<extra></extra>")
     theme.style(fig, legend=True, height=360)
     fig.update_layout(barmode="stack", bargap=0.16)
@@ -58,11 +56,12 @@ def titles_by_season(titles, first, last):
     return still(fig)
 
 
-def win_rates(f):
-    """[(name, percentage of matches won, won-lost, colour token)] by surface, then where it matters most. f holds tour-level matches."""
+def win_rates(f, since=None):
+    """[(name, percentage of matches won, won-lost, colour token)] by surface, then where it matters most. f holds tour-level matches.
+    since: the first year with ranking lists, if the career started before it."""
     f = f[f.status != "W/O"]
     cuts = [(s, f.surface == s, c) for s, c in (("Hard", "--s7"), ("Clay", "--s2"), ("Grass", "--s8"), ("Carpet", "--context"))]
-    cuts += [("Grand Slams", f.tier == "G", "--s1"), ("Finals", f["round"] == "F", "--s1"), ("Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
+    cuts += [("Grand Slams", f.tier == "G", "--s1"), ("Finals", f["round"] == "F", "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
              ("Deciding sets", (f.sets + f.opp_sets == f.best_of).fillna(False) & (f.status == ""), "--s1")]
     return [(name, 100 * float(g.won.mean()), f"{int(g.won.sum()):,}-{int((~g.won).sum()):,}", color) for name, keep, color in cuts if len(g := f[keep])]
 
@@ -91,7 +90,7 @@ def _note(fig, x, y, text, first, last, up=True):
 def rank_line(h):
     """Ranking over the years, No. 1 on top. Estimated weeks are dotted."""
     h = h[h["rank"].notna()].copy()
-    if h.empty:
+    if len(h) < 3:
         return None
     h["date"] = pd.to_datetime(h.date)
     fig, sure = go.Figure(), h.kind == "official"
@@ -123,12 +122,12 @@ def elo_lines(frames, peak=None):
     fig, ends = go.Figure(), []
     for (name, f), color in zip(frames.items(), theme.SERIES, strict=False):
         f = f[["day", "event", "elo_after"]][f.elo_after.notna() & f.day.notna()]
-        if f.empty:
+        if len(f) < 3:
             continue
         ends.append((name, f, color))
         text = np.stack([f.day.dt.strftime("%d %b %Y").str.lstrip("0"), f.event.fillna("")], axis=1)
         fig.add_scatter(x=f.day, y=f.elo_after, name=name, mode="lines", line=dict(color=color, width=2.5), customdata=text, hovertemplate="<b>%{y:.0f}</b> after %{customdata[1]}<br>%{customdata[0]}<extra>" + (name if len(frames) > 1 else "") + "</extra>")
-    if not ends:
+    if not ends or len(ends) < len(frames):
         return None
     low, high = (float(fn(getattr(f.elo_after.astype(float), how)() for _, f, _ in ends)) for fn, how in ((min, "min"), (max, "max")))
     theme.style(fig, legend=len(ends) > 1, height=360)
@@ -138,9 +137,9 @@ def elo_lines(frames, peak=None):
         top = f[f.elo_after == f.elo_after.max()]       # rounded ratings can tie: take the one on the known date
         best = top.loc[(top.day - pd.Timestamp(peak)).abs().idxmin()] if peak else top.iloc[0]
         fig.add_scatter(x=[best.day], y=[best.elo_after], mode="markers", marker=dict(color=color, size=11, line=dict(color=theme.CARD, width=2)), hoverinfo="skip", showlegend=False)
-        _note(fig, best.day, float(best.elo_after), f"{int(best.elo_after):,}, {best.day:%b %Y}", f.day.min(), f.day.max())
+        _note(fig, best.day, float(best.elo_after), f"{int(best.elo_after)}, {best.day:%b %Y}", f.day.min(), f.day.max())
     room = max(high - low, 100)
-    fig.update_yaxes(range=[low - room * 0.05, high + room * 0.12], tickformat=",d", showline=False, ticks="")
+    fig.update_yaxes(range=[low - room * 0.05, high + room * 0.12], tickformat="d", showline=False, ticks="")
     fig.update_xaxes(showgrid=False)
     fig.update_layout(hovermode="closest", hoverdistance=40)
     return still(fig, min(f.day.min() for _, f, _ in ends), max(f.day.max() for _, f, _ in ends))

@@ -18,11 +18,13 @@ def rival(pid):
 
 
 def pair(a=None, b=None):
-    """The two players of an address. One player alone gets the most-played opponent."""
+    """The two players of an address. One player alone, or with someone from the other tour, gets the most-played opponent."""
     if a and not b and queries.player(a):
         b = rival(a)
     elif b and not a and queries.player(b):
         a = rival(b)
+    elif a and b and a[0] != b[0] and queries.player(a) and queries.player(b):
+        b = rival(a) or b
     return (a, b) if a or b else GREAT[0]
 
 
@@ -54,6 +56,12 @@ def side(p, wins, cls):
                      html.Div(wins, className="hh-score")], className=f"hh-side {cls}")
 
 
+def unranked(p):
+    """Were the best years over before there were ranking lists? Then the lists say little about this player."""
+    first = charts.LISTS[p["tour"]]
+    return (p["first_season"] or first) < first and (not p["elo_peak_date"] or p["elo_peak_date"].year < first)
+
+
 def tale(pa, pb):
     """Career numbers of both, best on the brighter side."""
     rows = []
@@ -64,26 +72,29 @@ def tale(pa, pb):
             rows.append((label, show(x) if x or x == 0 else "–", show(y) if y or y == 0 else "–", better))
 
     def weeks(p):
-        return next((w["n"] for w in queries.weeks_at_top(p["tour"], 200) if w["player_id"] == p["player_id"]), 0)
+        return next((w["official"] for w in queries.weeks_at_top(p["tour"]) if w["player_id"] == p["player_id"]), 0)
 
     def share(p):
         return 100 * p["wins"] / (p["wins"] + p["losses"]) if p["wins"] + p["losses"] else None
     add("Born", pa["dob"], pb["dob"], ui.day, plain=True)
     add("Height", pa["height"], pb["height"], lambda x: f"{x} cm", plain=True)
-    add("Best ranking", pa["best_rank"], pb["best_rank"], low=True)
-    add("Weeks at No. 1", weeks(pa), weeks(pb))
+    if not unranked(pa) and not unranked(pb):
+        add("Best ranking", pa["best_rank"], pb["best_rank"], low=True)
+        add("Weeks at No. 1", weeks(pa), weeks(pb))
     add("Grand Slams", pa["slams"], pb["slams"])
     add("Titles", pa["titles"], pb["titles"])
     add("Matches won", share(pa), share(pb), ui.pct)
-    add("Latest Elo rating", pa["elo"], pb["elo"], "{:,}".format)
-    add("Best Elo rating", pa["elo_peak"], pb["elo_peak"], "{:,}".format)
-    return rows
+    add("Latest Elo rating", pa["elo"], pb["elo"])
+    add("Best Elo rating", pa["elo_peak"], pb["elo_peak"])
+    early = [p["name"] for p in (pa, pb) if unranked(p)]
+    note = f" Rankings are left out: the lists began in {charts.LISTS[pa['tour']]}, after the best years of {' and '.join(early)}." if early else " Rankings are from the official lists, to 8 June 2026." if pa["rank_now"] or pb["rank_now"] else ""
+    return rows, f"The better number is in colour.{note}"
 
 
 def chance_card(pa, pb):
     """The chance from the ratings, first as a share of 100 matches, then by surface."""
     a, b, na, nb = pa["player_id"], pb["player_id"], pa["name"], pb["name"]
-    even = queries.win_chance(a, b) if a[0] == b[0] else None
+    even = queries.win_chance(a, b)
     if even is None:
         return None
     n = round(100 * even)
@@ -111,7 +122,7 @@ def meetings_table(f, a, b):
         if r["status"] != "W/O":
             x, y = x + bool(r["won"]), y + (not r["won"])
         event = dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"]
-        rows.append({"d": ui.day(r["day"]), "e": event, "s": r["surface"], "r": r["round"], "w": html.Span(a if r["won"] else b, className=f"hh-won {'a' if r['won'] else 'b'}"), "c": r["score"], "n": f"{x}-{y}",
+        rows.append({"d": ui.day(r["day"]), "e": [event, html.Span("".join(f", {x}" for x in (r["round"], r["surface"].lower() if isinstance(r["surface"], str) else None) if isinstance(x, str)), className="hh-more")], "s": r["surface"], "r": r["round"], "w": html.Span(a if r["won"] else b, className=f"hh-won {'a' if r['won'] else 'b'}"), "c": r["score"], "n": f"{x}-{y}",
                      "t": f"{int(r['minutes']) // 60}:{int(r['minutes']) % 60:02d}" if r["minutes"] == r["minutes"] and r["minutes"] else ""})
     return html.Div(ui.table({"d": "Date", "e": "Tournament", "s": "Surface", "r": "Round", "w": "Winner", "c": "Score", "n": "Balance", "t": "Time"}, rows[::-1], numeric=("t", "n")), className="tall hh-meetings")
 
@@ -132,22 +143,27 @@ def other_rivalries(a, b):
     return ui.card(html.H2("Great rivalries"), html.Ul([link(x, y) for x, y in GREAT if {x, y} != {a, b} and x in known and y in known], className="hh-great"), wide=True)
 
 
-def pickers(a, b, both):
+def pickers(a, b, both, asked):
+    """A box that is drawn again with the same player loses its name. So it is made anew when the other player or the kind of address changes."""
     swap = dcc.Link(html.Span("Swap"), href=ui.url("/h2h", a=b, b=a), className="hh-swap", title="Swap the two sides") if both else html.Span()
-    return html.Div([ui.field("Player", ui.player_picker("h2h-a", a), "wide"), swap, ui.field("Opponent", ui.player_picker("h2h-b", b), "wide")], id="hh-pick", className="hh-pick", role="group")
+    left, right = ui.field("Player", ui.player_picker("h2h-a", a), "wide"), ui.field("Opponent", ui.player_picker("h2h-b", b), "wide")
+    left.key, right.key = f"beside {b} {asked}", f"beside {a} {asked}"
+    return html.Div([left, swap, right], id="hh-pick", className="hh-pick", role="group")
 
 
 def layout(a=None, b=None, **_):
-    return page(*pair(a, b))
+    two = pair(a, b)
+    return page(*two, None if two == (a, b) else (a, b))
 
 
 @queries.cached(keep=6)
-def page(a, b):
+def page(a, b, asked):
+    """asked: the address, if it does not name these two players."""
     pa, pb = queries.player(a), queries.player(b) if b else None
     head = ui.heading("Head to Head", "Every meeting of two players, and who the ratings would favour today.")
     go_to = dcc.Location(id="h2h-go", refresh="callback-nav")
-    both = bool(pa and pb and a != b)
-    pick = pickers(a if pa else None, b if pb else None, both)
+    both = bool(pa and pb and a != b and a[0] == b[0])
+    pick = pickers(a if pa else None, b if pb else None, both, asked)
     if not both:
         return html.Div([head, html.Section([pick, html.P("Choose two different players.")], className="card hh-board"), other_rivalries(None, None), go_to], className="stack hh-page")
     na, nb = pa["name"], pb["name"]
@@ -164,7 +180,8 @@ def page(a, b):
         story = [f"{n} meeting{'s' if n > 1 else ''} {when}. ", html.Strong(na if last.won else nb), f" won {'the last one' if n > 1 else 'it'}{f' {last.score}' if isinstance(last.score, str) else ''} ({last.event}, {last.day:%B %Y})."]
     else:
         story = [f"{na} and {nb} have never played each other in this database."]
-    board = html.Section([pick, html.Div([side(pa, w, "a"), side(pb, n - w, "b")], className="hh-sides"), bar(w, n - w, "hh-bar big") if n else None, html.P(story, className="hh-story")], className="card hh-board")
+    note = html.P(f"Men and women have separate tours. Here is {na} against {'his' if a[0] == 'M' else 'her'} main rival.", className="hh-note", role="status") if asked and all(asked) else None
+    board = html.Section([pick, note, html.Div([side(pa, w, "a"), side(pb, n - w, "b")], className="hh-sides"), bar(w, n - w, "hh-bar big") if n else None, html.P(story, className="hh-story")], className="card hh-board")
 
     cards, listed = [], 0
     if n:
@@ -180,7 +197,8 @@ def page(a, b):
     if n > 1:
         cards.append(ui.card(html.H2("The rivalry over time"), html.P("Matches ahead after every meeting. Each dot is a match, in the colour of its winner.", className="note top"),
                              ui.graph(figure=charts.lead(f, na, nb), style={"height": "380px"}), wide=True))
-    cards.append(ui.card(html.H2("Careers side by side"), tape(tale(pa, pb), na, nb), html.P("The better number is in colour.", className="note")))
+    numbers, about = tale(pa, pb)
+    cards.append(ui.card(html.H2("Careers side by side"), tape(numbers, na, nb), html.P(about, className="note")))
     if n:
         ta = metrics.total_rates(real)
         if ta["ace_pct"] == ta["ace_pct"]:
@@ -191,9 +209,11 @@ def page(a, b):
                 return f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k])
             rows = [(label, show(ta, k), show(tb, k), 0 if show(ta, k) == show(tb, k) or ta[k] != ta[k] or tb[k] != tb[k] else 1 if (ta[k] > tb[k]) == up else -1) for k, (label, _, up) in metrics.RATES.items()]
             cards.append(ui.card(html.H2("Statistics in their meetings"), tape(rows, na, nb), html.P(f"From the {int((real.svpt.fillna(0) > 0).sum())} meetings with statistics.", className="note")))
-    elo = charts.elo_lines({na: queries.career(a), nb: queries.career(b)})
+    elo, half = charts.elo_lines({na: queries.career(a), nb: queries.career(b)}), len(cards) - (n > 1)
     if elo:
-        cards.append(ui.card(html.H2("Elo ratings over time"), ui.graph(figure=elo, style={"height": "380px"}), html.P(["Strength after every match. ", dcc.Link("How Elo works", href="/elo")], className="note"), wide=(len(cards) - (n > 1)) % 2 == 0))
+        cards.append(ui.card(html.H2("Elo ratings over time"), ui.graph(figure=elo, style={"height": "380px"}), html.P(["Strength after every match. ", dcc.Link("How Elo works", href="/elo")], className="note"), wide=half % 2 == 0))
+    elif half % 2:
+        cards[-1].className = "card wide"
     if len(f) > listed:
         cards.append(ui.card(html.H2("Every meeting"), meetings_table(f, na, nb), wide=True))
     cards.append(other_rivalries(a, b))
@@ -202,11 +222,8 @@ def page(a, b):
 
 @callback(Output("h2h-go", "href"), Input(ui.pick("h2h-a"), "value"), Input(ui.pick("h2h-b"), "value"), State("_pages_location", "search"), prevent_initial_call=True)
 def go(a, b, search):
-    if a and b and a[0] != b[0]:        # someone from the other tour: bring the opponent that player met most
-        if dash.ctx.triggered_id == ui.pick("h2h-b"):
-            a = rival(b) or a
-        else:
-            b = rival(a) or b
+    if a and b and a[0] != b[0] and dash.ctx.triggered_id == ui.pick("h2h-b"):
+        a, b = b, a         # someone from the other tour comes first, and the page finds the main rival
     new = ui.url("/h2h", a=a, b=b)
     return dash.no_update if not a or not b or new.endswith(search or "?") else new
 

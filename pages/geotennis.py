@@ -7,11 +7,14 @@ from tennisvis.charts import map as maps  # noqa: F401  (registers the data of t
 dash.register_page(__name__, name="GeoTennis", title="GeoTennis: where the Top 100 come from | TennisVis")
 
 
-def layout(**_):
+def layout(tour="M", view="place", region=None, date=None, **_):
+    """The map writes these four into the address itself, and knows which regions and dates there are."""
+    tour = tour if tour in ui.TOUR_NAMES else "M"
+    view = "country" if tour == "W" or view == "country" else "place"
     return html.Div([
         ui.heading("GeoTennis", "Where the Top 100 come from, and how that has changed."),
-        ui.filters(ui.tour_switch("geo-tour"), ui.field("Show", dcc.RadioItems(id="geo-view", options=views("M"), value="place", inline=True, className="switch"), "auto")),
-        html.Section(ui.live("map", feeds.url("map", tour="M"), height=600, id="geo-map", label="Map of the Top 100 at any date", **{"data-view": "place"}), className="card geo-map"),
+        ui.filters(ui.tour_switch("geo-tour", tour), ui.field("Show", dcc.RadioItems(id="geo-view", options=views(tour), value=view, inline=True, className="switch"), "auto")),
+        html.Section(ui.live("map", feeds.url("map", tour=tour), height=600, id="geo-map", label="Map of the Top 100 at any date", **{"data-view": view, "data-region": region, "data-date": date}), className="card geo-map"),
         html.Div([ui.card(html.H2("Countries with most players"), html.P("At the date of the map. Choose a country to see it there.", className="note top"),
                           ui.live("map-bars", data={}, height=444, label="Countries with most players in the Top 100 at the date of the map")),
                   ui.card(html.H2("The leading countries over time"), html.P("Their places in the Top 100, smoothed over a year. The line marks the date of the map.", className="note top"),

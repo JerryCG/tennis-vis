@@ -12,6 +12,8 @@
   --hh-arrows: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8.5h15M15 4.5l4 4-4 4M20 15.5H5M9 11.5l-4 4 4 4'/%3E%3C/svg%3E"); }
 .hh-swap:hover::before { rotate: 180deg; }
 
+.hh-note { margin: 14px 0 0; font-size: 17px; color: var(--ink); }
+
 .hh-sides { display: grid; grid-template-columns: 1fr 1fr; margin-top: clamp(18px, 2.2vw, 34px); }
 .hh-side { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(12px, 1.5vw, 24px); min-width: 0; }
 .hh-side.a { padding-right: clamp(14px, 2.4vw, 40px); } .hh-side.b { padding-left: clamp(14px, 2.4vw, 40px); border-left: 2px solid var(--line); }
@@ -65,6 +67,7 @@
 .hh-tape td.better { font-weight: 800; color: var(--s1); }
 .hh-tape td.better:last-child { color: var(--s2); }
 
+.hh-more { display: none; }     /* round and surface, on a phone only */
 .hh-won { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
 .hh-won::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--side); }
 
@@ -102,6 +105,7 @@
   /* the list of meetings: two lines each instead of eight columns */
   .hh-meetings .scroll { overflow: visible; } .hh-meetings thead { display: none; }
   .hh-meetings table, .hh-meetings tbody { display: block; }
+  .hh-more { display: inline; color: var(--muted); }
   .hh-meetings tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
   .hh-meetings table.data td { display: block; padding: 0; border: 0; white-space: normal; background: none !important; }
   .hh-meetings td:nth-child(5) { grid-area: 1 / 1; } .hh-meetings td:nth-child(6) { grid-area: 1 / 2; text-align: right; }

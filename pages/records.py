@@ -5,7 +5,7 @@ from tennisvis import metrics, queries, ui
 
 dash.register_page(__name__, name="Records Search", title="Records Search: any match of any player | TennisVis")
 PAGE = 50
-ROUNDS = {"F": "Final", "SF": "Semifinal", "QF": "Quarterfinal", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "RR": "Round robin", "BR": "Bronze medal"}
+ROUNDS = {"F": "Final", "SF": "Semifinal", "QF": "Quarterfinal", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "RR": "Round robin", "BR": "Third place"}
 EVENTS = {**queries.EVENT_GROUPS, **{s: s for s in queries.SLAMS}}
 OPPONENTS = [(k, {"Big2": "Big 2 (Djokovic, Nadal)", "Big3": "Big 3 (with Federer)", "Big4": "Big 4 (with Murray)"}[k]) for k in queries.GROUPS] + [(k, f"Top {n} opponents") for k, n in queries.TOPS.items()]
 RESULTS = {"Win": "Won", "Lose": "Lost", "Tie-break Win": "Won a deciding tie-break", "Tie-break Lose": "Lost a deciding tie-break"}
@@ -32,10 +32,10 @@ def form(player="M104925", opponent=None, event=None, surface=None, round=None, 
     named = EVENTS | ({event: event} if event and event not in EVENTS else {})
     return [
         group("Players", ui.field("Player", ui.player_picker("rec", player), "wide"), ui.field("Opponent", ui.player_picker("rec-opp", opponent, placeholder="All opponents", extra=OPPONENTS), "wide")),
-        group("Tournament", ui.field("Tournament", dcc.Dropdown(id="rec-event", options=[{"label": v, "value": k} for k, v in named.items()], value=event, placeholder="All tournaments")),
+        group("Tournament", ui.field("Tournament", dcc.Dropdown(id="rec-event", options=[{"label": v, "value": k} for k, v in named.items()], value=event, placeholder="All tournaments", maxHeight=400)),
               ui.field("Level", ui.choice("rec-level", {"tour": "Tour level", "all": "All, with ITF and qualifying"}, level, clearable=False)),
               ui.field("Surface", ui.choice("rec-surface", ["Hard", "Clay", "Grass", "Carpet"], surface, "All surfaces")),
-              ui.field("Round", ui.choice("rec-round", ROUNDS, round, "All rounds"))),
+              ui.field("Round", ui.choice("rec-round", ROUNDS, round, "All rounds", maxHeight=400))),
         group("Matches", ui.field("Result", ui.choice("rec-result", RESULTS, result, "All results")), ui.field("Longest streak", ui.choice("rec-streak", STREAKS, streak, "None")),
               ui.field("Dates", dcc.DatePickerRange(id="rec-dates", start_date=start, end_date=end, clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="Start", end_date_placeholder_text="End"), "wide")),
     ]
@@ -56,7 +56,7 @@ def layout(player="M104925", opponent=None, event=None, surface=None, round=None
                       html.Div([dcc.RadioItems(id="rec-columns", options=[{"label": "Main columns", "value": "lite"}, {"label": "All statistics", "value": "all"}], value="lite", inline=True, className="switch"),
                                 html.Button("Copy link", id="rec-copy", className="plain", n_clicks=0, title="Copy the address of this search"), html.Button("Download CSV", id="rec-csv", className="plain", n_clicks=0)], className="rec-tools")], className="pager rec-pager"),
             dcc.Store(id="rec-page", data=0), dcc.Store(id="rec-url"), dcc.Download(id="rec-file"), html.Div(id="rec-table"),
-            html.P("Scores are written from the winner's side. Older matches show the first day of the tournament, because their own date is not known. Walkovers are listed but not counted.", className="note"),
+            html.P("Scores are written from the winner's side. “From” and a date is the first day of the tournament, because the day of most matches is not known. The filter for dates and the years use it too. Walkovers are listed but not counted.", className="note"),
         ], className="card rec-list"),
     ], className="stack")
 
@@ -113,7 +113,7 @@ def sentence(pid, opponent, surface, event, round_, result, streak, start, end, 
     if opponent:
         parts.append({"Big2": "against Djokovic and Nadal", "Big3": "against the Big 3", "Big4": "against the Big 4"}.get(opponent) or (f"against the Top {queries.TOPS[opponent]}" if opponent in queries.TOPS else f"v {(queries.player(opponent) or {'name': 'Unknown'})['name']}"))
     if round_:
-        parts.append({"F": "in finals", "SF": "in semifinals", "QF": "in quarterfinals", "RR": "in round robin", "BR": "for the bronze medal"}.get(round_) or f"in the {ROUNDS.get(round_, round_).lower()}")
+        parts.append({"F": "in finals", "SF": "in semifinals", "QF": "in quarterfinals", "RR": "in round robin", "BR": "for third place"}.get(round_) or f"in the {ROUNDS.get(round_, round_).lower()}")
     if event:
         parts.append({"GS": "at Grand Slams", "1000": "at 1000 events", "Finals": "at the Tour Finals", "500": "at 500 events", "250": "at 250 events", "Team": "in team events"}.get(event) or (f"at the {event}" if event in ("Olympics", "US Open", "Australian Open") else f"at {event}"))
     if surface:
@@ -124,7 +124,7 @@ def sentence(pid, opponent, surface, event, round_, result, streak, start, end, 
     if start and end and str(start)[5:10] == "01-01" and str(end)[:10] == f"{str(start)[:4]}-12-31":
         parts.append(f"in {str(start)[:4]}")
     elif start or end:
-        parts.append(f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}")
+        parts.append(f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}")
     return " ".join(parts) + (", all levels" if level == "all" else "")
 
 
@@ -150,14 +150,26 @@ def by_year(f):
                      html.Div(out, className="rec-years" + (" many" if len(years) > 26 else ""), style={"--up": up, "--down": down})], className="rec-chart")
 
 
+def nothing(f, pid, *filters):
+    """Why there is no answer, and what to do about it."""
+    if not f.empty:
+        return "Only walkovers fit these filters."
+    name, others = queries.player(pid)["name"], len(queries.career(pid))
+    if not others:
+        return f"No matches of {name} are in the data."
+    if not any(filters[:-1]):       # only the level is left
+        return f"{name} has no matches at tour level. To see the {others:,} at lower levels, set Level to “All, with ITF and qualifying”."
+    return "No matches fit these filters. Remove one, or reset them all."
+
+
 def summary(f, chosen):
     real = f[f.status != "W/O"]
     head = html.H2(sentence(*chosen))
     if real.empty:
-        return [head, html.P("No matches fit these filters. Remove one, or reset them all." if f.empty else "Only walkovers fit these filters.", className="rec-none")]
+        return [head, html.P(nothing(f, *chosen), className="rec-none")]
     won, lost = int(real.won.sum()), int((~real.won).sum())
     walk, share = len(f) - len(real), 100 * won / (won + lost)
-    small = [("Titles", int((f.won & (f["round"] == "F") & (f.tier != "D")).sum())), ("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
+    small = [("Titles", len(set(f.event_id[f.won & (f["round"] == "F")]) & {t["event_id"] for t in queries.titles_of(chosen[0])})), ("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
              ("Average time", f"{int(real.minutes.mean()) // 60}h {int(real.minutes.mean()) % 60:02d}m" if real.minutes.notna().any() else "–")]
     numbers = html.Div([
         html.Div([html.Div([html.Div(f"{len(real):,}", className="rec-big"), html.Div("match" if len(real) == 1 else "matches")]), html.Div([html.Div(ui.record(won, lost), className="rec-big"), html.Div(f"won-lost, {ui.pct(share)} won")])], className="rec-top"),
@@ -170,8 +182,9 @@ def summary(f, chosen):
 @callback(Output("rec-table", "children"), Output("rec-summary", "children"), Output("rec-where", "children"), Output("rec-prev", "disabled"), Output("rec-next", "disabled"),
           Input("rec-page", "data"), Input("rec-columns", "value"), *WATCHED)
 def search(page, columns, *chosen):
+    empty = html.Div(className="rec-empty")     # hides the whole table (page-records.css)
     if not chosen[0]:
-        return None, html.P("Choose a player to start.", className="rec-none"), "", True, True
+        return empty, html.P("Choose a player to start.", className="rec-none"), "", True, True
     f = queries.records(*chosen)
     n = len(f)
     page = min(page or 0, max(0, (n - 1) // PAGE))
@@ -180,14 +193,14 @@ def search(page, columns, *chosen):
         part = metrics.with_rates(part)
     rows = []
     for i, r in enumerate(part.to_dict("records"), page * PAGE + 1):
-        rows.append({"i": i, "day": ui.day(r["day"]), "event": dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"],
+        rows.append({"i": i, "day": ui.day(r["played"]) or f"from {ui.day(r['start'])}", "event": dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"],
                      "surface": r["surface"], "round": r["round"], "wl": html.Span("Won" if r["won"] else "Lost", className="rec-wl w" if r["won"] else "rec-wl l"), "opp": html.Span([ui.flag(r["opp_ioc"]), ui.player_link(r["opp_id"], r["opp_name"])]),
                      "opp_rank": show(r["opp_rank"], ""), "rank": show(r["rank"], ""), "score": r["score"], "time": clock(r["minutes"])}
                     | ({k: show(r[k], k) for k in metrics.RATES} if columns == "all" else {}))
     where = f"{page * PAGE + 1:,} to {page * PAGE + len(part):,} of {n:,}, newest first" if n else "No matches"
-    table = html.Div(ui.table(FULL if columns == "all" else LITE, rows, numeric=NUMBERS), className="rec-full" if columns == "all" else "rec-lite") if n else None
+    table = html.Div(ui.table(FULL if columns == "all" else LITE, rows, numeric=NUMBERS), className="rec-full" if columns == "all" else "rec-lite") if n else empty
     if n and columns == "all" and part[list(metrics.RATES)].isna().all(axis=None):
-        table = [html.P("These matches have no serve and return statistics. They start in 1991 for men and in 2003 for women.", className="note top"), table]
+        table = [html.P("These matches have no serve and return statistics. For men they start in 1991. For women they cover part of the matches from 2003, and most from 2007.", className="note top"), table]
     return table, summary(f, chosen), where, page == 0, (page + 1) * PAGE >= n
 
 
@@ -197,8 +210,8 @@ def download(clicks, *chosen):
         raise dash.exceptions.PreventUpdate
     f = metrics.with_rates(queries.records(*chosen))
     name = queries.player(chosen[0])["name"]
-    keep = ["day", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES]
-    return dcc.send_data_frame(f[keep].rename(columns={"day": "date", "opp_name": "opponent"}).to_csv, f"tennisvis {name}.csv", index=False, float_format="%.4g", date_format="%Y-%m-%d")
+    keep = ["played", "start", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES]
+    return dcc.send_data_frame(f[keep].rename(columns={"played": "date", "start": "tournament_start", "opp_name": "opponent"}).to_csv, f"tennisvis {name}.csv", index=False, float_format="%.4g", date_format="%Y-%m-%d")
 
 
 # The address follows the filters, so a search can be shared, reloaded, and found again with the back button.

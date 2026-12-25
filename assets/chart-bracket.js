@@ -8,8 +8,8 @@
   const HEAD = 36, STEP = 82, FONT = '600 16px "Source Sans 3", sans-serif', mouse = matchMedia('(hover: hover)');
   const svg = (tag, cls) => { const e = document.createElementNS(NS, tag); e.setAttribute('class', cls); return e; };
   const time = m => `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`;
-  /* Felix Auger Aliassime, F. Auger Aliassime, Auger Aliassime, F. A. Aliassime */
-  const forms = name => { const [a, ...b] = name.split(' '), z = b[b.length - 1]; return b.length ? [name, `${a[0]}. ${b.join(' ')}`, b.join(' '), [a, ...b.slice(0, -1)].map(x => x[0] + '.').join(' ') + ' ' + z] : [name]; };
+  /* Felix Auger Aliassime, F. Auger Aliassime, Auger Aliassime. Juan Carlos Ferrero, J. C. Ferrero, Ferrero. n: how many of the words are first names */
+  const forms = (name, n) => { const w = name.split(' '), family = w.slice(n).join(' '); return n ? [name, w.slice(0, n).map(x => /^M(rs|me|iss)$/.test(x) ? x : x[0] + '.').join(' ') + ' ' + family, family] : [name]; };
 
   TV.chart('bracket', el => {
     const strip = TV.el('div', 'tn-strip'), thumb = TV.el('i', 'tn-thumb'), say = TV.el('p', 'tn-say'), box = TV.el('div', 'tn-scroll'), field = TV.el('div', 'tn-field');
@@ -18,7 +18,7 @@
     const wires = svg('svg', 'tn-wires'), lines = svg('path', 'tn-lines'), best = svg('path', 'tn-best'), glow = svg('path', 'tn-glow');
     wires.append(lines, best, glow); box.append(field); el.append(strip, say, box);
     let M = [], P = [], R = 0, buttons = [], heads = [], tables = [], view = 4, col = 0, gap = 44, wide = 0, y = [], width = 0, high = 64;
-    let at = 0, raf = 0, idle = 0, moving = false, hold = -1, holdY = 0, shift = 0, lit = -1, pinned = -1, drawn = false, trace;
+    let at = 0, raf = 0, idle = 0, moving = false, hold = -1, holdY = 0, shift = 0, lit = -1, pinned = -1, wait = 0, drawn = false, trace;
 
     /* rows for every first round: matches without earlier ones in view take the next free row, the others the middle of theirs */
     function arrange() {
@@ -46,14 +46,15 @@
         const why = !won && { RET: 'ret.', 'W/O': 'walkover', DEF: 'default' }[m.status]; if (why) s.append(TV.el('span', 'tn-why', why));
         const tick = TV.el('span', 'tn-tick'); tick.setAttribute('role', 'img'); if (won) tick.setAttribute('aria-label', 'won');
         s.append(score, tick); d.append(s);
-        return { s, name, who, used: 17 + 28 + 8 + sets.length * 18 + 16 + (who.mark ? 10 + 8 * String(who.mark).length : 0) + (why ? 12 + 7 * why.length : 0) };
+        return { s, name, who, sets: sets.length, used: 17 + 28 + 8 + 16 + (who.mark ? 10 + 8 * String(who.mark).length : 0) + (why ? 12 + 7 * why.length : 0) };
       });
       return d;
     }
 
     function build(d) {
       R = d.rounds.length; pinned = lit = -1; drawn = false;
-      P = d.players.map(p => ({ id: p[0], name: p[1], ioc: p[2], mark: p[3], all: [] }));
+      P = d.players.map(p => ({ id: p[0], name: p[1], ioc: p[2], mark: p[3], forms: forms(p[1], p[4]), all: [] }));
+      const same = new Map(); P.forEach(({ forms: f }) => same.set(f[2], (same.get(f[2]) || 0) + 1)); P.forEach(({ forms: f }) => { if (same.get(f[2]) > 1) f.length = Math.min(f.length, 2); });       // Serena and Venus keep their initials
       M = d.matches.map(m => ({ r: m[0], up: m[1], p: m[2], win: m[3], score: m[4], status: m[5], minutes: m[6], chance: m[7], kids: [] }));
       M.forEach((m, i) => { if (m.up >= 0) M[m.up].kids.push(i); m.p.forEach(p => P[p].all.push(i)); });
       heads = d.rounds.map(r => TV.el('h3', 'tn-round', r[1]));
@@ -74,15 +75,15 @@
       width = box.clientWidth; if (!width) return;
       const fit = width >= 1060 ? 4 : width >= 760 ? 3 : width >= 520 ? 2 : 1;
       view = Math.min(fit, R); gap = view === 1 ? 26 : 38;
-      col = view === 1 && R > 1 ? Math.round(width * .89) : Math.min(480, Math.floor((width + gap) / view)); wide = col - gap;
+      const digit = view === 1 ? 16 : 18; field.style.setProperty('--digit', digit + 'px');
+      col = view === 1 && R > 1 ? Math.round(width * .91) : Math.min(480, Math.floor((width + gap) / view)); wide = col - gap;
       field.style.width = view === 1 ? `${(R - 1) * col + width}px` : `${R * col - gap}px`;
       field.style.setProperty('--wide', wide + 'px');
       heads.forEach((h, i) => { h.style.transform = `translateX(${i * col}px)`; });
       pen.font = FONT;
-      M.forEach(m => m.sides.forEach(({ name, who, used }) => {
-        const all = forms(who.name), text = all.find(t => pen.measureText(t).width <= wide - used - 2) || all[all.length - 1];
-        if (name.textContent !== text) name.textContent = text;
-      }));
+      P.forEach(p => { p.room = wide; }); M.forEach(m => m.sides.forEach(({ who, used, sets }) => { who.room = Math.min(who.room, wide - used - sets * digit - 2); }));       // one form for the whole draw: the one that fits everywhere
+      P.forEach(p => { p.text = p.forms.find(t => pen.measureText(t).width <= p.room); p.size = p.text ? '' : '14px'; p.text = p.text || p.forms[p.forms.length - 1]; });
+      M.forEach(m => m.sides.forEach(({ name, who }) => { if (name.textContent !== who.text) name.textContent = who.text; name.style.fontSize = who.size; }));
       strip.hidden = R <= view; strip.classList.toggle('small', width / R < 118); strip.style.setProperty('--view', view);
       high = M.length ? M[0].el.offsetHeight || 64 : 64;
       box.scrollLeft = Math.min(from, last()) * col; at = Math.min(from, last()); paint(at); settle();
@@ -138,6 +139,7 @@
     const frame = () => { raf = 0; at = Math.min(R - 1, Math.max(0, box.scrollLeft / col)); paint(at); };
     box.addEventListener('scroll', () => {
       if (Math.abs(box.scrollLeft / col - at) < .002) return;
+      TV.tip.hide();
       if (!moving) {
         moving = true; document.documentElement.style.overflowAnchor = 'none';
         const top = field.getBoundingClientRect().top;
@@ -150,7 +152,10 @@
       if (!raf) raf = requestAnimationFrame(frame);
       clearTimeout(idle); idle = setTimeout(done, 180);
     }, { passive: true });
-    const done = () => { if (raf) { cancelAnimationFrame(raf); frame(); } settle(); };
+    const done = () => {
+      if (raf) { cancelAnimationFrame(raf); frame(); } settle();
+      const r = Math.round(at); if (pinned >= 0 && !P[pinned].all.some(i => M[i].r >= r && M[i].r < r + view)) light(pinned = -1);       // not in these rounds any more
+    };
     box.addEventListener('scrollend', done);
 
     /* one player's way through the draw */
@@ -187,25 +192,27 @@
       const h = document.querySelector('.tv-tip').offsetHeight;
       if (b.bottom + h + 14 > innerHeight) tip({ clientX: x, clientY: b.top - h - 22 }, s);
     };
-    field.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const s = sideOf(e); light(s ? +s.dataset.p : pinned); });
+    /* The mouse has to rest on a player before the draw follows them, so crossing the draw changes nothing. A click holds the player. */
+    const soon = (p, ms) => { clearTimeout(wait); if (pinned < 0 && p !== lit) wait = setTimeout(() => light(p), ms); };
+    field.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse') return; const s = sideOf(e); if (s) soon(+s.dataset.p, 150); else soon(-1, 350); });
     field.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse') return; const s = sideOf(e); if (s) tip(e, s); else TV.tip.hide(); });
-    field.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; light(pinned); TV.tip.hide(); });
-    field.addEventListener('click', e => { if (e.target.closest('a')) return; const s = sideOf(e), p = s ? +s.dataset.p : -1; pinned = p === pinned ? -1 : p; light(pinned); if (!s || pinned < 0) TV.tip.hide(); else if (e.pointerType === 'mouse') tip(e, s); else beside(s); });
+    field.addEventListener('pointerleave', e => { if (e.pointerType !== 'mouse') return; soon(-1, 150); TV.tip.hide(); });
+    field.addEventListener('click', e => { if (e.target.closest('a')) return; clearTimeout(wait); const s = sideOf(e), p = s ? +s.dataset.p : -1; pinned = p === pinned ? -1 : p; light(pinned); if (!s || pinned < 0) TV.tip.hide(); else if (e.pointerType === 'mouse') tip(e, s); else beside(s); });
     field.addEventListener('focusin', e => { const s = sideOf(e); if (s) light(+s.dataset.p); });
     field.addEventListener('focusout', () => light(pinned));
 
     const eye = new IntersectionObserver(([x]) => { if (x.isIntersecting && !drawn) { drawn = true; run(best, 900); } }, { rootMargin: '0px 0px -25% 0px' });
     return {
       update(d, first) {
-        light(-1); key = d.rounds.map(r => r[0]); full = d.rounds.map(r => r[1]);
+        clearTimeout(wait); light(-1); key = d.rounds.map(r => r[0]); full = d.rounds.map(r => r[1]);
         build(d);
         if (!first && !TV.reduced()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
         const w = box.clientWidth; measure(w >= 760 ? R : Math.max(0, R - 3));
-        if (first) document.fonts.ready.then(() => measure(at));
+        if (first) document.fonts.load(FONT).then(() => measure(at), () => {});
         eye.disconnect(); eye.observe(box);
       },
       resize() { if (box.clientWidth !== width) measure(Math.round(at)); },
-      destroy() { cancelAnimationFrame(raf); clearTimeout(idle); eye.disconnect(); if (trace) trace.cancel(); document.documentElement.style.overflowAnchor = ''; },
+      destroy() { cancelAnimationFrame(raf); clearTimeout(idle); clearTimeout(wait); eye.disconnect(); if (trace) trace.cancel(); document.documentElement.style.overflowAnchor = ''; },
     };
   });
 })();

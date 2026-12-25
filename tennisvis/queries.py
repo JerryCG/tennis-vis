@@ -62,15 +62,14 @@ def _marks(values):
 
 @cached
 def search(text="", tour=None, limit=40):
-    """Players whose name contains every typed word, best known first. Accents do not matter."""
-    words = text.replace("-", " ").split()
-    where = ["strip_accents(lower(replace(name,'-',' '))) like '%' || strip_accents(lower(?)) || '%'" for _ in words]
-    params = list(words)
-    if tour:
-        where.append("tour=?")
-        params.append(tour)
-    return db.rows(f"select player_id, tour, name, ioc, first_season, last_season, dob from players {'where ' + ' and '.join(where) if where else ''} "
-                   f"order by weight desc nulls last, name limit {int(limit)}", *params)
+    """Players whose name contains every typed word. Accents do not matter. First those with a name that begins with each word, the best known on top,
+    where a whole name counts ten times: "wu" finds Yibing Wu before Bart Wuyts, and "will" still finds Serena Williams before a Will nobody knows."""
+    words = text.replace("-", " ").split() or [""]
+    has = ["contains(n, strip_accents(lower(?)))" for _ in words]
+    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season, dob from (select *, ' ' || strip_accents(lower(replace(name,'-',' '))) || ' ' n from players)
+        where {" and ".join([*has, "(?::text is null or tour=?)"])}
+        order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name limit ?""",
+                   *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
 
 
 @cached
@@ -138,18 +137,19 @@ def ranking(tour, day, top=100):
 
 
 @cached
-def weeks_at_top(tour, limit=20):
-    """Weeks at No. 1, 1973 (men) or 1987 (women) onwards. Early lists were not weekly, so a list counts
-    until the next one. The rankings were frozen from 23 March to 9 August (women) or 23 August (men) 2020."""
+def weeks_at_top(tour):
+    """Weeks at No. 1, from 1973 (men) or 1987 (women): `official` ones, and those `guess`ed from estimated lists. Early lists were not weekly, so a list
+    counts until the next one. The rankings were frozen from 23 March to 9 August (women) or 23 August (men) 2020."""
     thaw = dt.date(2020, 8, 24) if tour == "M" else dt.date(2020, 8, 10)
-    return db.rows("""with lists as (select date, lead(date) over(order by date) until from
-              (select distinct date from top where tour=? union select distinct date from estimates where tour=?)),
+    return db.rows("""with lists as (select date, false est from top where tour=? group by 1 union all select date, true from estimates where tour=? group by 1),
+            spans as (select date, est, coalesce(lead(date) over(order by date), date+7) until from lists),
             leaders as (select player_id, date from top where tour=? and rank=1 union all select player_id, date from estimates where tour=? and rank=1),
-            spans as (select player_id, date, (coalesce(until, date+7)-date)/7.0
+            led as (select player_id, date, est, (until-date)/7.0
               - case when date<=date '2020-03-23' and until>date '2020-03-23' then (least(until, ?)-date '2020-03-23')/7.0
-                     when date>date '2020-03-23' and date<? then (least(until, ?)-date)/7.0 else 0 end led from leaders join lists using(date))
-        select player_id, p.name, p.ioc, round(sum(led))::int n, min(date) since, max(date) until from spans join players p using(player_id)
-        group by 1,2,3 having n>0 order by n desc limit ?""", tour, tour, tour, tour, thaw, thaw, thaw, limit)
+                     when date>date '2020-03-23' and date<? then (least(until, ?)-date)/7.0 else 0 end n from leaders join spans using(date))
+        select player_id, p.name, p.ioc, coalesce(round(sum(n) filter(not est)), 0)::int official, coalesce(round(sum(n) filter(est)), 0)::int guess,
+          official + guess n, min(date) since, max(date) until from led join players p using(player_id) group by 1,2,3 having round(sum(led.n))>0 order by sum(led.n) desc""",
+                   tour, tour, tour, tour, thaw, thaw, thaw)
 
 
 # ---- titles and leaderboards ----
@@ -159,16 +159,6 @@ def slam_titles(tour, open_era=True):
     return db.rows("""select e.champion_id player_id, p.name, p.ioc, e.name slam, e.season, e.start, e.final_score, q.name finalist, p.dob
         from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
         where e.tour=? and e.tier='G' and e.counts and e.start>=? order by e.start""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1))
-
-
-@cached
-def title_counts(tour, first, last, surface=None):
-    """Titles by player and level."""
-    return db.rows("""select champion_id player_id, p.name, count(*) filter(tier='G') slams, count(*) filter(tier='F') finals,
-          count(*) filter(tier='M') masters, count(*) filter(tier='O') olympics, count(*) total,
-          count(*) filter(tier in ('G','F','M','O')) big
-        from events e join players p on p.player_id=champion_id
-        where e.tour=? and counts and season between ? and ? and (?::text is null or surface=?) group by 1,2""", tour, first, last, surface, surface)
 
 
 BOARDS = {
@@ -185,17 +175,6 @@ BOARDS = {
     "break": ("Return games won", "100.0*sum(opp_bp_faced-opp_bp_saved)/sum(opp_sv_games)", "{:.1f}%", "sum(served)"),
     "hours": ("Hours on court", "sum(minutes)/60.0", "{:,.0f}", None),
 }
-
-
-@cached
-def board(kind, tour, first, last, surface=None, minimum=100, limit=10):
-    """Leaders in one statistic at tour level. Rates need `minimum` matches (or sets, for the set statistics)."""
-    _, value, _, base = BOARDS[kind]
-    keep = f"having {base}>=?" if base else "having ?>=0"
-    return db.rows(f"""with s as (select player_id, {value} as value, sum(wins)::int as wins, sum(losses)::int as losses from seasons
-            where player_id like ? and tier in {TOUR} and season between ? and ? and (?::text is null or surface=?) group by 1 {keep})
-        select s.*, p.name from s join players p using(player_id) where value is not null order by value desc, s.wins desc limit ?""",
-                   tour + "%", first, last, surface, surface, minimum, limit)
 
 
 # ---- Elo ----
@@ -359,14 +338,14 @@ def quarter_lists(tour):
 # ---- boards with flags ----
 
 @cached
-def slam_split(ids, first=0, last=9999, surface=None):
+def slam_split(ids):
     """{id: country, and Grand Slam titles by tournament} for the players of a board."""
     if not ids:
         return {}
     slams = ", ".join(f"count(*) filter(e.name=?) {k}" for k in ("ao", "rg", "wc", "us"))
     return {r["player_id"]: r for r in db.rows(f"""select p.player_id, p.ioc, {slams} from players p left join events e on e.champion_id=p.player_id and e.tier='G' and e.counts
-            and e.season between ? and ? and (?::text is null or e.surface=?) where p.player_id in ({_marks(ids)}) group by 1,2""",
-                                               *SLAMS, first, last, surface, surface, *ids)}
+            where p.player_id in ({_marks(ids)}) group by 1,2""",
+                                               *SLAMS, *ids)}
 
 
 # ---- brackets ----
@@ -378,3 +357,51 @@ def bracket(event_id):
           a.entry, a.opp_entry, a.elo, a.opp_elo, w.name, l.name opp_name, w.ioc, l.ioc opp_ioc
         from apps a left join players w on w.player_id=a.player_id left join players l on l.player_id=a.opp_id
         where a.event_id=? and a.won order by a.round_no, a.match_num""", event_id)
+
+
+# ---- leaderboards: only what is known, and the Open Era from its first day ----
+
+# Break points are known for women from 2003 and service games from 2015. Only matches with both can say how often a serve was held or broken.
+_SERVES = """(select player_id, season, coalesce(surface,'?') surface, tier, won::int wins, (not won)::int losses, 1 served, sv_games, bp_faced, bp_saved, opp_sv_games, opp_bp_faced, opp_bp_saved
+    from apps where sv_games>0 and opp_sv_games>0 and bp_faced is not null and opp_bp_faced is not null and status<>'W/O')"""
+# The totals by season, with 1968 counted again from 22 April. There were no ranking lists and no statistics yet.
+_OPEN = f"""(select * from seasons where season<>1968 union all by name
+    select player_id, a.season, coalesce(a.surface,'?') surface, a.tier, (won and a.status<>'W/O')::int wins, (not won and a.status<>'W/O')::int losses, (round='F' and counts and player_id in (champion_id, finalist_id))::int finals,
+      (a.status='' and best_of>1 and sets+opp_sets=best_of)::int deciders, (won and a.status='' and best_of>1 and sets+opp_sets=best_of)::int deciders_won, breakers, opp_breakers
+    from apps a join events e using(event_id) where a.season=1968 and a.start>=date '{OPEN_ERA}')"""
+
+
+@cached
+def leaders(kind, tour, first, last, surface=None, minimum=100, limit=10, open_era=False):
+    """Leaders in one statistic at tour level, with their countries. Rates need `minimum` matches (or sets, for the set statistics)."""
+    _, value, _, base = BOARDS[kind]
+    source = _SERVES if kind in ("hold", "break") else _OPEN if open_era else "seasons"
+    return db.rows(f"""with s as (select player_id, {value} as value, sum(wins)::int as wins, sum(losses)::int as losses from {source}
+            where player_id like ? and tier in {TOUR} and season between ? and ? and (?::text is null or surface=?) group by 1 having {base or 0}>=?)
+        select s.*, p.name, p.ioc from s join players p using(player_id) where value is not null order by value desc, s.wins desc limit ?""",
+                   tour + "%", first, last, surface, surface, minimum if base else 0, limit)
+
+
+@cached
+def title_board(tour, first, last, surface=None, open_era=False):
+    """Titles by player, by level and by Grand Slam."""
+    slams = ", ".join(f"count(*) filter(tier='G' and e.name=?) {k}" for k in ("ao", "rg", "wc", "us"))
+    return db.rows(f"""select champion_id player_id, p.name, p.ioc, count(*) filter(tier='G') slams, count(*) filter(tier='M') masters, count(*) filter(tier='F') finals, count(*) filter(tier='O') olympics, {slams}
+        from events e join players p on p.player_id=champion_id
+        where e.tour=? and counts and tier in {BIG} and season between ? and ? and start>=? and (?::text is null or surface=?) group by 1,2,3""",
+                   *SLAMS, tour, first, last, OPEN_ERA if open_era else dt.date(1800, 1, 1), surface, surface)
+
+
+@cached
+def played_seasons(tour, surface=None):
+    """The seasons with tour matches, on one surface or on any."""
+    return [r["season"] for r in db.rows(f"select distinct season from seasons where player_id like ? and tier in {TOUR} and wins>0 and (?::text is null or surface=?) order by 1", tour + "%", surface, surface)]
+
+
+# ---- names ----
+
+@cached(keep=1)
+def first_names():
+    """Words that more players have as their first name than as their last: they tell where a family name of two words begins."""
+    return frozenset(r["word"] for r in db.rows("""with names as (select string_split(name, ' ') words from players where name like '% %')
+        select word from (select words[1] word, 1 n from names union all select words[-1], -1 from names) where length(word)>2 group by word having sum(n)>=2"""))

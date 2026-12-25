@@ -29,6 +29,33 @@
     return a;
   };
 
+  /* ---- the address ----
+     Pages write their choices into the address with TV.note, which Dash does not notice. `step` adds a step to the browser's history.
+     Dash then still remembers the older address and does nothing when a link or the back button leads to it: build the page again for it. */
+  let noted = null;
+  TV.note = (href, step) => { history[step ? 'pushState' : 'replaceState'](history.state, '', href); noted = location.pathname + location.search; };
+  const rebuild = e => {
+    const at = window.dash_component_api && window.dash_component_api.getLayout('_pages_location'), here = location.pathname + location.search;
+    const quiet = e.type === 'popstate' && (!noted || noted === here); noted = null;
+    if (quiet || !at || at.props.pathname + (at.props.search || '') !== here) return;
+    window.dash_clientside.set_props('_pages_content', { children: [] });
+    window.dash_clientside.set_props('_pages_location', { search: location.search });
+  };
+  addEventListener('popstate', rebuild); addEventListener('_dashprivate_pushstate', rebuild);
+  /* A link to a place on the same page only scrolls. Dash would take it for a new address. */
+  document.addEventListener('click', e => {
+    const a = e.target.closest && e.target.closest('a[href^="#"]'), to = a && document.getElementById(a.hash.slice(1));
+    if (!to || e.button || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); TV.note(a.hash);
+    if (to.tabIndex < 0) to.tabIndex = -1;
+    to.focus({ preventScroll: true }); to.scrollIntoView();
+  });
+
+  /* ---- phones ---- one listener for the whole site: a page with data-small="<id of a dcc.Store>" hears when the screen becomes small or wide */
+  const small = matchMedia('(max-width: 760px)');
+  TV.small = () => small.matches;
+  small.addEventListener('change', () => document.querySelectorAll('[data-small]').forEach(el => window.dash_clientside.set_props(el.dataset.small, { data: small.matches })));
+
   /* ---- sessions ---- */
   const system = matchMedia('(prefers-color-scheme: light)');
   const listeners = new Set();
@@ -71,6 +98,11 @@
     TV.setSession(to, b);
   });
   system.addEventListener('change', () => { if (!TV.store.get('session')) apply(system.matches ? 'day' : 'night'); });
+  /* paper is white: print in the day session */
+  let lent = false;       // the day session is only on loan
+  TV.printing = false;
+  addEventListener('beforeprint', () => { TV.printing = true; lent = TV.session() === 'night'; if (lent) apply('day'); });
+  addEventListener('afterprint', () => { TV.printing = false; if (lent) apply('night'); lent = false; });
 
   /* ---- Plotly charts: always sent in night colours, recoloured here ---- */
   const DATA = new Set(['x', 'y', 'z', 'customdata', 'hovertext', 'ids', 'lat', 'lon', 'locations', 'hovertemplate', 'meta']);
@@ -85,12 +117,24 @@
     P.__tv = true;
     const react = P.react, animate = P.animate;
     const node = g => typeof g === 'string' ? document.getElementById(g) : g;
-    P.react = function (gd, fig, layout, config) {
-      const f = Array.isArray(fig) || !fig ? { data: fig, layout, config } : fig, el = node(gd);
-      if (el) el.__tv = f;
+    const draw = (gd, f, time) => {
       const l = recolour(f.layout);
-      if (l && l.transition && TV.reduced()) l.transition = { duration: 0 };
+      if (l && (time === 0 || TV.reduced())) delete l.transition;       // with a duration of 0 Plotly would still finish a moment later, too late for paper
       return react.call(P, gd, { ...f, data: recolour(f.data), layout: l });
+    };
+    /* Dash waits for every move to end before it starts the next, so quick choices would queue up. Here a new figure waits only for the move that is
+       running, and the newest one replaces those that wait. The first drawing is not a move. */
+    const move = (el, f) => {
+      const done = draw(el, f), late = new Promise(r => setTimeout(r, 2000)), end = () => { const next = el.__next; el.__next = null; el.__moving = !!next; if (next && el.isConnected) move(el, next); };
+      el.__moving = true; Promise.race([done, late]).then(end, end);
+      return done;
+    };
+    P.react = function (gd, fig, layout, config) {
+      const f = Array.isArray(fig) || !fig ? { data: fig, layout, config } : fig, el = node(gd), first = !el || !el._fullLayout;
+      if (el) el.__tv = f;
+      if (first) return draw(gd, f);
+      if (el.__moving) el.__next = f; else move(el, f);
+      return Promise.resolve(el);
     };
     P.animate = function (gd, frames, opts) {
       const el = node(gd);
@@ -98,7 +142,7 @@
       return animate.call(P, gd, frames, opts);
     };
     TV.onSession(() => document.querySelectorAll('.js-plotly-plot').forEach(gd => {
-      if (gd.__tv) react.call(P, gd, { ...gd.__tv, data: recolour(gd.__tv.data), layout: { ...recolour(gd.__tv.layout), transition: { duration: 0 } } });
+      if (gd.__tv) draw(gd, gd.__tv, 0);
     }));
     return P;
   };
@@ -144,9 +188,21 @@
     if (box && e.target !== box && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) box.focus();
   }, true);
 
+  /* Screen readers: a group of choices and a dropdown carry the name that stands above them. */
+  let named = 0;
+  const nameChoices = () => document.querySelectorAll('.switch, .dash-checklist, .field .dash-dropdown[aria-labelledby]').forEach(el => {
+    const field = el.closest('.field'), card = el.closest('section, .card');
+    const name = field ? field.querySelector('label, .label') : card && card.querySelector('h2, h3') || document.querySelector('main h1');
+    if (!name || el.contains(name)) return;
+    name.id = name.id || 'tv-name-' + ++named;
+    if (el.matches('.dash-dropdown')) { const own = el.getAttribute('aria-labelledby'); if (!own.startsWith(name.id)) el.setAttribute('aria-labelledby', name.id + ' ' + own); return; }
+    el.setAttribute('role', el.querySelector('[type=checkbox]') ? 'group' : 'radiogroup'); el.setAttribute('aria-labelledby', name.id);
+  });
+
   /* ---- live charts ---- */
   const kinds = {}, alive = new Map(), answers = new Map();
-  /* factory(el) builds the chart inside el and returns {update(data, first), resize(width, height), session(name), destroy()}. Only update is required. */
+  /* factory(el) builds the chart inside el and returns {update(data, first), resize(width, height), session(name), print(), destroy()}. Only update is required.
+     print() draws everything at once, before paper: also what waits to be seen. */
   TV.chart = (kind, factory) => { kinds[kind] = factory; document.querySelectorAll(`[data-tv="${kind}"]`).forEach(mount); };
   TV.load = src => {
     if (!answers.has(src)) {
@@ -184,17 +240,19 @@
   const watch = () => {
     document.querySelectorAll('[data-tv]').forEach(mount);
     new MutationObserver(list => {
-      let gone = false;
+      let gone = false, choices = false;
       for (const m of list) {
         if (m.type === 'attributes') { mount(m.target); continue; }
         gone = gone || m.removedNodes.length > 0;
-        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); });
+        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
       }
+      if (choices) nameChoices();
       if (gone) for (const el of [...alive.keys()]) if (!el.isConnected) drop(el);
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-src', 'data-json'] });
     mark();
   };
   TV.onSession(to => alive.forEach(it => it.chart && it.chart.session && it.chart.session(to)));
+  addEventListener('beforeprint', () => alive.forEach(it => it.chart && it.chart.print && it.chart.print()));
   if (document.body) watch(); else addEventListener('DOMContentLoaded', watch);
 
   /* ---- timeline: play, scrub and set the speed. Shared by the race, the lines and the map ----

@@ -50,7 +50,7 @@ def _load(con, tour):
             from raw_legacy where try_cast(right(Date,4) as int)<1980 and player not in (select player from bad))
         select row_number() over(order by d,min(Tournament),Rd,nm(w),nm(l),bare_score(Score)) cid, d, upper(Rd) rd,
           nm(w) wn, nm(l) ln, bare_score(Score) sc, min(trim(w)) wp, min(trim(l)) lp, min(trim(Tournament)) tn,
-          mode(nullif(Surface,'')) surf, any_value(Sets) best_of, any_value(Score) score, count(distinct player) pages
+          mode(nullif(Surface,'') order by Surface) surf, min(Sets) best_of, min(Score) score, count(distinct player) pages
         from r group by d,Rd,nm(w),nm(l),bare_score(Score)""")
     con.unregister("raw_legacy")
 

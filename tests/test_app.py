@@ -33,6 +33,8 @@ def page(name):
     ("leaderboard", {"tour": "W", "surface": "Clay", "years": "2000-2010", "board": "aces", "show": "20"}), ("leaderboard", {"tour": "X", "surface": "Ice", "years": "abc", "board": "nope", "show": "7"}),
     ("leaderboard", {"years": "1-2-3"}), ("elo", {"tour": "W", "surface": "Clay"}), ("elo", {"tour": "X", "surface": "Ice"}), ("dynamics", {"tour": "W"}), ("dynamics", {"tour": "?"}),
     ("h2h", {"a": LAVER}), ("h2h", {"a": MEN[0], "b": WOMEN[0]}), ("h2h", {"a": MEN[0], "b": "M206909"}), ("stats", {"players": "M104925,nobody", "surface": "Mud", "start": "bad"}),
+    ("dynamics", {"tour": "W", "week": "2012-07-09"}), ("dynamics", {"week": "garbage"}), ("tournaments", {"name": "ATP Finals", "season": "1971"}),
+    ("tournaments", {"tour": "W", "name": "WTA Finals", "season": "1977"}), ("geotennis", {"tour": "X", "view": "moon", "region": "Atlantis", "date": "soon"}),
 ])
 def test_page_renders(name, args):
     with site.server.test_request_context("/"):
@@ -204,3 +206,96 @@ def test_cached_shares_work_and_takes_lists():
     with ThreadPoolExecutor(8) as pool:
         assert set(pool.map(lambda _: slow([["a", "b"], "c"]), range(20))) == {2}
     assert len(calls) == 1
+
+
+# ---- mistakes found by the review of December 2026 ----
+
+def texts(node):
+    """Every piece of text in some page parts, in order."""
+    if isinstance(node, (list, tuple)):
+        return [t for n in node for t in texts(n)]
+    if hasattr(node, "children"):
+        return texts(node.children)
+    return [] if node is None else [str(node)]
+
+
+@pytest.mark.parametrize("tour", ["M", "W"])
+@pytest.mark.parametrize("surface", [None, "Hard", "Clay", "Grass"])
+def test_percentages_are_percentages(tour, surface):
+    for kind, (label, _, form, _) in queries.BOARDS.items():
+        if "%" in form:
+            for first, last in ((1968, 2026), (2003, 2014)):
+                assert all(0 <= r["value"] <= 100 for r in queries.leaders(kind, tour, first, last, surface, 20, 50)), (label, first)
+
+
+def test_leaderboard_does_not_depend_on_its_length():
+    for kind in ("win_pct", "hold", "deciders"):
+        tens = [page("leaderboard").leaders(kind, "W", [1968, 2026], "All", "auto", n) for n in (10, 20, 30)]
+        assert len({(t[1], tuple(r["player_id"] for r in t[0][:10])) for t in tens}) == 1
+
+
+def test_open_era_starts_on_its_first_day():
+    king = next(r for r in queries.title_board("W", 1968, 2026, None, True) if r["player_id"] == "W200190")
+    assert king["slams"] == 8 == sum(t["player_id"] == "W200190" for t in queries.slam_titles("W"))
+
+
+def test_weeks_at_the_top_keep_estimates_apart():
+    men = {w["player_id"]: w for w in queries.weeks_at_top("M")}
+    assert [men[p]["official"] for p in ("M104925", "M103819", "M206173")] == [428, 310, 75]
+    assert all(w["official"] + w["guess"] == w["n"] for w in men.values()) and men["M104925"]["guess"] == 0
+    women = {w["player_id"]: w["official"] for w in queries.weeks_at_top("W")}
+    assert women["W200414"] == 377
+    assert ("est." in str(page("dynamics").weeks_card("M")[1])) == any(w["guess"] for w in men.values())
+
+
+@pytest.mark.parametrize("pid", [LAVER, "M100437", "W200144", "W200033", MEN[0]])
+def test_titles_agree(pid):
+    f, titles = queries.career(pid), queries.titles_of(pid)
+    assert queries.player(pid)["titles"] == len(titles)
+    body = page("player").seasons_table(f, [], titles).children.children[1]
+    assert sum(int(t) for row in body.children for t in texts(row.children[-2]) if t) == len(titles)
+    numbers = texts(page("records").summary(queries.records(pid), (pid, *[None] * 8, "tour")))
+    assert numbers[numbers.index("Titles") + 1] == str(len(titles))
+
+
+def test_season_links_open_the_matches_of_the_season():
+    days = page("player").days
+    f = queries.career(MEN[0])
+    g = f[(f.season == 2019) & f.tier.isin(queries.TOUR)]
+    won = queries.records(MEN[0], **days(g)).query("status != 'W/O'").won
+    assert (int(won.sum()), int((~won).sum())) == (57, 11)
+    f = queries.career("W200144")
+    g = f[(f.season == 1973) & (f.event == "Australian Open")]
+    assert len(g) == len(queries.records("W200144", event="Australian Open", **days(g))) == 5
+
+
+def test_rivals_of_one_tour():
+    assert page("h2h").pair(MEN[0], WOMEN[0]) == (MEN[0], MEN[1])
+    evert, navratilova, graf, seles = (queries.player(p) for p in ("W200259", "W200293", "W200414", "W200404"))
+    rows, note = page("h2h").tale(evert, navratilova)
+    assert "1987" in note and not any("ranking" in r[0].lower() or "No. 1" in r[0] for r in rows)
+    assert any(r[0] == "Weeks at No. 1" for r in page("h2h").tale(graf, seles)[0])
+
+
+def test_draws_of_every_group_stage():
+    """Finals with groups, and events played only in groups."""
+    odd = db.rows("""select tour, name, event_id from events where counts and tier in ('F','O','T','D') and event_id in (select event_id from apps where round='RR')""")
+    assert len(odd) > 100
+    with ThreadPoolExecutor(2) as pool:
+        for _ in pool.map(lambda e: page("tournaments").draw(e["name"], "", queries.bracket(e["event_id"])), odd[::max(1, len(odd) // 150)]):
+            pass
+
+
+def test_search_order():
+    first = {q: next(iter(queries.search(q, None, 5)), {}).get("name") for q in ("li na", "wu", "will", "%%", "__")}
+    assert first == {"li na": "Na Li", "wu": "Yibing Wu", "will": "Serena Williams", "%%": None, "__": None}
+
+
+def test_old_players_are_not_judged_by_a_few_late_matches():
+    cover = compare.coverage({p: queries.career(p) for p in ("M100437", MEN[0])})
+    assert cover["M100437"][3] and not cover[MEN[0]][3]
+
+
+def test_records_say_why_there_is_nothing():
+    words = " ".join(texts(page("records").summary(queries.records("W213476"), ("W213476", *[None] * 8, "tour"))))
+    assert "Remove one" not in words

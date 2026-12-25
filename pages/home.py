@@ -6,7 +6,7 @@ from tennisvis.charts import moving, network  # noqa: F401  (network registers i
 
 dash.register_page(__name__, path="/", name="Home", title="TennisVis: tennis careers in charts")
 
-ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "last 16", "R32": "last 32", "R64": "last 64", "R128": "first round", "BR": "bronze medal match"}
+ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "last 16", "R32": "last 32", "R64": "last 64", "R128": "first round", "BR": "third-place match"}
 
 
 def layout(**_):
@@ -19,7 +19,7 @@ def top_card(tour, title):
     estimated = through.get("estimated ranking") if tour == "M" else None
     day = estimated or through["ranking"]
     rows = queries.ranking(tour, queries.nearest_list(tour, ui.as_date(day)), 10)
-    data = moving.bars([r for r in rows if r["points"]], "points", slot=1 if tour == "M" else 3, step=40, numbered=True, tip=lambda r: [["points", f"{r['points']:,}"], ["Elo rating", f"{r['elo']:,.0f}" if r["elo"] else "–"]])
+    data = moving.bars([r for r in rows if r["points"]], "points", slot=1 if tour == "M" else 3, step=40, numbered=True, tip=lambda r: [["points", f"{r['points']:,}"], ["Elo rating", f"{r['elo']:.0f}" if r["elo"] else "–"]])
     return ui.card(html.H2(title), html.P(f"{'Estimated from results' if estimated else 'Official list'}, {ui.day(day)}. Points in the last 12 months.", className="note top"),
                    ui.live("bars", data=data, height=400, label=f"{title}, ranking points"), dcc.Link("Rankings through the years", href=ui.url("/dynamics", tour=tour), className="home-more"))
 

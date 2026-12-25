@@ -46,6 +46,7 @@
 @container (max-width: 560px) { .rec-year .year.off { visibility: visible; } .rec-year .year.tight { visibility: hidden; } .rec-year:nth-last-child(n+16) b, .rec-year:nth-last-child(n+16) ~ .rec-year b { display: none; } }
 
 /* ---- the matches ---- */
+.rec-list:has(.rec-empty) { display: none; }
 .card.rec-list { scroll-margin-top: -12px; padding-top: 0; }
 .rec-pager { position: sticky; top: var(--bar-height); z-index: 5; margin: 0; padding: 14px 0 10px; background: var(--card); border-radius: var(--radius) var(--radius) 0 0; font-variant-numeric: tabular-nums; }
 .rec-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }

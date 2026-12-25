@@ -89,8 +89,8 @@ WOMEN_TIER = f"""case
 def events(con, tour, wide, out):
     """Build the events table `out` from the match rows in `wide`."""
     con.execute(f"""create or replace temp table ev as
-        select event_id, any_value(raw_id) raw_id, any_value(draw) draw, mode(src) src, any_value(season) season,
-          mode(raw_name) raw_name, mode(raw_level) raw_level, min(start) start, mode(surface) surface, mode(indoor) indoor,
+        select event_id, any_value(raw_id) raw_id, any_value(draw) draw, mode(src order by src) src, any_value(season) season,
+          mode(raw_name order by raw_name) raw_name, mode(raw_level order by raw_level) raw_level, min(start) start, mode(surface order by surface) surface, mode(indoor order by indoor) indoor,
           max(draw_size) draw_size, count(*) matches
         from {wide} group by event_id""")
     if tour == "M":

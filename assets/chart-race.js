@@ -6,7 +6,8 @@
   'use strict';
   const TV = window.TV, BARS = 10, WEEK = 7, DAY = 864e5;
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const YEAR_IN = 12;                       // seconds for one year at 1x. A quarter of that speed is the pace of the original chart
+  const YEAR_IN = 24;                       // seconds for one year at 1x. Half of that speed is the pace of the original chart
+  const STEP = 1.3;                         // seconds from one change of places to the next
   const ORDER = ['', '1st', '2nd', '3rd'];
   const pen = document.createElement('canvas').getContext('2d');
   const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
@@ -25,8 +26,8 @@
     const months = MONTHS.map(m => TV.el('span', '', m)), yearText = TV.el('div', 'race-year'), noteText = TV.el('div', 'race-note');
     monthBox.append(...months); line.append(dayText, monthBox); when.append(line, yearText, noteText); chart.append(axis, field); plot.append(when, chart); el.append(plot);
     const rows = new Map(), ticks = new Map(), flags = new Set();
-    let data, lists, env, clock, scale = null, t = 0, at = 0, playing = false, fresh = true;             // scale: the points at the end of the axis
-    let raf = 0, before = 0, wrote = 0, hurry = 0, held = false, started = false, touched = false, wait = 0;
+    let data, lists, env, clock, scale = null, t = 0, at = 0, base = 0, stride = 1, playing = false, fresh = true;             // scale: the points at the end of the axis
+    let raf = 0, before = 0, wrote = 0, hurry = 0, held = false, started = false, touched = false, wait = 0, later = 0;
     let step = 44, room = 600, wide = 700, small = false, brief = false, dpr = 1;       // brief: first names as a letter
     let mouse = null, tipKey = '', dateKey = '', soon = -1;
 
@@ -86,18 +87,21 @@
       for (let j = i; j < Math.min(lists.length, i + 110); j += 5) lists[j].who.forEach((_, p) => { const c = data.players[p][1]; if (!flags.has(c)) { flags.add(c); new Image().src = TV.flag(c); } });
     }
 
-    /* ---- where everything should be at this moment ---- */
+    /* ---- where everything should be at this moment ----
+       While it plays, the bars move from one list to one a few weeks later, and all changes of place happen together half way.
+       So bars pass each other once in a while and not all the time, at every speed. At rest the chart shows the exact list. */
     function aim() {
-      const day = t * WEEK, moving = playing && !TV.reduced(), i = moving ? listAt(day) : nearest(day), a = lists[i], b = lists[Math.min(i + 1, lists.length - 1)];
-      const span = Math.min(14, b.day - a.day), f = moving && span ? clamp(1 - (b.day - day) / span, 0, 1) : 0;      // after a long pause the points move in the last two weeks
-      const end = env[i] + (env[Math.min(i + 1, env.length - 1)] - env[i]) * f, now = [];
+      const day = t * WEEK, moving = playing && !TV.reduced(), i = moving ? listAt(day) : nearest(day), weeks = moving ? Math.max(1, Math.round(clock.speed * 52 / YEAR_IN * STEP)) : 1;
+      if (!moving || weeks !== stride) { stride = weeks; base = i; }
+      const from = i - (i - base) % stride, next = Math.min(from + stride, lists.length - 1), a = lists[from], b = lists[next];
+      const span = Math.min((stride + 1) * WEEK, b.day - a.day), f = moving && span ? clamp(1 - (b.day - day) / span, 0, 1) : 0;      // after a long pause the points move in the last weeks
+      const end = env[from] + (env[next] - env[from]) * f, order = (f < .5 ? a : b).who, now = [];
       const add = p => {
-        const x = a.who.get(p), y = f ? b.who.get(p) : x;
-        const from = x ? x.points : a.least * .985, to = y ? y.points : b.least * .985;
-        now.push({ p, want: from + (to - from) * f, tie: x ? x.place : 99, out: !x && !y });
+        const x = a.who.get(p), y = f ? b.who.get(p) : x, low = x ? x.points : a.least * .985, high = y ? y.points : b.least * .985;
+        now.push({ p, want: low + (high - low) * f, place: order.has(p) ? order.get(p).place : 99 });
       };
       a.who.forEach((_, p) => add(p)); if (f) b.who.forEach((_, p) => { if (!a.who.has(p)) add(p); });
-      if (moving) now.sort((x, y) => y.want - x.want || x.tie - y.tie);
+      now.sort((x, y) => x.place - y.place);
       const here = new Set();
       now.forEach((q, place) => {
         here.add(q.p);
@@ -128,9 +132,9 @@
     function frame(now) {
       raf = 0; if (!data) return;
       const dt = clamp((now - before) / 1000, .001, .05); before = now;
-      const i = aim(), still = TV.reduced(), fast = clock.speed > 1 ? Math.pow(clock.speed, .3) : 1;
+      const i = aim(), still = TV.reduced();
       if (held) hurry = now + 700;                       // the timeline was moved by hand: follow quickly
-      const quick = now < hurry, pull = quick ? 20 : 9 * fast, glide = quick ? 16 : 7.5 * fast;
+      const quick = now < hurry, pull = quick ? 20 : 9, glide = quick ? 16 : 7.5;
       let busy = false;
       if (still) { scale.x = scale.to; scale.v = 0; } else spring(scale, scale.to, pull, dt);
       busy = Math.abs(scale.x - scale.to) > scale.to * 2e-4;
@@ -215,7 +219,8 @@
     function size() {
       const width = el.clientWidth; if (!width) return;
       small = width < 620; brief = width < 900; el.classList.toggle('small', small); dpr = window.devicePixelRatio || 1;
-      step = Math.round(clamp(small ? 38 : (innerHeight - 466) / BARS, 38, 58) * dpr) / dpr;       // whole pixels keep the text sharp
+      const top = field.getBoundingClientRect().top + scrollY;       // ten bars and the timeline fit on one screen
+      step = Math.floor((small ? 38 : clamp((innerHeight - top - 74) / BARS, 30, 58)) * dpr) / dpr;       // whole pixels keep the text sharp
       el.style.setProperty('--row', step + 'px');
       pen.font = nameFont();
       const longest = data ? Math.max(...data.known.map(p => pen.measureText(brief ? short(data.players[p][0]) : data.players[p][0]).width)) : 150;
@@ -236,6 +241,12 @@
       return out;
     };
     const label = () => clock.el.querySelectorAll('.tv-ticks .named').forEach(s => s.classList.toggle('half', s.textContent.endsWith('5')));
+    /* The address keeps the week, so the back button and a shared link return to it. */
+    function keep() {
+      later = 0; if (location.pathname !== '/dynamics') return;
+      const q = new URLSearchParams(location.search); q.set('week', dateOf(lists[nearest(t * WEEK)].day).toISOString().slice(0, 10));
+      TV.note('/dynamics?' + q);
+    }
     let spoken = '', spokenAt = -1;
     const say = x => {
       if (!data) return '';
@@ -245,7 +256,7 @@
     function build() {
       clock = TV.timeline(el, {
         frames: data.weeks + 1, marks: years(), label: say, pace: 52 / YEAR_IN, span: 52, key: 'race', name: 'Date of the ranking list', whole: true,
-        onTime(x, on) { t = x; playing = on; if (data) wake(); },
+        onTime(x, on) { t = x; playing = on; if (!data) return; wake(); if (started && !later) later = setTimeout(keep, 1200); },
       });
       const rail = clock.el.querySelector('.tv-rail');
       clock.el.addEventListener('pointerdown', () => { touched = true; clearTimeout(wait); }, true);
@@ -265,7 +276,8 @@
         read(d); at = 0; dateKey = ''; tipKey = ''; spokenAt = -1; soon = -1; flags.clear();
         const last = data.weeks;
         if (first) {
-          t = TV.reduced() ? last : d.from / WEEK;
+          const asked = (Date.parse(el.dataset.week) - data.zero) / DAY / WEEK;       // from the address: shown as it is, without playing
+          t = asked >= 0 ? Math.min(asked, last) : TV.reduced() ? last : d.from / WEEK; touched = asked >= 0;
           build(); size(); clock.set(t); cancelAnimationFrame(raf); raf = 0;       // wait until the chart is on the screen
           date(nearest(t * WEEK)); eye.observe(plot);
         } else {
@@ -274,7 +286,7 @@
         }
       },
       resize: size,
-      destroy() { cancelAnimationFrame(raf); clearTimeout(wait); eye.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
+      destroy() { cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(later); eye.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
     };
   });
 })();

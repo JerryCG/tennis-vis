@@ -11,8 +11,8 @@ from tennisvis.charts import theme
 from tennisvis.config import ATTRIBUTION
 
 NAV = [("Home", "/"), ("Dynamics", "/dynamics"), ("GeoTennis", "/geotennis"), ("Leaderboard", "/leaderboard"), ("Players", "/players"),
-       ("Head to Head", "/h2h"), ("Tournaments", "/tournaments"), ("Elo", "/elo"), ("Records Search", "/records"), ("Stats Visualization", "/stats"),
-       ("DSTennis", "/ds")]
+       ("Head to Head", "/h2h"), ("Tournaments", "/tournaments"), ("Elo", "/elo"), (["Records", html.Span(" Search")], "/records"), (["Stats", html.Span(" Visualization")], "/stats"),
+       ("DSTennis", "/ds")]       # a second word in a span is left out where the bar is short
 
 app = Dash(__name__, use_pages=True, title="TennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},

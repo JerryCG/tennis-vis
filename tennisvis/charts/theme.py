@@ -9,6 +9,7 @@ distinguishable with colour-blind eyes. The day set has the same hues, deep enou
 """
 
 import json
+import textwrap
 
 import plotly.graph_objects as go
 
@@ -112,9 +113,9 @@ def style(fig: go.Figure, *, title=None, x=None, y=None, height=420, legend=None
 
 
 def empty(message="No matches for this selection.", height=420) -> go.Figure:
-    """A chart-shaped notice, so an empty result never looks like a broken chart."""
+    """A chart-shaped notice, so an empty result never looks like a broken chart. Plotly does not wrap text, so short lines keep it inside a phone."""
     fig = go.Figure()
-    fig.add_annotation(text=message, showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
+    fig.add_annotation(text="<br>".join(textwrap.wrap(message, 38)), showarrow=False, x=0.5, y=0.5, xref="paper", yref="paper",
                        font=dict(color=MUTED, size=15))
     style(fig, height=height, legend=False)
     fig.update_xaxes(visible=False)

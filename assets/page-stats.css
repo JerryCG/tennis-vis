@@ -15,6 +15,10 @@
 #st-list button:hover { background: var(--raised); color: var(--ink); }
 #st-list .st-nobody { color: var(--muted); font-weight: 400; }
 
+.st-players .dash-dropdown-wrapper + .dash-dropdown-wrapper { margin-top: 8px; }
+.st-group { display: block; line-height: 1.25; padding: 2px 0; }
+.st-group .hint { display: block; }
+
 /* filters */
 .st-filters { margin-top: 16px; }
 @media (min-width: 761px) { .st-filters summary { display: none; } .st-filters::details-content { content-visibility: visible; } }
@@ -32,7 +36,7 @@
 /* cards */
 .st-page .switch label { margin: 0; }
 .st-card:has(.many) { grid-column: 1 / -1; }
-.st-card { scroll-margin-top: calc(var(--bar-height) + 14px); display: flex; flex-direction: column; }
+.st-card { display: flex; flex-direction: column; }
 .st-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin-bottom: 8px; }
 .st-head h2 { margin: 0; }
 .st-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
@@ -44,12 +48,24 @@
 .st-finals input { width: 17px; height: 17px; accent-color: var(--sky); }
 .st-about .tv-key { gap: 4px 20px; }
 .st-about .tv-key b { font: 750 17px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.st-about .tv-key small { color: var(--muted); font-size: 14.5px; white-space: nowrap; }
+.st-about .tv-key button { display: inline-flex; align-items: center; gap: 7px; margin: -2px -7px; padding: 2px 7px; border: 0; border-radius: 7px; background: none; color: inherit; text-align: left; cursor: pointer; transition: background-color .15s; }
+.st-about .tv-key button:hover { background: var(--raised); }
+.st-about .tv-key button[aria-pressed=true] { background: var(--picked); }
 .st-graph { margin-top: auto; }
+.st-graph .ytick tspan[style*="14px"] { fill: var(--muted) !important; }       /* the matches behind a hill */
 .st-graph .dash-graph--pending { opacity: 1; }       /* Plotly says "pending" while marks move */
 .st-graph[data-dash-is-loading=true] { animation: st-wait .3s .5s forwards; }       /* the answer is slow */
 @keyframes st-wait { to { opacity: .5; } }
 .st-graph .js-plotly-plot .plotly .cursor-crosshair { cursor: default; }
 .st-card .js-plotly-plot .scatterlayer path.js-line { stroke-linecap: round; stroke-linejoin: round; }
+
+/* one player in front of the others, and a rim around the names, so that lines may pass behind them */
+.st-card .trace path.js-line { transition: opacity .15s; }
+.st-card .trace.front path.js-line { stroke-width: 4px !important; }
+.st-card .trace.back path.js-line { stroke: var(--context) !important; opacity: .4; }
+.st-card .trace.back :is(.point, .textpoint) { opacity: .3 !important; }
+#g-form .textpoint text { paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
 
 /* scoreboard */
 .st-card > h2 { margin-bottom: 10px; }
@@ -95,6 +111,8 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
 .st-card .scatterlayer .trace:has(.textpoint):not(:has(.point)):has(~ .trace:not(:has(.point)) .textpoint) { opacity: 0; transition: opacity .12s; }       /* Plotly keeps the old ones until the end */
 .st-page.watched .st-card:not(.seen) :is(.bars .point path, .bartext, .textpoint, .scatterlayer .trace) { animation-play-state: paused; }
 
+@media print { .st-index, .st-page div.st-strip, .st-players :is(.dash-dropdown-wrapper, button) { display: none; } }
+
 @media (max-width: 1099px) {
   .st-page { grid-template-columns: minmax(0, 1fr); }
   .st-side { position: static; max-height: none; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
@@ -104,7 +122,7 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
   #st-strip { flex: 1; min-width: 0; display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding: 10px 26px 10px 0; color: var(--ink); font-size: 15.5px; font-weight: 550; line-height: 1.4; white-space: nowrap; }
   #st-strip span { display: inline-flex; align-items: center; gap: 7px; }
   .st-strip a { flex: none; padding: 10px 0 10px 8px; font-weight: 600; }
-  .st-card { scroll-margin-top: calc(var(--bar-height) + 56px); }
+  .st-card { scroll-margin-top: 44px; }       /* the names that stay on top */
 }
 @media (max-width: 760px) {
   .st-page, .st-main { gap: 12px; }
@@ -119,7 +137,9 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
   #st-thrill { display: grid; grid-template-columns: 1fr 1fr; }
   .st-about .tv-key { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; font-size: 15px; }
   .st-about .tv-key i { flex: none; width: 13px; }
-  .st-about .tv-key span { gap: 6px; line-height: 1.25; }
+  .st-about .tv-key :is(span, button) { gap: 2px 6px; line-height: 1.25; }
+  .st-about .tv-key:has(small) { grid-template-columns: 1fr; }
+  .st-about .tv-key button { min-height: 32px; }
   .st-about .tv-key b { font-size: 15px; }
   .st-card { --from: scaleX(0); --root: 0 50%; }
   .st-board thead th { padding-inline: 5px; font-size: 14px; }

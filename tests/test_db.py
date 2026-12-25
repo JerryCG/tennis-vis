@@ -13,9 +13,10 @@ def make(n):
 
 @pytest.fixture(autouse=True)
 def fresh():
+    real = db._factory
     db.configure(lambda: make(3))
     yield
-    db.configure(None)
+    db.configure(real)       # the tests after these need the real data
 
 
 def test_opens_lazily_and_returns_dicts():

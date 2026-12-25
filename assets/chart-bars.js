@@ -21,8 +21,8 @@
   };
 
   TV.chart('bars', el => {
-    const key = TV.el('div', 'tv-key'), list = TV.el('ol', 'bars-list'), none = TV.el('p', 'tv-error');
-    el.append(key, list, none);
+    const key = TV.el('div', 'tv-key'), list = TV.el('ol', 'bars-list'), none = TV.el('p', 'tv-error'), more = TV.el('p', 'note');
+    el.append(key, list, none, more);
     const rows = new Map();
     let data, num, format, shown = false, seen = false, width = 0, names = 0, raf = 0, tapped = false;
     const text = v => num.format(v) + (data.unit || '');
@@ -55,7 +55,7 @@
     /* The parts of a row that change with the data but do not move. */
     function dress(it, r) {
       it.row = r;
-      it.li.style.setProperty('--c', `var(--s${r.slot || data.slot || 1})`);
+      const slot = r.slot || data.slot || 1; it.li.style.setProperty('--c', `var(--s${slot})`); it.li.dataset.slot = slot;
       it.li.classList.toggle('faded', !!r.faded);
       it.place.textContent = r.place || ''; it.note.textContent = r.note || '';
       it.said.textContent = [r.text || text(r.value), r.note, ...(facts(r) || []).map(f => `${f[0]} ${f[1]}`)].filter(Boolean).join(', ');
@@ -64,7 +64,7 @@
       it.sig = sig; it.segs.forEach(s => s.node.remove());
       it.segs = r.parts ? data.keys.map((k, i) => {
         const node = TV.el('div', 'bars-seg'), n = TV.el('b'); n.setAttribute('aria-hidden', 'true');
-        node.style.setProperty('--c', `var(--s${k.slot})`); node.style.zIndex = data.keys.length - i; node.append(n); it.clip.append(node); move(node, it.cur - width);
+        node.style.setProperty('--c', `var(--s${k.slot})`); node.dataset.slot = k.slot; node.style.zIndex = data.keys.length - i; node.append(n); it.clip.append(node); move(node, it.cur - width);
         return { node, n };
       }) : [];
       it.bar.hidden = !!r.parts;
@@ -72,7 +72,7 @@
 
     /* Sizes for the rows of the data: how wide the names are, how long each bar, and where its number and words stand. */
     function plan() {
-      const all = data.rows, S = step(), small = width < 600, split = !!data.keys, size = S < 34 ? 16 : 18;
+      const all = data.rows, S = step(), small = width < 600, split = !!data.keys, size = S < 34 ? 17 : 19;
       const nameFont = `500 ${small ? 15 : 16}px "Source Sans 3", sans-serif`, valFont = `800 ${size}px Archivo, sans-serif`, noteFont = '400 15px "Source Sans 3", sans-serif';
       const lead = (all.some(r => r.place) ? small ? 25 : 30 : 0) + (all.some(r => r.ioc !== undefined) ? small ? 29 : 31 : 0) + 12;
       const who = Math.floor(Math.min(Math.max(48, ...all.map(r => measure(nameFont, r.name))) + lead + 3, width * (small ? .52 : .46))), room = width - who;
@@ -186,13 +186,14 @@
           dress(it, r);
         });
         rows.forEach((it, id) => { if (!keep.has(id)) { rows.delete(id); it.li.style.zIndex = 0; it.li.style.opacity = it.li.classList.contains('under') ? 1 : 0; it.li.classList.add('gone'); setTimeout(() => it.li.remove(), TV.reduced() || !seen ? 0 : 420); } });
-        none.textContent = d.rows.length ? '' : d.empty || 'Nothing matches this selection.'; none.hidden = !!d.rows.length;
+        none.textContent = d.rows.length ? '' : d.empty || 'Nothing matches this selection.'; none.hidden = !!d.rows.length; more.textContent = d.more || ''; more.hidden = !d.more;
         if (seen || !shown) { void list.offsetWidth; place(p); } else still();
         d.rows.forEach(r => rows.get(r.id).li.classList.remove('new'));
         if (shown) count(0); else { settle(); eye.unobserve(el); eye.observe(el); }
       },
       session() { list.classList.add('still'); void list.offsetWidth; list.classList.remove('still'); },       // colours change at once
       resize(w) { if (!data || w === width) return; width = w; still(); },
+      print() { if (!data) return; const was = seen; seen = false; shown = true; still(); count(0); seen = was; },
       destroy() { cancelAnimationFrame(raf); eye.disconnect(); document.removeEventListener('pointerdown', away); },
     };
   });

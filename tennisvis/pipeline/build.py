@@ -49,8 +49,8 @@ def _people(con, tour):
     con.execute(f"""create or replace table people as
         with used as (select winner_id id, winner_name nm from wide union all select loser_id, loser_name from wide
               union all select player_id, null from ranks_{tour}),
-          u as (select id, mode(nm) nm from used group by 1),
-          alt as (select a.tour||canonical_id id, max(height) height, mode(hand) hand, mode(ioc) ioc
+          u as (select id, mode(nm order by nm) nm from used group by 1),
+          alt as (select a.tour||canonical_id id, max(height) height, mode(hand order by hand) hand, mode(ioc order by ioc) ioc
               from player_alias a join raw_players p on p.tour=a.tour and p.player_id=a.alias_id group by 1),
           prof as (select * from {common.read(common.MAPS / 'men_profiles.csv')})
         select u.id player_id, '{tour}' tour, coalesce(nullif(concat_ws(' ',p.name_first,p.name_last),''),u.nm,u.id) as name,
@@ -62,7 +62,8 @@ def _people(con, tour):
           left join birthdate b on b.tour='{tour}' and b.tour||b.player_id=u.id
           left join alt on alt.id=u.id left join prof on '{tour}'='M' and 'M'||prof.player_id=u.id""")
     rows = con.execute("select player_id, name, ioc from people").fetchall()
-    clean = [(i, repair(n).replace(" Ii", " II").strip(), to_ioc(c)) for i, n, c in rows]
+    fixes = {i: (n, c) for i, n, c in con.execute(f"select tour||player_id, name, ioc from {common.read(common.MAPS / 'player_fixes.csv')}").fetchall()}
+    clean = [(i, fixes.get(i, ("", ""))[0] or repair(n).replace(" Ii", " II").strip(), to_ioc(fixes.get(i, ("", ""))[1] or c)) for i, n, c in rows]
     con.register("clean", pa.table({"id": [c[0] for c in clean], "name": [c[1] for c in clean], "ioc": pa.array([c[2] for c in clean], pa.string())}))
     con.execute("update people p set name=c.name, ioc=c.ioc from clean c where c.id=p.player_id")
     con.unregister("clean")

@@ -29,6 +29,8 @@ WSM:ws SEN:sn SYC:sc SGP:sg KNA:kn SVN:si SMR:sm SLB:sb SRB:rs LKA:lk SDN:sd CHE
 TUN:tn TUR:tr ARE:ae UGA:ug UKR:ua URY:uy USA:us UZB:uz VEN:ve VNM:vn VCT:vc YEM:ye ZMB:zm ZWE:zw CAF:cf COK:ck ERI:er GUY:gy LAO:la LCA:lc MAC:mo MHL:mh MRT:mr NCL:nc PSE:ps SLE:sl VUT:vu""".split())      # noqa: SIM905
 OLD = {"TCH": "cz", "YUG": "yu", "URS": "su", "FRG": "de", "GDR": "de", "SCG": "yu", "AHO": "an", "HAW": "us-hi"}     # states that no longer exist
 LETTERS = {"TPE", "ROC"}       # competed under a sports flag that the set does not include: show the code
+BALL = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="256" fill="#93a0aa"/>'
+        '<path d="M92 56a270 270 0 0 1 0 400M420 56a270 270 0 0 0 0 400" fill="none" stroke="#f3f4f1" stroke-width="30"/></svg>')       # country not known
 
 
 def disc(code):
@@ -49,7 +51,7 @@ def flags(src):
         text = file.read_text(encoding="utf-8")
         assert text.startswith("<svg") and not re.search(r"<script|\bon\w+=|href=[\"']http", text), file
         (out / f"{ioc}.svg").write_text(text, encoding="utf-8", newline="\n")
-    (out / "none.svg").write_text(disc(""), encoding="utf-8", newline="\n")
+    (out / "none.svg").write_text(BALL, encoding="utf-8", newline="\n")
     print(len(list(out.glob("*.svg"))), "flags; letters instead of a flag:", missing)
 
 

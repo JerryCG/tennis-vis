@@ -68,9 +68,8 @@
     return till === j ? c.d : c.d + 'L' + write(stop, height(s, stop));
   }
 
-  /* Places for labels in one column: as near as possible to where they belong, `gap` apart, between top and bottom. */
+  /* Places for labels in one column, from top to bottom: as near as possible to where they belong, `gap` apart. */
   function spread(items, gap, top, bottom) {
-    items.sort((a, b) => a.y - b.y || a.i - b.i);
     const blocks = [];
     items.forEach((it, i) => {
       let b = { sum: (it.y - i * gap) * it.w, w: it.w, n: 1 };
@@ -95,7 +94,7 @@
 
     const all = new Map(), slots = new Map();       // lines on screen, and the colour each player keeps
     let data, G, timeline, mode = 'scores', lean = 0, leanFrom = 0, months = 0;
-    let raf = 0, last = 0, morph = null, intro = null, seen = false, auto = false, pointer = null, lit = null, ticks = new Map();
+    let raf = 0, last = 0, morph = null, intro = null, seen = false, auto = false, pointer = null, lit = null, ticks = new Map(), stack = [];       // stack: the labels at the tips, from top to bottom
 
     /* ---- geometry ---- */
     const lines = () => [...all.values()].filter(l => !l.gone);
@@ -134,22 +133,22 @@
       .sort((a, b) => b.n - a.n || a.l.p.t[a.n - 1] - b.l.p.t[b.n - 1] || a.l.slot - b.l.slot).map(o => o.l);
 
     function measure() {
-      const W = stage.clientWidth, H = stage.clientHeight, rows = active(), narrow = W < 520;
-      stage.classList.toggle('ln-small', narrow);
+      const W = stage.clientWidth, H = stage.clientHeight, rows = active(), narrow = W < 520, wide = W >= 680;
+      stage.classList.toggle('ln-small', narrow); el.classList.toggle('ln-wide', wide);
       lines().forEach(l => { l.name.textContent = narrow ? l.p.short : l.p.name; l.sum.textContent = l.total = l.p.t.length; });
       lines().forEach(l => { l.w = l.link.offsetWidth; });
-      const R = narrow ? 10 : 12, gap = narrow ? 11 : 15, left = narrow ? 25 : 32, right = R + gap + Math.max(40, ...rows.map(l => l.w)) + 2;
+      const R = narrow ? 10 : 12, gap = narrow ? 11 : 15, left = wide ? 68 : narrow ? 25 : 32, right = R + gap + Math.max(40, ...rows.map(l => l.w)) + 2;
       const ends = rows.map(l => l.p.end), x1 = rows.length ? Math.max(...ends) : new Date().getFullYear(), top = 32 + R + 3, floor = H - R - 5;
-      const most = Math.max(4, ...rows.map(l => l.p.t.length)), unit = (floor - top) / most, wide = W - left - right;
+      const most = Math.max(4, ...rows.map(l => l.p.t.length)), unit = (floor - top) / most, room = W - left - right;
       let rise = .5, x0 = x1 - 3;
-      for (let i = 0; i < 2; i++) { x0 = Math.min(x1 - 3, Math.floor(Math.min(...rows.map(l => l.p.t[0]), x1) - rise)); rise = Math.max(.5, 9 * (x1 - x0) / wide); }
-      const scale = wide / (x1 - x0), n = Math.max(1, rows.length);
+      for (let i = 0; i < 2; i++) { x0 = Math.min(x1 - 3, Math.floor(Math.min(...rows.map(l => l.p.t[0]), x1) - rise)); rise = Math.max(.5, 9 * (x1 - x0) / room); }
+      const scale = room / (x1 - x0), n = Math.max(1, rows.length);
       lines().forEach(l => { l.known = data.by === 'age' && l.p.active ? l.p.end : x1; });
       G = { W, H, narrow, R, gap, left, right, top, floor, unit, x0, x1, scale, rise, most, n, thick: narrow ? 4.5 : 5.5, line: narrow ? 19 : 21,
         X: x => left + (x - x0) * scale, year: px => x0 + (px - left) / scale, value: v => floor - v * unit, place: i => top + (floor - top) * (n === 1 ? .5 : (i + .15) / (n - .7)) };
-      months = Math.ceil((x1 - x0) * YEAR - .01);
+      months = Math.round((x1 - x0) * YEAR * 100) / 100;
       for (const s of [back, front, ties]) { s.setAttribute('width', W); s.setAttribute('height', H); }
-      stage.style.setProperty('--thick', G.thick);
+      stage.style.setProperty('--thick', G.thick); el.style.setProperty('--left', left + 'px'); el.style.setProperty('--right', right + 'px');
       hair.style.height = H - 32 + 'px';
       lines().forEach(l => { l.to = {}; l.rest = {}; });
       for (const m of ['scores', 'ranks']) { shapes(m).forEach((s, l) => { l.to[m] = s; }); settle(m); }
@@ -160,7 +159,7 @@
       const rows = active(), over = rows.filter(l => (m === 'ranks' ? l.known : l.p.end) < G.x1 - .02), going = rows.filter(l => !over.includes(l));
       const spot = l => { const s = l.to[m], i = m === 'ranks' ? s.x.length - 1 : s.k; return [s.x[i], s.y[i]]; };
       const boxes = [], heads = rows.map(l => { const [x, y] = spot(l); return { l, x, y }; });
-      const column = going.map((l, i) => ({ l, i, y: spot(l)[1], w: 1 })); spread(column, G.line, 43, G.H - 9);
+      const column = going.map((l, i) => ({ l, i, y: spot(l)[1], w: 1 })).sort((a, b) => a.y - b.y || a.i - b.i); spread(column, G.line, 43, G.H - 9);
       column.forEach(c => { const x = G.X(G.x1) + G.R + G.gap; boxes.push([x, c.at - 10, x + c.l.w, c.at + 10]); });
       const crossed = (box, s, end) => {
         let sum = 0; const [a, b, c, d] = [box[0] - 4, box[1] - 4, box[2] + 4, box[3] + 4];
@@ -272,8 +271,8 @@
         if (f === 1) { morph = null; rows.forEach(l => { l.fresh = false; l.morph = null; }); } else more = true;
       }
 
-      const column = [], ranks = mode === 'ranks';
-      rows.forEach((l, i) => {
+      const tips = [], ranks = mode === 'ranks';
+      rows.forEach(l => {
         const s = l.cur, start = s.x[0], career = s.x[s.k], known = s.x[s.x.length - 1];
         const stop = l.grow < 1 ? mix(start, career, l.grow) : Infinity;
         l.hx = Math.min(stop, lean === 0 ? Math.min(done ? Infinity : X, career) : lean === 1 ? Math.min(done ? Infinity : X, known) : mix(Math.min(done ? Infinity : X, career), Math.min(done ? Infinity : X, known), lean));
@@ -287,12 +286,13 @@
         if (!on) return;
         const total = Math.max(1, upTo(l.p.t, done ? Infinity : x));
         if (total !== l.total) { if (timeline.playing && total > l.total && !quick) l.ball.animate([{ scale: 1 }, { scale: 1.28, offset: .3 }, { scale: 1 }], { duration: 420, easing: 'ease-out' }); l.total = total; l.sum.textContent = total; }
-        if (!l.fixed && l.told) column.push({ l, i, y: l.hy, w: 1 });
+        if (!l.fixed && l.told) tips.push(l);
       });
       /* labels at the tips push each other apart, and give way to labels that stay */
+      const column = queue(tips, live).map(l => ({ l, y: l.hy, w: 1 }));
       const lx = (done ? G.X(G.x1) : X) + G.R + G.gap, widest = Math.max(0, ...column.map(c => c.l.w));
       const ahead = column.length ? rows.filter(l => l.told && l.fixed && l.hx + l.rest[mode].dx < lx + widest + 4 && l.hx + l.rest[mode].dx + l.rest[mode].w > lx - 4) : [];
-      ahead.forEach(l => column.push({ l: null, i: 99, y: l.hy + l.rest[mode].dy, w: 1e6 }));
+      ahead.forEach(l => { const y = l.hy + l.rest[mode].dy, at = column.findIndex(c => c.y > y); column.splice(at < 0 ? column.length : at, 0, { l: null, y, w: 1e6 }); });
       spread(column, G.line, 43, G.H - 9);
       column.forEach(c => { if (c.l) { c.l.tx = G.R + G.gap; c.l.ty = c.at - c.l.hy; } });
       rows.forEach(l => {
@@ -308,11 +308,30 @@
         const y = l.hy + l.oy, left = l.hx + l.ox;
         l.head.style.transform = rest ? `translate(${l.hx.toFixed(1)}px,${l.hy.toFixed(1)}px)` : `translate3d(${l.hx.toFixed(2)}px,${l.hy.toFixed(2)}px,0)`;
         l.label.style.transform = rest ? `translate(${Math.round(left)}px,${Math.round(y) - 14}px)` : `translate3d(${left.toFixed(2)}px,${(y - 14).toFixed(2)}px,0)`;
-        if (l.told) tie(l, left, y);
+        l.box = [left, y]; if (l.told) tie(l, left, y);
       });
+      cover(rows);
       if (!done || now.classList.contains('on')) mark(x, X, done);
       if (pointer) point();
       if (more) wake();
+    }
+    /* The order of the labels at the tips. While the chart plays, two of them change places only when the lower one leads by a full title. */
+    function queue(tips, live) {
+      stack = stack.filter(l => tips.includes(l));
+      tips.forEach(l => { if (!stack.includes(l)) { const at = stack.findIndex(o => o.hy > l.hy); stack.splice(at < 0 ? stack.length : at, 0, l); } });
+      if (!live) return stack.sort((a, b) => a.hy - b.hy || a.slot - b.slot);
+      const lead = mode === 'ranks' ? 0 : Math.max(.9 * G.unit, 6);
+      for (let i = 1; i < stack.length; i++) for (let k = i; k > 0 && stack[k].hy < stack[k - 1].hy - lead; k--) [stack[k - 1], stack[k]] = [stack[k], stack[k - 1]];
+      return stack;
+    }
+    /* Where two labels cross, the lower one fades until it is free again, so no two names print over each other. */
+    function cover(rows) {
+      const told = rows.filter(l => l.on && l.told).sort((a, b) => a.fixed - b.fixed || b.total - a.total || stack.indexOf(a) - stack.indexOf(b));
+      told.forEach((l, i) => {
+        let near = 1; const [x, y] = l.box;
+        for (const o of told.slice(0, i)) if (x < o.box[0] + o.w && o.box[0] < x + l.w) near = Math.min(near, Math.abs(o.box[1] - y) / G.line);
+        const seen = Math.max(0, Math.min(1, (near - .5) / .3)).toFixed(2); if (seen !== l.clear) { l.clear = seen; l.link.style.opacity = seen; }
+      });
     }
     /* A label follows its goal like a weight on a damped spring. True while it still moves. */
     function spring(l, across, up, dt) {
@@ -411,8 +430,8 @@
       active().forEach(l => { l.cur = l.to[mode]; l.grow = 1; l.fresh = false; l.jump = true; });
     }
     const clock = () => {
-      const rail = (G.W - (innerWidth > 760 ? 350 : 64)) / (months / YEAR), named = step([1, 2, 5, 10, 20, 50], rail, 46), small = step([1, 5, 10, 50], rail, 6), marks = [];
-      for (let y = Math.ceil(G.x0); y <= G.x1; y++) if (y % named === 0 || y % small === 0) marks.push([(y - G.x0) * YEAR, y % named === 0 && (y - G.x0) / (G.x1 - G.x0) > .04 ? String(y) : '']);
+      const small = step([1, 5, 10, 50], G.scale, 4.5), marks = [];       // the years stand on the axis right above
+      for (let y = Math.ceil(G.x0); y <= G.x1; y++) if (y % small === 0) marks.push([(y - G.x0) * YEAR, '']);
       return { frames: months + 1, marks, name: data.by === 'age' ? 'Age' : 'Date', label: t => when(Math.min(G.x1, G.x0 + t / YEAR)) };
     };
     const eye = new IntersectionObserver(([v]) => {
@@ -437,14 +456,15 @@
         none.textContent = d.note || 'Choose at least one player.'; note.textContent = any ? d.note || '' : '';
         el.classList.toggle('ln-empty', !any);
         if (any) none.remove(); else stage.append(none);
-        measure(); axes(!first);
+        const waits = !seen && any && !TV.reduced();        // not on screen yet: it is still drawn when it gets there
+        measure(); axes(!first && !waits);
         if (!timeline) {
           still();
           timeline = TV.timeline(el, { ...clock(), pace: PACE, span: YEAR, key: 'lines', onTime: () => { if (!auto) intro = null; wake(); } });
           el.append(note); auto = true; timeline.set(TV.reduced() || !any ? months : 0); auto = false; eye.observe(stage);
           document.fonts.load('700 16px "Source Sans 3"').then(() => { if (el.isConnected) this.resize(); }).catch(() => {});
         } else {
-          const waits = !seen && any && !TV.reduced(); if (waits) still(); else reshape();        // not on screen yet: it is still drawn when it gets there
+          if (waits) still(); else reshape();
           intro = null; auto = true; timeline.reset(clock(), waits ? 0 : months); auto = false;
         }
         wake();
@@ -455,6 +475,10 @@
         measure(); axes(false); still();
         auto = true; timeline.reset(clock(), Math.min(months, timeline.t)); auto = false; intro = ran;
         if (playing) timeline.play(); wake();
+      },
+      print() {
+        if (!G || !active().length || (seen && !intro)) return;
+        seen = true; eye.disconnect(); intro = null; auto = true; timeline.set(months); auto = false; cancelAnimationFrame(raf); draw(performance.now());
       },
       destroy() {
         cancelAnimationFrame(raf); raf = 0; G = null; eye.disconnect(); if (timeline) timeline.destroy();

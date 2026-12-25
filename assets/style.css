@@ -43,6 +43,7 @@ p { text-wrap: pretty; }
 a { color: var(--sky); text-decoration: none; }
 a:hover { text-decoration: underline; text-underline-offset: 3px; }
 button, input, select { font: inherit; }
+main:focus { outline: none; }       /* the skip link puts the focus here */
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 .skip-link { position: absolute; left: -999px; }
 .skip-link:focus { left: 12px; top: 12px; z-index: 60; background: var(--card); padding: 8px 12px; }
@@ -55,6 +56,7 @@ button, input, select { font: inherit; }
 #menu .links { display: flex; align-items: center; gap: 1px; margin: 0 auto; }
 #menu .links a { color: #dbe4ea; font-size: 16px; font-weight: 500; line-height: 1; padding: 10px 9px; border-radius: 7px; white-space: nowrap; transition: background-color .15s; }
 #menu .links a:hover { background: rgba(255, 255, 255, .13); text-decoration: none; color: #fff; }
+#menu .links a span { white-space: pre; }
 #menu .links a.active { background: var(--gold); color: #14171a; font-weight: 650; }
 #menu :focus-visible { outline-color: #fff; }
 #menu button { flex: none; height: 40px; min-width: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 0; border-radius: 8px; color: #fff; background: rgba(255, 255, 255, .13); cursor: pointer; transition: background-color .15s; }
@@ -66,8 +68,11 @@ i.icon { display: block; width: 21px; height: 21px; background: currentColor; ma
 .session .sun, html[data-theme=day] .session .moon { display: none; }
 html[data-theme=day] .session .sun { display: block; }
 
-@media (max-width: 1479px) { #menu .find span, #menu .find kbd { display: none; } #menu .find { padding: 0; } }
-@media (max-width: 1379px) {
+/* The widths leave room for a scroll bar of 17 px. */
+@media (max-width: 1579px) { #menu .find span, #menu .find kbd { display: none; } #menu .find { padding: 0; } }
+@media (min-width: 1200px) and (max-width: 1419px) { #menu .links a span { display: none; } }
+@media (min-width: 1200px) and (max-width: 1279px) { #menu .links a { padding-inline: 6px; } }
+@media (max-width: 1199px) {
   #menu .brand { margin-right: auto; }
   #menu .menu-button { display: inline-flex; padding: 0 14px 0 11px; }
   #menu .links { position: fixed; inset: var(--bar-height) 0 auto 0; margin: 0; padding: 10px 12px 18px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px;
@@ -78,6 +83,13 @@ html[data-theme=day] .session .sun { display: block; }
 @media (max-width: 480px) { #menu { gap: 8px; } #menu .brand { font-size: 22px; gap: 6px; } #menu .brand img { height: 34px; width: 42px; } #menu .menu-button span { display: none; } #menu .menu-button { padding: 0; } #menu .links { grid-template-columns: 1fr 1fr; } }
 
 @media (max-width: 340px) { #menu { gap: 5px; } #menu .brand { font-size: 20px; } }
+
+/* the first seconds, before the scripts are here: Dash writes "Loading..." and this makes it the bar and the ball */
+._dash-loading { position: fixed; inset: 0 0 auto; height: var(--bar-height); background: var(--bar); color: transparent; }
+._dash-loading::before { content: "TennisVis"; position: absolute; left: clamp(12px, 1.6vw, 28px); width: 260px; padding-left: 59px; color: var(--gold); font: 800 25px/60px var(--display); font-stretch: 120%; letter-spacing: -.02em;
+  background: linear-gradient(90deg, transparent 49px, var(--bar) 49px), url(logo.png) 0 50% / auto 40px no-repeat; }
+@media (max-width: 480px) { ._dash-loading::before { padding-left: 48px; font-size: 22px; background: linear-gradient(90deg, transparent 42px, var(--bar) 42px), url(logo.png) 0 50% / auto 34px no-repeat; } }
+._dash-loading::after { content: ""; position: fixed; left: 50%; top: 45vh; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #d7ee3a; animation: tv-bounce .55s cubic-bezier(.3, 0, .7, .4) infinite alternate; }
 
 /* ---- court: the band behind every page title ---- */
 main { max-width: 1560px; margin: 0 auto; padding: 0 clamp(10px, 1.6vw, 28px) 56px; }
@@ -207,8 +219,9 @@ details.table-view summary { cursor: pointer; color: var(--sky); width: fit-cont
 .tv-rail::before, .tv-fill { content: ""; position: absolute; left: 0; right: 0; top: 12px; height: 4px; border-radius: 2px; background: var(--edge); }
 .tv-fill { background: var(--accent); transform-origin: 0 50%; }
 .tv-fill, .tv-head { will-change: transform; }
-.tv-head { position: absolute; left: 0; top: 14px; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--card); transition: scale .15s; }
-.tv-rail:hover .tv-head, .tv-rail.held .tv-head { scale: 1.25; }
+.tv-head { position: absolute; left: 0; top: 14px; width: 0; height: 0; }
+.tv-head::before { content: ""; position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 4px var(--card); transition: scale .15s; }     /* scaling .tv-head itself would also scale its place */
+.tv-rail:hover .tv-head::before, .tv-rail.held .tv-head::before { scale: 1.25; }
 .tv-ticks span { position: absolute; top: 19px; width: 1px; height: 5px; background: var(--edge); font-size: 14px; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; }
 .tv-ticks span.named { height: 7px; display: flex; justify-content: center; white-space: nowrap; text-indent: 0; padding-top: 11px; background: linear-gradient(var(--edge) 7px, transparent 7px); }
 .tv-speed { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 9px; background: var(--raised); }
@@ -231,6 +244,8 @@ details.table-view summary { cursor: pointer; color: var(--sky); width: fit-cont
 .finder-page { font-size: 14px; color: var(--muted); min-width: 24px; }
 .finder-more { margin-left: auto; font-size: 15px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .finder-none { color: var(--muted); cursor: default !important; }
+.finder-close { display: none; position: absolute; top: 12px; right: 12px; width: 46px; height: 46px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 28px; line-height: 1; cursor: pointer; }
+@media (hover: none) { .finder-close { display: block; } .finder input { padding-right: 62px; } .finder .finder-keys { display: none; } }
 .finder-keys { margin: 0; padding: 10px 22px 13px; border-top: 1px solid var(--line); font-size: 14.5px; color: var(--muted); }
 
 footer.site { max-width: 1560px; margin: 0 auto; padding: 26px clamp(10px, 1.6vw, 28px) 44px; border-top: 1px solid var(--line); font-size: 15.5px; display: grid; gap: 4px; }
@@ -240,5 +255,15 @@ footer.site { max-width: 1560px; margin: 0 auto; padding: 26px clamp(10px, 1.6vw
 ::view-transition-new(root) { z-index: 1; }
 @media (max-width: 760px) { .player-bar { gap: 10px; } .grid, .stack > * + * { gap: 12px; } .stack > * + * { margin-top: 12px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
-@media print { #menu, .court::before, footer.site, .tv-timeline { display: none; } }
+/* Paper: the browser goes to the day session first (10-core.js). Of every choice only the chosen one is printed, and nothing waits to move. */
+@media print {
+  *, ::before, ::after { animation: none !important; transition: none !important; }
+  body { background: none; }
+  #menu, .court::before, footer.site, .tv-timeline, .hero-find, .tv-tip, button.primary, .switch label:not(:has(:checked)), details:not([open]), main .slider { display: none; }
+  .court { margin: 0; padding: 0 0 14px; background: none; } .court, .court *, .hero .title { color: var(--ink) !important; }
+  .card { padding-inline: 0; box-shadow: none !important; break-inside: avoid; } .card * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .switch, .switch label { padding: 0; background: none !important; }
+  canvas { object-fit: contain; }     /* the page is narrower on paper: circles stay round */
+  .map-zoom, .map-regions { display: none !important; }
+}
 
