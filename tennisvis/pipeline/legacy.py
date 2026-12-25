@@ -103,13 +103,68 @@ def _dedupe(con):
         select case when n1>=n2 then c2 else c1 end from t where (same>=4 and same>=0.5*least(n1,n2)) or d2-d1<=7""")
 
 
-def _identify(con, tour):
-    """Find the archive id behind each legacy name, separately for every date.
+def _years(first, last, day):
+    """Years between a day and a time of activity, 0 inside it."""
+    return max((first - day).days, (day - last).days, 0) / 365.25
 
-    A name can be two people a generation apart, so a candidate must have a possible age (11-70) at
-    that date, or, without a birthdate, be active within 15 years of it. If several fit, take the one
-    with the best support. If none fits, the name becomes a new id: tour letter + L + name.
+
+def _assign(pool, days):
+    """Give each day of one name to a person: {day: id, or None for somebody new}.
+
+    pool: {id: (birth date or None, first and last match in the archive, number of matches there)}
+    days: {day: tournaments and opponents of that day}
+
+    A name can be two people a generation apart, so a person must have a possible age (11-70) at that
+    date, or, without a birth date, be active in the archive within 15 years of it. If several fit, the
+    one with the best support gets the match.
+
+    The archive starts in 1968, so 15 years before it a career would be cut in 1953. The days that are left
+    therefore go to the person whose matches, with the ones just given, are at most 5 years away. After a longer
+    break, such as the war, they must also have played the same tournaments or opponents.
     """
+    near = {pid: [first, last] for pid, (_, first, last, _) in pool.items() if first}      # activity without a long break
+    out, left = {}, []
+    for day in sorted(days, key=lambda d: (min((_years(*x[1:3], d) for x in pool.values() if x[1]), default=0), d)):
+        best = None
+        for pid, (dob, first, last, n) in pool.items():
+            age = (day - dob).days / 365.25 if dob else None
+            if (age is not None and not 11 <= age <= 70) or (age is None and first and _years(first, last, day) > 15):
+                continue
+            close = pid in near and _years(*near[pid], day) <= 5
+            score = (close, age is not None and 14 <= age <= 45, age is not None, n, pid)
+            if best is None or score > best[0]:
+                best = (score, pid)
+        out[day] = best and best[1]
+        if not best:
+            left.append(day)
+        elif best[0][0]:
+            span = near[best[1]]
+            span[:] = min(span[0], day), max(span[1], day)
+
+    theirs = {pid: [d for d in (first, last, *(d for d in days if out[d] == pid)) if d] for pid, (dob, first, last, _) in pool.items() if not dob}
+    spells = []
+    for day in sorted(left, reverse=True):
+        if spells and _years(day, day, spells[-1][-1]) <= 5:
+            spells[-1].append(day)
+        else:
+            spells.append([day])
+    for spell in spells:
+        traces = set().union(*(days[d] for d in spell))
+        fits = []
+        for pid, dates in theirs.items():
+            gap = min((_years(min(dates), max(dates), d) for d in spell), default=99) if dates else 99
+            shared = len(traces & set().union(*(days.get(d, ()) for d in dates)))
+            if gap <= 5 or gap <= 15 and shared:
+                fits.append((shared, -gap, pid))
+        if fits:
+            pid = max(fits)[2]
+            theirs[pid] += spell
+            out.update(dict.fromkeys(spell, pid))
+    return out
+
+
+def _identify(con, tour):
+    """Find the archive id behind each legacy name and date. If none fits, the name becomes a new id: tour letter + L + name."""
     pool = {}
     for pid, name, dob, first, last, n in con.execute(f"""
             with act as (select id, any_value(name) name, min(start) f, max(start) l, count(*) n from
@@ -123,22 +178,16 @@ def _identify(con, tour):
             union all select id, name, null, f, l, n from act where id like '{tour}N%'""").fetchall():
         pool.setdefault(key(name), {})[pid] = (dob, first, last, n or 0)
 
-    def choose(name, day):
-        best = None
-        for pid, (dob, first, last, n) in pool.get(name, {}).items():
-            age = (day - dob).days / 365.25 if dob else None
-            gap = max((first - day).days, (day - last).days, 0) / 365.25 if first else None
-            if (age is not None and not 11 <= age <= 70) or (age is None and gap is not None and gap > 15):
-                continue
-            score = (gap is not None and gap <= 5, age is not None and 14 <= age <= 45, age is not None, n, pid)
-            if best is None or score > best[0]:
-                best = (score, pid)
-        return best and best[1]
-
+    # Slams and team events say nothing about who somebody is: everybody plays there.
+    rows = con.execute(f"""select n, d, count(*), list(distinct o)||list(distinct tn) filter(tn not in ({', '.join(f"'{x}'" for x in [*SLAMS, *SLAMS.values(), 'Wimbledon'])}) and tn not like '%Cup%')
+        from (select wp n, d, lp o, tn from k union all select lp, d, wp, tn from k) group by 1,2""").fetchall()
+    days = {}
+    for name, day, _, traces in rows:
+        days.setdefault(key(name), {}).setdefault(day, set()).update(traces or ())
+    ids = {name: _assign(pool.get(name, {}), when) for name, when in days.items()}
     out, how = [], {"archive": 0, "new": 0}
-    for name, day, n in con.execute("""select n, d, count(*) from (select wp n,d from k union all select lp,d from k)
-            group by all""").fetchall():
-        found = choose(key(name), day)
+    for name, day, n, _ in rows:
+        found = ids[key(name)][day]
         out.append((name, day, found or f"{tour}L-{slug(name) or 'unknown'}"))
         how["archive" if found else "new"] += n
     con.register("who_arrow", pa.table({"n": [o[0] for o in out], "d": pa.array([o[1] for o in out], pa.date32()),
