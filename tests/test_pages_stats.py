@@ -1,0 +1,149 @@
+"""Stats Visualization, Records Search and About the data: what the pages say, and what their addresses open."""
+
+import os
+import re
+import sys
+
+os.environ["TENNISVIS_OFFLINE"] = "1"
+
+import pytest
+
+import app as site  # noqa: F401  (registers the pages)
+from tennisvis import db, live, metrics, queries
+
+NADAL, FEDERER, DJOKOVIC, SWIATEK = "M104745", "M103819", "M104925", "W216347"
+NO_FILTER = [None] * 8
+
+
+def page(name):
+    return sys.modules[f"pages.{name}"]
+
+
+def walk(node):
+    """Every component and every text below a node."""
+    if isinstance(node, (list, tuple)):
+        for x in node:
+            yield from walk(x)
+    elif node is not None:
+        yield node
+        yield from walk(getattr(node, "children", None))
+
+
+def words(node):
+    return re.sub(r"\s+", " ", "".join(str(x) for x in walk(node) if isinstance(x, (str, int, float)))).strip()
+
+
+def by_id(node, name):
+    return next(x for x in walk(node) if getattr(x, "id", None) == name)
+
+
+def title(*chosen):
+    """The sentence above the answer of Records Search."""
+    chosen = [*chosen, *NO_FILTER][:9] + ["tour"]
+    return words(page("records").summary(queries.records(*chosen), chosen)[0])
+
+
+# ---- Records Search ----
+
+@pytest.mark.parametrize("chosen,said", [
+    ((NADAL, FEDERER), "Rafael Nadal won 24 of 40 matches against Roger Federer"),
+    ((NADAL, FEDERER, None, None, None, None, None, "2008-01-01", "2008-12-31"), "Rafael Nadal won all 4 matches against Roger Federer in 2008"),
+    ((DJOKOVIC, NADAL, None, "Roland Garros"), "Novak Djokovic won 2 of 10 matches against Rafael Nadal at Roland Garros"),
+    ((DJOKOVIC, NADAL, None, "Roland Garros", None, None, None, "2014-01-01", "2014-12-31"), "Novak Djokovic lost the only match against Rafael Nadal at Roland Garros in 2014"),
+    ((NADAL, "W200033"), "No matches of Rafael Nadal against Serena Williams"),
+    (("W200414", None, None, "GS", "F"), "Steffi Graf won 22 of 31 matches in finals at Grand Slams"),
+])
+def test_the_answer_is_a_sentence(chosen, said):
+    assert title(*chosen) == said
+
+
+def test_a_streak_and_a_result_have_their_own_sentence():
+    assert re.fullmatch(r"Longest winning streak of Serena Williams: \d+ matches", title("W200033", None, None, None, None, None, "Longest Wins"))
+    assert re.fullmatch(r"Rafael Nadal lost \d+ matches on clay", title(NADAL, None, "Clay", None, None, "Lose"))
+
+
+def test_a_chosen_year_stays_among_the_others():
+    f = queries.records(NADAL, FEDERER)
+    chart = page("records").by_year(f[f.status != "W/O"], 2008)
+    columns = [x for x in walk(chart) if getattr(x, "className", "") == "rec-year"]
+    pressed = [x for x in columns if x.to_plotly_json()["props"]["aria-pressed"] == "true"]
+    assert len(columns) == 2019 - 2004 + 1 and len(pressed) == 1 and "2008: 4 won, 0 lost" in str(pressed[0])
+
+
+def test_pages_of_matches():
+    records = page("records")
+    with site.server.test_request_context("/"):
+        table, _, where, top, foot, chips, onward = records.search(1, "lite", NADAL, *NO_FILTER, "tour")
+        last = records.search(9999, "lite", NADAL, *NO_FILTER, "tour")
+    assert len(table.children.children[1].children) == records.PAGE and where.startswith("51 to 100 of ")
+    assert [b.disabled for b in top] == [False, False] and [b.children for b in foot] == ["Newer", "Older"] and top[0].id != foot[0].id
+    assert last[3][1].disabled and not last[3][0].disabled       # a page after the last one shows the last one
+    assert "Djokovic v Nadal at Roland Garros" in words(chips) and "Who has the most" in words(onward)
+
+
+def test_every_number_on_a_phone_has_its_name():
+    records = page("records")
+    f = metrics.with_rates(queries.records(NADAL, FEDERER))
+    cells = [x.to_plotly_json()["props"] for x in walk(records.table(f, "all")) if getattr(x, "className", "") and x.className.startswith("c-") and "num" in x.className]
+    assert cells and all(c.get("data-label") for c in cells)
+
+
+def test_what_is_set_can_be_removed():
+    records = page("records")
+    set_ = records.chips(NADAL, FEDERER, "Clay", "GS", "F", None, None, "2008-01-01", "2008-12-31", "tour")
+    assert words(set_).split("×")[:-1] == ["Grand Slams", "Clay", "Final", "2008"] and words(set_).endswith("Reset filters")
+
+
+@pytest.mark.parametrize("given", [{}, {"player": "nobody", "opponent": "x", "surface": "Mud", "round": "F9", "start": "soon", "page": "x", "columns": "y", "level": "z"},
+                                   {"player": NADAL, "opponent": "Top10", "event": "Roland Garros", "start": "2005-01-01", "end": "2005-12-31", "page": "2", "columns": "all"}], ids=["nothing", "nonsense", "full"])
+def test_the_address_of_a_search(given):
+    body = page("records").layout(**given)
+    good = given.get("player") == NADAL
+    assert by_id(body, "rec-columns").value == ("all" if good else "lite") and by_id(body, "rec-page").data == (1 if good else 0)
+    assert by_id(body, "rec-surface").value is None and by_id(body, "rec-dates").start_date == (given["start"] if good else None)
+
+
+# ---- Stats Visualization ----
+
+def test_the_address_of_a_comparison():
+    stats = page("stats")
+    body = stats.layout(players=f"{NADAL},{SWIATEK}", surface="Clay", start="2010-01-01", finals="F", win="slam", match="dominance", breaks="nonsense")
+    assert by_id(body, "st-surface").value == "Clay" and by_id(body, "st-dates").start_date == "2010-01-01"
+    assert by_id(body, "st-win").value == "slam" and by_id(body, "st-match").value == "dominance" and by_id(body, "st-breaks").value in stats.compare.BREAKS
+    ids = {x.id for x in walk(body) if isinstance(getattr(x, "id", None), str)}
+    assert {x.href[1:] for x in walk(body) if str(getattr(x, "href", "")).startswith("#")} <= ids       # the index leads somewhere
+
+
+def test_the_scoreboard_keeps_its_place():
+    """Before the numbers are there, the board has the same rows and columns."""
+    stats = page("stats")
+    slots = [NADAL, None, FEDERER]
+    who, frames = stats.names([NADAL, FEDERER]), stats.rows([NADAL, FEDERER], None, None, "", "tour")
+    empty, full = (stats.scoreboard(who, f, slots) for f in (None, frames))
+    count = lambda x: [len(r.children) for r in walk(x) if type(r).__name__ == "Tr"]     # noqa: E731
+    assert count(empty) == count(full) and "22" in words(full) and "22" not in words(empty)
+
+
+# ---- About the data ----
+
+def test_about_has_its_sections_and_dates():
+    body, meta = page("about").layout(), live.meta()
+    ids = {x.id for x in walk(body) if isinstance(getattr(x, "id", None), str)}
+    assert {"new", "coverage", "estimated", "sources", "made"} <= ids
+    text = words(body)
+    assert f"{meta['matches']:,} matches of {meta['players']:,}" in text and "8 June 2026" in text
+    for name in ("Cormorant Garamond", "Source Sans 3", "Archivo", "Jerry Cheng", "Special thanks to my best friend Jerry Zhang for suggestions", "chengguo@uchicago.edu", "CC BY-NC-SA 4.0"):
+        assert name in text
+    with open("assets/LICENCES.txt", encoding="utf-8") as f:
+        parts = re.findall(r"^==== ([A-Za-z0-9-]+)", f.read(), re.M)
+    assert parts and all(p.lower() in text.lower() for p in parts)      # every part we ship is named
+
+
+def test_about_says_true_things():
+    """The years and days in the text of the page, against the data."""
+    one = lambda sql, *given: db.rows(sql, *given)[0]["x"]      # noqa: E731
+    assert [one("select min(season) x from apps where player_id like ?", f"{tour}%") for tour in "MW"] == [1877, 1915]
+    assert one("select count(*) x from apps where player_id like 'M%' and season < 1957 and tier not in ('G', 'D')") == 0
+    assert one("select min(season) x from apps where played is not null") in (2026, None)       # the archive alone has no days
+    assert [one("select min(season) x from apps where player_id like ? and svpt > 0", f"{tour}%") for tour in "MW"] == [1991, 2003]
+    assert {str(live.meta()["through"][tour]["ranking"])[:10] for tour in "MW"} == {"2026-06-08"}

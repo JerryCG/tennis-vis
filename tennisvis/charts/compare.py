@@ -430,11 +430,11 @@ def break_points(frames, kind="saved", colors=None, small=False):
     cats, cells = [list(cuts)[i] for i in use], {n: [c[i] for i in use] for n, c in cells.items()}
     series = {n: [100 * a / b if b >= enough else None for a, b in c] for n, c in cells.items()}
     notes = {n: [f"{100 * a / b:.1f}% {cat}, {a:,} of {b:,}" if b else "" for (a, b), cat in zip(c, cats, strict=True)] for n, c in cells.items()}
-    fig = _dots(cats, series, colors, notes, small, 1, height=None if small else 430, hollow=[n for n, c in cover.items() if c[3]])
+    fig = _dots(cats, series, colors, notes, small, 1, height=None if small else 520, hollow=[n for n, c in cover.items() if c[3]])
     return _about(fig, note + few(cover, whole, "Hollow dots:"), {n: f"{s[0]:.1f}%" if _known(s[0]) else "–" for n, s in series.items()}, cats, {n: [f"{100 * a / b:.1f}% ({a:,}/{b:,})" if b else "–" for a, b in c] for n, c in cells.items()})
 
 
-def thrill(frames, kind="wl", colors=None, small=False):
+def thrill(frames, kind="bigheart", colors=None, small=False):
     colors = colors or theme.player_colors(list(frames))
     frames = {n: f[["won", "status", "best_of", "score", "tier", "breakers", "opp_breakers"]][f.status != "W/O"] for n, f in frames.items()}
     if kind in ("wl", "gswl"):
