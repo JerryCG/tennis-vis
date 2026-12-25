@@ -8,7 +8,8 @@ Press `/` on any page to find a player. The sun and moon button switches between
 
 | Page | What you can do there |
 | --- | --- |
-| [Home](https://tennis-vis.onrender.com/) | The network of all Grand Slam champions, which can grow year by year, the Top 10 of both tours, the latest champions and the biggest upsets |
+| [Home](https://tennis-vis.onrender.com/) | The network of all Grand Slam champions, which can grow year by year |
+| [Latest](https://tennis-vis.onrender.com/latest) | The Top 10 of both tours, the newest champions and the biggest upsets |
 | [Dynamics](https://tennis-vis.onrender.com/dynamics) | The weekly ranking race at any speed, titles of up to eight players by year or age, weeks at No. 1, any old ranking list |
 | [GeoTennis](https://tennis-vis.onrender.com/geotennis) | A map of where the Top 100 come from, played over the years, by birthplace or country |
 | [Leaderboard](https://tennis-vis.onrender.com/leaderboard) | Titles, win percentage, serve, return and pressure leaders for any years and surface |

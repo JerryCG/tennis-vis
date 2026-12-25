@@ -23,7 +23,7 @@ def page(name):
 
 
 @pytest.mark.parametrize("name,args", [
-    ("home", {}), ("dynamics", {}), ("geotennis", {}), ("leaderboard", {}), ("elo", {}), ("ds", {}), ("about", {}), ("stats", {}),
+    ("home", {}), ("latest", {}), ("dynamics", {}), ("geotennis", {}), ("leaderboard", {}), ("elo", {}), ("ds", {}), ("about", {}), ("stats", {}),
     ("stats", {"players": ",".join(WOMEN)}), ("records", {}), ("records", {"player": MEN[0], "opponent": MEN[1]}), ("records", {"player": NOBODY}),
     ("player", {"pid": MEN[0]}), ("player", {"pid": WOMEN[0]}), ("player", {"pid": LAVER}), ("player", {"pid": NOBODY}), ("player", {}),
     ("h2h", {}), ("h2h", {"a": WOMEN[0], "b": WOMEN[1]}), ("h2h", {"a": MEN[0], "b": MEN[0]}), ("h2h", {"a": NOBODY, "b": MEN[0]}),

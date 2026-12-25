@@ -1,17 +1,4 @@
-/* Dynamics page. The switch between men and women stands in the band, because it changes the whole page. */
-.dyn-tour { margin-top: 18px; }
-.dyn-tour .switch { background: rgba(255, 255, 255, .13); }
-.dyn-tour .switch label { color: #fff; padding-inline: 20px; font-size: 17px; }
-.dyn-tour .switch label:hover { background: rgba(255, 255, 255, .13); }
-.dyn-tour .switch label:has(input:checked), .dyn-tour .switch label:has(input:checked):hover, .dyn-tour .switch label:has(input:checked):focus-within { background: #fff; color: #12202b; }
-.dyn-tour .switch label:has(input:focus-visible) { outline-color: #fff; }
-/* One line on wide screens, so that the race, its play button and the timeline fit on a laptop. */
-@media (min-width: 761px) {
-  .court.dyn-band { display: flex; align-items: baseline; gap: 0 24px; padding-block: 26px 24px; }
-  .court.dyn-band h1 { font-size: clamp(38px, 3.9vw, 56px); }
-  .court.dyn-band .lede { margin: 0; min-width: 0; }
-  .dyn-tour { margin: 0 0 0 auto; flex: none; align-self: center; }
-}
+/* Dynamics page. The switch between men and women stands beside the title, because it changes the whole page. */
 .dyn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin-bottom: 10px; }
 .dyn-head .note { margin: 0; }
 /* the list is as high as the card beside it */

@@ -259,7 +259,7 @@
       for (const m of list) {
         if (m.type === 'attributes') { mount(m.target); continue; }
         gone = gone || m.removedNodes.length > 0;
-        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
+        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
       }
       if (choices) nameChoices();
       if (gone) for (const el of [...alive.keys()]) if (!el.isConnected) drop(el);

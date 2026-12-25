@@ -8,7 +8,7 @@ import dash
 import pandas as pd
 from dash import ALL, MATCH, Input, Output, State, callback, clientside_callback, dcc, html
 
-from . import feeds, queries
+from . import feeds, menu, queries
 from .charts import theme
 from .countries import country_name
 
@@ -110,9 +110,16 @@ def card(*children, wide=False, **kw):
     return html.Section(children, className="card wide" if wide else "card", **kw)
 
 
-def heading(title, lede=None):
-    """The band on top of every page."""
-    return html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="court")
+def trail(at):
+    """The small line above a title: the group of the page, and links to the other pages in it."""
+    group, pages = menu.siblings(at)
+    return group and html.Nav([html.Span(group, className="trail-group"), *[dcc.Link(name, href=href, className="here" if href == at else "") for name, href, _ in pages]],
+                              className="trail", **{"aria-label": f"{group}, pages"})
+
+
+def heading(title, lede=None, at=None):
+    """The top of every page. `at` is its address, for the line that names its group."""
+    return html.Div([trail(at), html.H1(title), html.P(lede, className="lede") if lede else None], className="court")
 
 
 def tile(label, value, sub=None):

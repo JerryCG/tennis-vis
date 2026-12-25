@@ -126,7 +126,7 @@ def layout(players=None, surface=None, level=None, start=None, end=None, **_):
     listed, strip = lineup(slots)
     many = len(chosen(slots)) > 4
     return html.Div([
-        ui.heading("Stats Visualization", "Compare up to eight players, men or women, over their careers or any dates."),
+        ui.heading("Stats Visualization", "Compare up to eight players, men or women, over their careers or any dates.", at="/stats"),
         dcc.Store(id=SLOTS, data=slots), dcc.Store(id="st-small"), html.Div(id="st-url", hidden=True),
         html.Div([
             html.Aside([

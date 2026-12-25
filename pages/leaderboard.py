@@ -68,7 +68,7 @@ def layout(tour=None, surface=None, years=None, board=None, show=None, **_):
         ], className="grid"),
     ], id="lb-boards", className="stack")
     return html.Div([
-        ui.heading("Leaderboard", "The leaders of each tour, for any years and surface."),
+        ui.heading("Leaderboard", "The leaders of each tour, for any years and surface.", at="/leaderboard"),
         html.Div(ui.filters(
             ui.tour_switch("lb-tour", tour if tour in ui.TOUR_NAMES else "M"),
             ui.field("Surface", dcc.RadioItems(id="lb-surface", options=["All", *SURFACES], value=surface if surface in SURFACES else "All", inline=True, className="switch"), "auto"),
