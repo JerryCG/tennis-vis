@@ -186,7 +186,7 @@ def test_the_two_plots_both_have_a_note(pid):
 def listed(**given):
     with site.server.test_request_context("/players"):
         table, count, last, note, first = pages().listed(pages().asked(**given))
-    return table, "".join(count), last, " ".join(words(x) for x in note), first
+    return table, "".join(words(x) for x in count), last, " ".join(words(x) for x in note), first
 
 
 def names(table):
@@ -206,6 +206,8 @@ def test_a_typed_name_looks_in_all_years():
 
 
 def test_a_name_of_the_other_tour_is_still_found():
+    count = listed(q="serena")[1]          # one man has this name too
+    assert "1 man" in count and re.search(r" Also\s+Serena Williams and \d+ other women", count) and "Also" not in listed(q="nadal")[1]
     table, count, _, note, _ = listed(q="swiatek")
     assert names(table)[0] == "Iga Swiatek" and "woman" in count and "No man has this name." in note
     table, count, last, *_ = listed(q="zzzqqq")

@@ -456,11 +456,13 @@ def listed(a):
 
     def found(t):
         return queries.people(t, land, now, a["order"], q, a["show"])
-    rows, said = found(tour), ""
-    if q and not rows:          # the right name on the other tour: show it at once
-        other = "W" if tour == "M" else "M"
-        if rows := found(other):
-            said, tour = f"No {PEOPLE[tour][0]} has this name. ", other
+    rows, said, also, other = found(tour), "", None, "W" if tour == "M" else "M"
+    if q and rows:          # the list holds one tour, so it says who has this name on the other one
+        if there := queries.people(other, land, now, a["order"], q, 1):
+            more = there[0]["found"] - 1
+            also = html.Small([" Also ", dcc.Link(there[0]["name"] + (f" and {more:,} other {PEOPLE[other][more != 1]}" if more else ""), href=ui.url("/players", tour=other, country=land, q=q))], className="pl-also")
+    elif q and (rows := found(other)):          # nobody here: show the other tour at once
+        said, tour = f"No {PEOPLE[tour][0]} has this name. ", other
     n = rows[0]["found"] if rows else 0
     where = ", ".join(x for x in (ui.flag_name(land) if land else "", f"“{q}”" if q else "") if x)
     count = f"{n:,} {PEOPLE[tour][n != 1]}{' playing now' if now else ''}" if n else "Nobody found"
@@ -474,7 +476,7 @@ def listed(a):
     else:
         text = ["Try fewer letters, another country or all years."]
     table = people_table(rows, a["order"], now) if rows else None
-    return table, [f"{where}: " if where and rows else "", count], len(rows) >= n or a["show"] >= MOST, text, {"q": q, "href": f"/player/{rows[0]['player_id']}" if q and rows else None}
+    return table, [f"{where}: " if where and rows else "", count, also], len(rows) >= n or a["show"] >= MOST, text, {"q": q, "href": f"/player/{rows[0]['player_id']}" if q and rows else None}
 
 
 # Every choice goes through one place: it moves the switches that follow from a typed name, writes the address and asks for the list once.

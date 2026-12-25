@@ -17,7 +17,7 @@
 .dash-dropdown-option .ds-name { display: inline-block; } .dash-dropdown-option .ds-name::first-letter { text-transform: uppercase; }
 
 .ds-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 392px); gap: 36px; align-items: start; margin-top: 10px; }
-.ds-main { min-width: 0; }
+.ds-main { min-width: 0; } .ds-plot { min-height: 600px; }
 .ds-says { margin: 0 0 16px; max-width: 96ch; font-size: clamp(18px, 1.5vw, 20.5px); line-height: 1.42; color: var(--ink); text-wrap: pretty; }
 .ds-says b { font-weight: 700; color: var(--accent); }
 .ds-card .dash-graph .dash-graph--pending { opacity: 1; }       /* Plotly says "pending" while marks move */
@@ -59,7 +59,7 @@
 }
 @media (max-width: 760px) {
   .ds-least { order: 2; }
-  .ds-pills label { min-height: 42px; }
+  .ds-pills label { min-height: 42px; } .ds-plot { min-height: 420px; }
   .ds-menu .dash-dropdown { min-height: 40px; } .ds-question { line-height: 1.55; }
   #ds-page summary { padding: 8px 0; }
 }

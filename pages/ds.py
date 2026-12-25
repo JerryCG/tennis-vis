@@ -105,7 +105,7 @@ def layout(**given):
             html.Div([
                 html.Div([html.P(id="ds-one-says", className="ds-says"),
                           html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champion"]), html.Span([html.I(className="ds-key"), "Other player"]), html.Span([html.I(className="ds-key fitted"), "What is usual, with its 95% band"])], className="tv-key"),
-                          html.Div(dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), className="graph-box", style={"minHeight": "600px"}), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
+                          html.Div(dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), className="graph-box ds-plot"), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
                 html.Div([ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name", labels={"no_options_found": "Not here: too few matches with statistics"})), html.Div(id="ds-gaps", className="ds-gaps")], className="ds-side"),
             ], className="ds-two")], className="card ds-card"),
         html.Section([

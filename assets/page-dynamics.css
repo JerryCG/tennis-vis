@@ -26,7 +26,7 @@
 #weeks .bars-seg + .bars-seg, #weeks .tv-key span + span i { background: repeating-linear-gradient(-45deg, var(--s4) 0 3px, color-mix(in srgb, var(--s4) 28%, var(--card)) 3px 7px) !important; }
 
 /* Careers compared: one chart at a time, as high as the window allows */
-#careers { --tall: clamp(400px, calc(100svh - 300px), 580px); }
+#careers { --tall: clamp(424px, calc(100svh - 300px), 580px); }
 #careers[data-view=titles] #career-ranking, #careers[data-view=ranking] :is(#slam-count, #career-titles) { display: none; }
 #slam-count { height: var(--tall); }
 #career-ranking { height: var(--tall); display: flex; flex-direction: column; }

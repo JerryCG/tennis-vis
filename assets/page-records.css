@@ -76,7 +76,10 @@
 .rec-wl.w { background: color-mix(in srgb, var(--won) 24%, transparent); color: var(--ink); }
 .rec-wl.l { box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--lost) 70%, transparent); color: var(--lost); font-weight: 500; }
 .rec-list table.data :is(.c-day, .c-surface, .c-round, .c-rank, .c-opp_rank, .c-time) { color: var(--muted); }
-@media (min-width: 761px) { .rec-full table.data :is(th, td) { padding-inline: 6px; } }
+@media (min-width: 761px) {
+  .rec-full table.data :is(th, td) { padding-inline: 5px; }
+  .rec-full { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--st-more)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--st-more)), transparent); animation: st-more linear; animation-timeline: scroll(self inline); }        /* as on Stats, page-stats.css */
+}
 .rec-full abbr { text-decoration: none; cursor: help; }
 @media (min-width: 761px) {
   .rec-full .c-opp, .rec-full th:nth-child(6) { position: sticky; left: 0; background: var(--card); }

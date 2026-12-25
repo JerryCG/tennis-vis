@@ -26,7 +26,7 @@
     const months = MONTHS.map(m => TV.el('span', '', m)), yearText = TV.el('div', 'race-year'), noteText = TV.el('div', 'race-note');
     monthBox.append(...months); line.append(dayText, monthBox); when.append(line, yearText, noteText); chart.append(axis, field); plot.append(when, chart); el.append(plot);
     const rows = new Map(), ticks = new Map(), flags = new Set();
-    let data, lists, env, clock, scale = null, t = 0, at = 0, base = 0, stride = 1, playing = false, fresh = true;             // scale: the points at the end of the axis
+    let data, lists, env, clock, scale = null, t = 0, at = 0, base = 0, stride = 1, playing = false, fresh = true, paper = false;             // scale: the points at the end of the axis
     let raf = 0, before = 0, wrote = 0, hurry = 0, held = false, started = false, touched = false, wait = 0, later = 0;
     let step = 44, room = 600, wide = 700, small = false, brief = false, dpr = 1;       // brief: first names as a letter
     let mouse = null, tipKey = '', dateKey = '', soon = -1;
@@ -91,7 +91,7 @@
        While it plays, the bars move from one list to one a few weeks later, and all changes of place happen together half way.
        So bars pass each other once in a while and not all the time, at every speed. At rest the chart shows the exact list. */
     function aim() {
-      const day = t * WEEK, moving = playing && !TV.reduced(), i = moving ? listAt(day) : nearest(day), weeks = moving ? Math.max(1, Math.round(clock.speed * 52 / YEAR_IN * STEP)) : 1;
+      const day = t * WEEK, moving = playing && !TV.reduced() && !paper, i = moving ? listAt(day) : nearest(day), weeks = moving ? Math.max(1, Math.round(clock.speed * 52 / YEAR_IN * STEP)) : 1;
       if (!moving || weeks !== stride) { stride = weeks; base = i; }
       const from = i - (i - base) % stride, next = Math.min(from + stride, lists.length - 1), a = lists[from], b = lists[next];
       const span = Math.min((stride + 1) * WEEK, b.day - a.day), f = moving && span ? clamp(1 - (b.day - day) / span, 0, 1) : 0;      // after a long pause the points move in the last weeks
@@ -132,7 +132,7 @@
     function frame(now) {
       raf = 0; if (!data) return;
       const dt = clamp((now - before) / 1000, .001, .05); before = now;
-      const i = aim(), still = TV.reduced();
+      const i = aim(), still = TV.reduced() || paper;
       if (held) hurry = now + 700;                       // the timeline was moved by hand: follow quickly
       const quick = now < hurry, pull = quick ? 20 : 9, glide = quick ? 16 : 7.5;
       let busy = false;
@@ -292,7 +292,10 @@
       },
       resize: size,
       /* On paper every chart of the page keeps the width it was drawn for, and shrinks if that is wider than a sheet (page-dynamics.css). */
-      print() { TV.paper(el.closest('.stack').querySelectorAll('.tv-race, .tv-lines')); },
+      print() {
+        if (data) { cancelAnimationFrame(raf); paper = true; frame(performance.now()); paper = false; }       // the nearest list, at rest, also while the race plays
+        TV.paper(el.closest('.stack').querySelectorAll('.tv-race, .tv-lines'));
+      },
       destroy() { cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(later); eye.disconnect(); obey.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
     };
   });

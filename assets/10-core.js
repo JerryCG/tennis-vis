@@ -68,16 +68,18 @@
   };
   /* The Back button leads to the place where the visitor was. The browser tries that while the page before is still there, which is often too short. */
   const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map();
-  let followed = false, back = null;
+  let followed = false, back = null, shown = '', held = '';      // the path of the page that is open, and the last control that had the focus
+  addEventListener('focusin', e => { const c = e.target; held = c.type === 'radio' && c.name ? `input[name="${CSS.escape(c.name)}"]:checked` : c.id ? '#' + CSS.escape(c.id) : c.classList[0] ? `#content .${CSS.escape(c.classList[0])}` : ''; });
   addEventListener('scroll', () => { const at = entry(); if (at) places.set(at, scrollY); }, { passive: true });
   addEventListener('popstate', () => { leave(); followed = false; back = places.get(entry()) || null; });
   addEventListener('_dashprivate_pushstate', () => { leave(); followed = true; back = null; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
   /* A new page is there (called by app.py). The link that led to it is gone with the old page, or is another one now, because pages share their first elements.
-     So the focus goes to the title, or to the part that the address names. A page that puts it into a field of its own keeps it there. */
+     So the focus goes to the title, or to the part that the address names. A page that puts it into a field of its own keeps it there,
+     and a choice that only changes the same page keeps the focus on its control. */
   TV.opened = () => requestAnimationFrame(() => {
     nameChoices(); const y = back, link = followed, part = y ? stay(() => scrollTo({ top: y, behavior: 'instant' })) : TV.arrive(); followed = false; back = null;
-    const on = document.activeElement, to = part || document.querySelector('#content h1');
-    if (link && to && (on === document.body || on.matches('#menu .find, #content :not(input, textarea)'))) { if (to.tabIndex < 0) to.tabIndex = -1; to.focus({ preventScroll: true }); }
+    const on = document.activeElement, same = shown === location.pathname && !part && held && document.querySelector(held), to = part || same || document.querySelector('#content h1'); shown = location.pathname;
+    if (link && to && to !== on && (on === document.body || on.matches('#menu .find, #content :not(input, textarea)'))) { if (to.tabIndex < 0) to.tabIndex = -1; to.focus({ preventScroll: true }); }
   });
 
   /* ---- "Show all" and folded controls ---- see show_all() and fold() in tennisvis/ui.py */

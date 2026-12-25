@@ -150,7 +150,8 @@ def test_elo_names_the_surface_and_the_newest_result():
     for tour in "MW":
         note, best, now, ever = page("elo").lists(tour, "Clay", 10)[4:]
         assert (now, ever) == ("Strongest now on clay", "Highest ratings ever on clay") and best.endswith(".")
-        assert f"Results through {ui.day(queries.live.newest(tour))}." in words(note)
+        day, tours = queries.live.newest(tour), queries.live.meta()["through"][tour]["tour"]
+        assert f"Results through {ui.day(day)}{', Challengers included' if day > tours else ''}." in words(note)
     assert page("elo").lists("M", "All", 10)[6] == "Strongest now"
 
 

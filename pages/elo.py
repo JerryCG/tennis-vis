@@ -103,7 +103,7 @@ def lists(tour, surface, shown=ROWS):
     return (ui.pack(strong), ui.pack(peaks),
             table([(r, {"a": ui.age(r["dob"]), "e": f"{r['rating']:.0f}", "b": f"{r['peak']:.0f}" if r["peak"] else "", "k": rank(r, guessed)}) for r in now], {"a": "Age", "e": "Elo", "b": "Best", "k": "Ranking"}),
             table([(r, {"a": ui.age(r["dob"], r["peak_date"]), "b": f"{r['peak']:.0f}", "d": f"{r['peak_date']:%b %Y}"}) for r in best], {"a": "Age then", "b": "Best", "d": "Reached"}),
-            [f"Results through {ui.day(live.newest(tour))}.", html.Span(f" Beside each bar the world ranking{' (estimated)' if guessed else f' of {official}'}.", className="elo-beside")],
+            [f"Results through {ui.day(live.newest(tour))}{', Challengers included' if live.newest(tour) > live.meta()['through'][tour]['tour'] else ''}.", html.Span(f" Beside each bar the world ranking{' (estimated)' if guessed else f' of {official}'}.", className="elo-beside")],
             f"The best of each player, and when. Bars start at {NEW}, the rating of a new player.", f"Strongest now{where}", f"Highest ratings ever{where}")
 
 

@@ -235,8 +235,8 @@ def test_tour_callbacks(tour, ids):
     dynamics.slam_lines(ids, "titles", "age", "slams")
     dynamics.ranking(tour, "1999-05-05")
     dynamics.ranking(tour, None)
-    src, options, view = geo.start(tour, "place")
-    assert src.startswith(f"/feed/map?tour={tour}&v=") and view == ("place" if tour == "M" else "country") and options[0]["disabled"] is (tour == "W")
+    src, options, view, men = geo.start(tour, "place", "place")
+    assert src.startswith(f"/feed/map?tour={tour}&v=") and view == ("place" if tour == "M" else "country") and men == "place" and options[0]["disabled"] is (tour == "W")
     for kind in leaders.BOARDS:
         for years, surface in (([1877, 2026], "All"), ([1968, 2026], "Clay"), ([1877, 1880], "Carpet")):
             leaders.board(kind, tour, years, surface, None, "100", 20)

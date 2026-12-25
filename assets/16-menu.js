@@ -59,6 +59,7 @@
     }
   });
   sheet.addEventListener('change', () => { shut(); setSheet(false); });
+  addEventListener('popstate', () => { shut(); if (menu()) setSheet(false); });
 
   /* Men or women: the last choice on any page goes along in the links of the menu. An address that names a tour always wins. */
   const TOURED = /^\/(dynamics|geotennis|elo|players|ds|leaderboard|tournaments)?$/;

@@ -98,6 +98,7 @@ html[data-theme=day] .pl-slams .win { color: #fff; }
 .pl-rates div { --end: calc(var(--share) * 1cqw); container-type: inline-size; position: relative; height: 31px; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--line) 40%, transparent); }
 .pl-rates i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--c); transition: clip-path .9s var(--ease); clip-path: inset(0); }
 .pl-rates b { position: absolute; left: var(--end); top: 50%; translate: calc(-100% - 9px) -50%; font: 800 19px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--card); transition: opacity .3s .5s; }
+.pl-rates div[style*="--context"] b { color: var(--ink); }
 .pl-rates b.low { translate: 8px -50%; color: var(--ink); }     /* beside a short bar */
 @container (max-width: 210px) { .pl-rates b.mid { translate: 8px -50%; color: var(--ink); } }
 .pl-rates.wait i { clip-path: inset(0 100% 0 0); transition: none; } .pl-rates.wait b { opacity: 0; transition: none; }
@@ -123,6 +124,8 @@ html[data-theme=day] .pl-slams .win { color: #fff; }
 .pl-choose .fold-body { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; }
 .pl-choose .dash-dropdown-wrapper { width: 220px; }
 .pl-choose .field { display: flex; align-items: center; gap: 10px; min-width: 0; } .pl-choose .field > label { margin: 0; font-size: 16px; }
+.pl-also { display: inline-block; margin-left: 16px; font: 400 17px/1.4 var(--text); color: var(--muted); } .pl-also a { color: var(--link); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+@media (max-width: 760px) { .pl-also { display: block; margin: 4px 0 0; } }
 .pl-table.data { font-size: 17px; }
 .pl-table.data td { height: 47px; padding-block: 0; color: var(--muted); }
 .pl-table.data .pl-c-rank { width: 88px; padding-inline: 4px 0; } .pl-table .pl-c-name { padding-left: 34px; } .pl-place { position: relative; } .pl-place i { position: absolute; right: 100%; font-style: normal; } .pl-place .after { left: 100%; right: auto; }

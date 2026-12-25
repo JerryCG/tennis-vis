@@ -89,7 +89,14 @@ clientside_callback("""(picked, _drop, _rival, was) => {
     const none = dash_clientside.no_update, by = dash_clientside.callback_context.triggered[0], id = dash_clientside.callback_context.triggered_id;
     if (!by || !by.value) return [none, none];       // a button was only drawn, not pressed
     const slots = Array.from({ length: MOST }, (_, i) => (was || [])[i] || null);
-    if (id.type === 'st-drop') { slots[id.slot] = null; return [slots, none]; }
+    if (id.type === 'st-drop') {        // the keyboard goes on with the next player, or to the menu
+        slots[id.slot] = null;
+        setTimeout(() => {
+            const left = [...document.querySelectorAll('#st-list button')], at = slots.slice(0, id.slot).filter(Boolean).length;
+            if (document.activeElement === document.body) (left[Math.min(at, left.length - 1)] || document.querySelector('.st-side .dash-dropdown')).focus({ preventScroll: true });
+        }, 400);
+        return [slots, none];
+    }
     const added = id.type === 'st-rival' ? id.id : picked;
     if (!slots.includes(added) && slots.includes(null)) slots[slots.indexOf(null)] = added;
     return [slots, null];
@@ -130,7 +137,7 @@ def section(key, tab, finals=False):
         head.append(html.Div([html.Span("Matches in the window", className="label") if key == "form" else None, switch(f"st-{key}", modes, tab), dcc.Checklist(id="st-finals", options=[{"label": "Finals only", "value": "F"}], value=["F"] if finals else [], className="st-finals") if key == "win" else None], className="st-modes"))
     body = [html.Div(id=f"st-{key}-table")] if key in ("versus", "averages") else [
         html.Div(id=f"n-{key}", className="st-about"),
-        html.Div(dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), className="graph-box", style={"minHeight": "430px"}), html.Div(id=f"t-{key}", className="st-numbers")]
+        html.Div(dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), className="graph-box"), html.Div(id=f"t-{key}", className="st-numbers")]
     return html.Section([html.Div(head, className="st-head"), *body], className="card st-card" + (" wide" if wide else ""), id=f"at-{key}")
 
 
