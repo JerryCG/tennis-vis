@@ -14,7 +14,7 @@
 .new-name { font: 600 23px/1.1 var(--title); color: var(--ink); }
 .new-name::after { content: ""; position: absolute; inset: 1px -8px 0; }       /* the whole row opens the winner, except the other links in it */
 .new-list p a, .new-event a { position: relative; z-index: 1; }
-.new-list p a { color: var(--ink); }
+.new-list p a { color: var(--ink); } .new-list p a:not(:hover) { text-decoration: none; }
 .new-event { flex: none; margin-left: auto; text-align: right; }
 .new-keep { white-space: nowrap; }
 @container (max-width: 500px) {      /* narrow: where and when stand below */

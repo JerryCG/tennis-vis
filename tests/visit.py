@@ -10,10 +10,14 @@ import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from tennisvis import menu  # noqa: E402
 
 URL = sys.argv[1].rstrip("/")
-PAGES = [("/", ""), ("/latest", ""), ("/dynamics", ""), ("/geotennis", ""), ("/leaderboard", ""), ("/players", ""), ("/players", "?tour=W&active=all"), ("/players", "?q=williams"), ("/h2h", ""), ("/h2h", "?a=W200033&b=W200414"), ("/tournaments", ""),
-         ("/tournaments", "?tour=W&name=Roland+Garros&season=2020"), ("/elo", ""), ("/records", ""), ("/records", "?player=W216347"), ("/stats", ""), ("/ds", ""), ("/about", "")]
+PAGES = [("/", ""), *[(page[1], "") for _, pages in menu.GROUPS for page in pages], (menu.ABOUT[1], "")]       # every address of the menu
+PAGES += [("/players", "?tour=W&active=all"), ("/players", "?q=williams"), ("/h2h", "?a=W200033&b=W200414"), ("/tournaments", "?tour=W&name=Roland+Garros&season=2020"), ("/records", "?player=W216347")]
 PAGES += [(f"/player/{p}", "") for p in ("M104925", "M104745", "M103819", "M104918", "M206173", "M207989", "M100644", "W200033", "W200414", "W200144", "W216347", "M100029")]
 FEEDS = [("/feed/" + f, "") for f in ("race?tour=M", "race?tour=W", "map?tour=M", "map?tour=W", "network?tour=M&era=open", "network?tour=W&era=all", "lines?tour=M&players=M104925,M104745,M103819&count=all",
                                   "search?q=fed")]

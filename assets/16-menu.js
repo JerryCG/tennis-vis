@@ -62,7 +62,7 @@
 
   /* Men or women: the last choice on any page goes along in the links of the menu. An address that names a tour always wins. */
   const TOURED = /^\/(dynamics|geotennis|elo|players|ds|leaderboard|tournaments)?$/;
-  TV.mine = href => TV.store.get('tour', 'M') === 'W' && TOURED.test(href) ? href + '?tour=W' : href;
+  TV.mine = href => { const [path, part] = href.split('#'); return TV.store.get('tour', 'M') === 'W' && TOURED.test(path) ? path + '?tour=W' + (part ? '#' + part : '') : href; };
   document.addEventListener('change', e => {
     const box = e.target.closest && e.target.closest('.tour-choice'); if (!box) return;
     TV.store.set('tour', [...box.querySelectorAll('input')].indexOf(e.target) === 1 ? 'W' : 'M');

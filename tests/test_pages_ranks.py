@@ -1,6 +1,5 @@
 """Dynamics and GeoTennis: what an address opens, ten rows first, colours that stay, and estimates that say so."""
 
-import datetime as dt
 import json
 import os
 import re
@@ -11,10 +10,10 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 import pytest
 
 import app as site
-from tennisvis import queries
+from tennisvis import queries, ui
 from tennisvis.charts.lines import lines
+from tennisvis.config import OFFICIAL_END as OFFICIAL
 
-OFFICIAL = dt.date(2026, 6, 8)
 TOURS = pytest.mark.parametrize("tour", ["M", "W"])
 
 
@@ -89,6 +88,9 @@ def test_estimated_lists_say_so_once():
     assert "Official list of 8 Jun 2026" in str(ranking("M", str(OFFICIAL))) and "Estimated" not in str(ranking("M", str(OFFICIAL)))
     if newest > OFFICIAL:
         assert str(ranking("M", None)).count("Estimated") == 1 and "8 Jun 2026" in str(ranking("M", None))
+        assert ui.how_sure() in str(ranking("M", None)) and "/about#estimated" in str(ranking("M", None))      # how sure it is, where it is read
+        assert "wrong by up to" in str(page("latest").top_ten("M", "men"))
+    assert "~" not in str(ranking("M", str(OFFICIAL)))
     assert "Estimated" not in str(ranking("W", None))
 
 

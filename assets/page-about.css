@@ -5,8 +5,7 @@
 .about-list a { padding: 4px 0; color: var(--muted); font-size: 17px; line-height: 1.35; }
 .about-list a:hover { color: var(--accent); }
 .about-text { color: color-mix(in srgb, var(--ink) 80%, var(--muted)); font-size: 18px; line-height: 1.6; }
-.about-text a { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--gold) 55%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-.about-text a:hover { text-decoration-color: var(--gold); }
+.about-text li a { text-decoration: underline 1px color-mix(in srgb, var(--gold) 55%, transparent); text-underline-offset: 4px; }
 .about-lead { margin: 0; font: 500 29px/1.28 var(--title); font-variant-numeric: lining-nums; color: var(--ink); text-wrap: balance; }
 .about-text section { margin-top: 38px; padding-top: 34px; border-top: 1px solid var(--line); scroll-margin-top: -14px; }
 .about-text section:focus { outline: none; }        /* a link of the contents puts the focus here */

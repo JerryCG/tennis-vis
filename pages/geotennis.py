@@ -13,7 +13,7 @@ def layout(tour="M", view="place", region=None, date=None, **_):
     view = "country" if tour == "W" or view == "country" else "place"
     return html.Div([
         ui.heading("GeoTennis", "Where the Top 100 come from.", "/geotennis",
-                   html.Div(dcc.RadioItems(id="geo-view", options=views(tour), value=view, inline=True, className="switch"), role="group", **{"aria-label": "What the map shows"}), ui.tour_switch("geo-tour", tour)),
+                   html.Div(dcc.RadioItems(id="geo-view", options=views(tour), value=view, inline=True, className="switch"), **{"data-name": "What the map shows"}), ui.tour_switch("geo-tour", tour)),
         html.Section(ui.live("map", feeds.url("map", tour=tour), height=400, id="geo-map", label="Map of the Top 100 at any date",
                              **{"data-view": view, "data-region": region, "data-date": date, "data-list": "geo-list"}), className="card geo-map"),
         html.Div([ui.card(html.H2("Countries with most players"), html.P("On the date of the map. Choose a country to see it there.", className="note top"),

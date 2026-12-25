@@ -54,7 +54,7 @@ html[data-theme=day] .tv-map { --map-sea: #d5e4ef; --map-land: var(--card); --ma
 .map-key-name + .map-step { margin-left: 0; border-radius: 6px 0 0 6px; } .map-step:last-child { border-radius: 0 6px 6px 0; padding: 3px 4px; }
 .map-list { margin-top: 14px; } .map-list .note { color: var(--muted); }
 
-@media print { .tv-map { zoom: var(--paper, 1); } .tv-map .map-stage { height: var(--high, 560px); } .map-top, .map-under .plain { display: none; } }
+@media print { .tv-map { zoom: var(--paper, 1); } .tv-map .map-stage { width: var(--broad, 100%); height: var(--high, 560px); } .map-top, .map-under .plain { display: none; } }
 
 /* countries with most players */
 .map-bars { position: relative; overflow: hidden; list-style: none; margin: 0; padding: 0; }
@@ -85,7 +85,7 @@ html[data-theme=day] { --map-rest: #dbe3ea; --map-soft: 66%, #fff; --map-band-1:
 .map-names text { font-size: 15px; font-weight: 700; fill: #101417; stroke-width: 6; stroke-linejoin: round; paint-order: stroke fill; pointer-events: none; } .map-names .rest { fill: var(--ink); }
 .map-rule { position: absolute; left: -1px; width: 2px; background: var(--ink); pointer-events: none; will-change: transform; }
 
-@media (max-width: 1000px) {
+@media (max-width: 1000px) and (min-height: 481px) {
   .map-area { display: grid; grid-template: "date zoom" "stage stage" "regions regions" / minmax(0, 1fr) auto; align-items: center; }       /* nothing lies on a small map */
   .map-stage { grid-area: stage; height: clamp(340px, calc(100svh - 452px), 640px); }
   .map-date { grid-area: date; position: static; grid-template-columns: auto 1fr; align-items: baseline; align-content: center; column-gap: 12px; min-width: 0; min-height: 76px; padding: 12px 14px 8px; -webkit-text-stroke: 0; }
@@ -96,12 +96,19 @@ html[data-theme=day] { --map-rest: #dbe3ea; --map-soft: 66%, #fff; --map-band-1:
 }
 @media (max-width: 760px) {
   .map-bars li { height: 40px; }
-  .map-stage { height: clamp(300px, calc(100svh - 444px), 460px); }
-  .map-date { padding: 8px 0 8px 14px; } .map-date strong { font-size: 34px; } .map-day { font-size: 18px; }
-  .tv-map .map-regions { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); padding-right: 40px; }
   .map-extra, .tv-map[data-view=place] .map-of-country, .tv-map[data-view=country] .map-of-place { display: none; }
   .map-list table.data td { white-space: normal; } .map-list table.data td:nth-child(2) { width: 48%; padding-left: 38px; text-indent: -28px; }
   .map-card { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none; max-height: 66%; }
   .map-hint { font-size: 16px; }
-  .map-key { gap: 9px; font-size: 14.5px; } .map-dot { gap: 4px; } .map-step { margin-left: -9px; min-width: 28px; }
+  .map-key { flex-wrap: wrap; gap: 4px 9px; font-size: 14.5px; } .map-dot { gap: 4px; } .map-step { margin-left: -9px; min-width: 28px; }
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  .map-stage { height: clamp(300px, calc(100svh - 444px), 460px); }
+  .map-date { padding: 8px 0 8px 14px; } .map-date strong { font-size: 34px; } .map-day { font-size: 18px; }
+  .tv-map .map-regions { mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); padding-right: 40px; }
+}
+@media (max-width: 350px) and (min-height: 481px) { .map-date { grid-template-columns: auto; } }       /* the year and the day in two lines */
+@media (max-height: 480px) {       /* a phone on its side: the date and the buttons lie on the map again, and the map and its timeline fill the screen */
+  .map-stage { height: calc(100svh - 86px); min-height: 220px; }
+  .map-date { min-width: 150px; } .map-date strong { font-size: 42px; } .map-day { font-size: 17px; margin-top: 3px; } .map-late { font-size: 14px; }
 }

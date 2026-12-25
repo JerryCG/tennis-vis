@@ -10,7 +10,7 @@ from flask import has_request_context, jsonify, request
 
 from tennisvis import __version__, feeds, live, menu, ui
 from tennisvis.charts import theme
-from tennisvis.config import ATTRIBUTION
+from tennisvis.config import ATTRIBUTION, OFFICIAL_END
 
 app = Dash(__name__, use_pages=True, title="TennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},
@@ -83,6 +83,12 @@ def group(name, pages):
     ], className="group")
 
 
+def news():
+    """How new everything is, for the foot of every page. Right after a deployment there are no estimates yet."""
+    end, estimated = ui.day(OFFICIAL_END), live.meta()["through"]["M"].get("estimated ranking")
+    return f"{ui.results()} " + (f"Men's rankings after {end} are estimated from match results." if estimated else f"The newest rankings are of {end}.")
+
+
 def layout():
     if not has_request_context():       # Dash calls this once at import, before the server forks: open no database there
         return html.Div()
@@ -101,9 +107,9 @@ def layout():
             html.P([html.Span(f"TennisVis {__version__}, made with heart for tennis lovers by Jerry Cheng.", className="footer-made"), html.Span([
                 dcc.Link("About the data", href="/about"), html.A("Code on GitHub", href="https://github.com/JerryCG/tennis-vis", target="_blank", rel="noopener"),
                 html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu", title="Suggestions or comments")], className="footer-links")]),
-            html.P(f"Men's results through {ui.day(live.newest('M'))}, women's through {ui.day(live.newest('W'))}. Men's rankings after 8 June 2026 are estimated from match results. {ATTRIBUTION}"),
+            html.P(f"{news()} {ATTRIBUTION}"),
         ]),
-    ])
+    ], className="hall")
 
 
 app.layout = layout
@@ -119,8 +125,10 @@ clientside_callback(
     Output({"type": "nav", "href": ALL}, "className"), Output({"type": "nav-group", "name": ALL}, "className"), Output({"type": "nav", "href": ALL}, "href"), Output("brand", "href"), Input("_pages_location", "pathname"),
     State({"type": "nav", "href": ALL}, "id"), State({"type": "nav-group", "name": ALL}, "id"),
 )
-# the pages beside this one, above its title, keep the choice between men and women too
-clientside_callback("ids => ids.map(i => TV.mine(i.href))", Output({"type": "near", "href": ALL}, "href"), Input({"type": "near", "href": ALL}, "id"))
+clientside_callback("() => { TV.opened(); }", Input("_pages_content", "children"))       # where a new page opens and where the focus goes
+# the pages beside this one, above its title, keep the choice between men and women too, and so do links made with ui.mine()
+for kind in ("near", "mine"):
+    clientside_callback("ids => ids.map(i => TV.mine(i.href))", Output({"type": kind, "href": ALL}, "href"), Input({"type": kind, "href": ALL}, "id"))
 
 
 @server.before_request

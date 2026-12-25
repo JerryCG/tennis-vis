@@ -1,7 +1,8 @@
 import dash
-from dash import dcc, html
+from dash import html
 
 from tennisvis import live, ui
+from tennisvis.config import ESTIMATES, OFFICIAL_END
 
 dash.register_page(__name__, path="/about", name="About the data", title="About the data | TennisVis")
 SECTIONS = {"new": "How new it is", "coverage": "What it covers", "estimated": "What is estimated", "sources": "Sources and licences", "made": "Who made it"}
@@ -27,7 +28,7 @@ def layout(**_):
         ("tour", "Tour matches"), ("challenger", "Challengers and WTA 125"), ("itf", "ITF events"), ("ranking", "Official rankings"), ("estimated ranking", "Estimated rankings"))]
     last = max(live.newest("M"), live.newest("W"))
     text = [
-        html.P(f"{meta['matches']:,} matches of {meta['players']:,} men and women, from the first Wimbledon in 1877 to {ui.day(last)}.", className="about-lead"),
+        html.P(f"{meta['matches']:,} matches from the first Wimbledon in 1877 to {ui.day(last)}, and the names of {meta['players']:,} men and women.", className="about-lead"),
         section("new", html.P("The newest result or list of each kind:"), ui.table({"w": "", "m": "Men", "f": "Women"}, dates),
                 html.P("Where the day of a match is not known, the first day of its tournament counts."),
                 html.P("Twice a day the site looks for new results of the two tours and of the men's Challengers. It adds them to the archive, then works out the Elo ratings and the men's rankings again. "
@@ -40,13 +41,14 @@ def layout(**_):
             Days="The day of a match is known only for some matches since 2026. All others carry the first day of their tournament.",
             Levels="The 500 and 250 levels exist since 2009. Earlier events are shown as other tour events. The 1000 events are counted from 1990.",
             Countries="In GeoTennis each player counts for the last country they played for, in all years.",
-            Elo=["Every match but walkovers, exhibitions and juniors moves the ratings. The chance of winning a match comes from the gap between two ratings, scaled to fit results since 2015. ", dcc.Link("How Elo works", href="/elo#how"), "."])),
+            Elo=["Every match but walkovers, exhibitions and juniors moves the ratings. The chance of winning a match comes from the gap between two ratings, scaled to fit results since 2015. ", ui.mine("How Elo works", "/elo#how"), "."])),
         section("estimated",
-                html.P("The open archive of official rankings ends on 8 June 2026. After that the men's Top 100 is rebuilt from match results: each player's last official points, plus the points won since, minus those that are older than 52 weeks. "
+                html.P(f"The open archive of official rankings ends on {ui.day(OFFICIAL_END)}. After that the men's Top 100 is rebuilt from match results: each player's last official points, plus the points won since, minus those that are older than 52 weeks. "
                        "Whenever a match record states a player's ranking, that place is corrected."),
-                html.P("Tested on official lists from January to May 2026, the Top 10 was right every time, and 93 of 100 places in the Top 100 were exact. That is why places 11 to 50 carry a ~ and later places are shown as a range. "
-                       "The end of a season is harder, because few matches state a ranking then: on the last lists of 2025, about half of the places were exact, and 95 of 100 were at most three places off."),
-                html.P("Women's rankings are not estimated, so they stop on 8 June 2026.")),
+                html.P(f"We estimated the lists of June 2025 to May 2026 too and compared them with the official ones. {ui.how_sure()} That is why a ~, which means about, stands before places {ESTIMATES['sure'] + 1} to 50, and later places are shown as a range."),
+                html.P(f"Of 100 places in the Top 100, {ESTIMATES['spring']} were exact from January to May 2026. The end of a season is harder, because few matches state a ranking then: on the last lists of 2025 only {ESTIMATES['autumn']} were exact, "
+                       f"and {ESTIMATES['near']} were at most three places off."),
+                html.P(f"Women's rankings are not estimated, so they stop on {ui.day(OFFICIAL_END)}.")),
         section("sources",
                 html.P(["Matches, players and rankings to June 2026 come from ", out("Jeff Sackmann / Tennis Abstract", "https://github.com/JeffSackmann"), ", licensed ", out("CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"),
                         ". They were merged, cleaned and extended with ratings. Results after that come from ", out("TennisMyLife", "https://stats.tennismylife.org"), "."]),

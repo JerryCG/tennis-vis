@@ -12,7 +12,7 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 import pytest
 
 import app as site
-from tennisvis import db, feeds, metrics, queries
+from tennisvis import config, db, feeds, live, menu, metrics, queries, ui
 from tennisvis.charts import compare
 
 MEN, WOMEN = ["M104925", "M104745", "M103819"], ["W200033", "W200414", "W216347"]
@@ -21,6 +21,104 @@ LAVER, NOBODY = "M100029", "M999999999"
 
 def page(name):
     return sys.modules[f"pages.{name}"]
+
+
+def hrefs(part):
+    return [x.href for x in part._traverse() if isinstance(getattr(x, "href", None), str)]
+
+
+def press(output, changed, **values):
+    """What a callback answers when a visitor changes one thing, asked the way browsers ask. output: the start of its name in Dash. changed: "id.property".
+    values: the other values by id with _ for -, and for buttons that come in any number {id as JSON: clicks}."""
+    client = site.server.test_client()
+    client.get("/")       # Dash collects its callbacks at the first request
+    name, call = next((k, v) for k, v in site.app.callback_map.items() if k.startswith(output))
+
+    def given(x):
+        value = values.get(x["id"].replace("-", "_")) if "{" not in x["id"] else None
+        if "ALL" in x["id"]:
+            kind = json.loads(x["id"])["type"]
+            return [{"id": json.loads(i), "property": x["property"], "value": n} for i, n in values.get("buttons", {}).items() if json.loads(i)["type"] == kind]
+        return {"id": json.loads(x["id"]) if "{" in x["id"] else x["id"], "property": x["property"], "value": values.get("picked") if x["id"] + "." + x["property"] == changed else value}
+    outputs = [{"id": json.loads(i) if "{" in i else i, "property": p} for i, p in (o.rsplit(".", 1) for o in name.strip(".").split("..."))]
+    body = {"output": name, "outputs": outputs if name.startswith("..") else outputs[0], "inputs": [given(x) for x in call["inputs"]], "state": [given(x) for x in call["state"]], "changedPropIds": [changed]}
+    answer = client.post("/_dash-update-component", json=body)
+    return answer.get_json()["response"] if answer.status_code == 200 else None
+
+
+ADDRESSES = {p["path"] for p in site.dash.page_registry.values() if not p["path_template"] and not p["module"].endswith("not_found_404")}
+
+
+def test_every_page_of_the_menu_is_there():
+    pages = [p for _, group in menu.GROUPS for p in group]
+    assert {p[1] for p in [*pages, menu.ABOUT]} | {"/"} == ADDRESSES
+
+
+@pytest.mark.parametrize("name,args", [
+    ("home", {}), ("latest", {}), ("dynamics", {}), ("geotennis", {}), ("leaderboard", {}), ("elo", {}), ("ds", {}), ("about", {}), ("stats", {}), ("records", {"player": MEN[0]}), ("records", {}), ("players", {}),
+    ("player", {"pid": MEN[0]}), ("player", {"pid": WOMEN[0]}), ("player", {"pid": NOBODY}), ("h2h", {}), ("h2h", {"a": NOBODY}), ("tournaments", {}), ("tournaments", {"name": "No such event"}), ("not_found_404", {}), ("app", {})])
+def test_links_lead_to_pages(name, args):
+    """Every address inside the site belongs to a page."""
+    with site.server.test_request_context("/"):
+        found = hrefs(site.layout() if name == "app" else page("player").index() if name == "players" else page(name).layout(**args))
+    assert found or name == "home"      # the front page is one chart
+    for href in {h for h in found if h.startswith("/")}:
+        path = re.split("[?#]", href)[0]
+        assert path in ADDRESSES or re.fullmatch(r"/player/[MW]N?\d+", path) or (Path(site.app.config.assets_folder).parent / path[1:]).is_file(), href
+
+
+def test_the_foot_of_the_page_dates_both_tours():
+    through = live.meta()["through"]
+    with site.server.test_request_context("/"):
+        foot = " ".join(texts(site.layout())).replace(ui.NBSP, " ")
+    men, women = (ui.day(through[t]["tour"]) for t in "MW")
+    assert (f"{men} (men) and {women} (women)" if men != women else men) in foot
+    assert ("Results through" in foot) == (live.meta()["source"] != "archive")      # the archive knows only the first day of a tournament
+    assert ("are estimated" in foot) == bool(through["M"].get("estimated ranking"))
+
+
+def test_the_browser_knows_the_same_limits():
+    """assets/chart-map.js repeats two values of tennisvis/config.py."""
+    code = (Path(site.app.config.assets_folder) / "chart-map.js").read_text(encoding="utf-8")
+    assert f"date > '{config.OFFICIAL_END}'" in code and f"r.rank <= {config.ESTIMATES['sure']} ?" in code
+    assert [ui.rank_text(r, "estimated") for r in (1, 3, 4, 10, 50, 51, 97)] == ["1", "3", "~4", "~10", "~50", "51-60", "91-100"] and ui.rank_text(4) == "4"
+
+
+def test_every_font_has_its_licence():
+    """tools/make_assets.py writes the licences new, so it must know every font."""
+    root = Path(site.app.config.assets_folder).parent
+    code, licences = ((root / f).read_text(encoding="utf-8") for f in ("tools/make_assets.py", "assets/LICENCES.txt"))
+    fonts = {f for f in re.findall(r"url\(fonts/(.+?)\)", (root / "assets/style.css").read_text(encoding="utf-8"))}
+    assert fonts == {f.name for f in (root / "assets/fonts").iterdir()}
+    for family in re.findall(r"==== (Archivo|Cormorant Garamond|Source Sans 3|Noto Serif SC)", licences):
+        assert family in code
+    assert len(set(re.findall(r"^==== (.+?) ====$", licences, re.M))) == 7
+
+
+def test_a_chart_keeps_its_place():
+    """A Plotly chart stands in a box with a height, and callbacks still find it by its id."""
+    box = ui.graph("some-chart")
+    assert box.style["height"] and box.className == "graph-box" and box.children.id == "some-chart"
+
+
+# ---- a visitor chooses something ----
+
+def test_the_year_menu_of_tournaments():
+    href = press("tn-go", "tn-season.value", tn_tour="M", tn_name="Wimbledon", tn_at=["Wimbledon", "2024"], picked="2012")["tn-go"]["href"]
+    assert href == "/tournaments?tour=M&name=Wimbledon&season=2012"
+    assert "name=US+Open&season=2024" in press("tn-go", "tn-name.value", tn_tour="M", tn_season="2024", tn_at=["Wimbledon", "2024"], picked="US Open")["tn-go"]["href"]
+
+
+def test_older_and_newer_matches():
+    older = '{"at":"foot","by":1,"type":"rec-turn"}'
+    assert press("rec-page.data", older + ".n_clicks", rec_page=2, buttons={older: 1})["rec-page"]["data"] == 3
+    newer = '{"at":"foot","by":-1,"type":"rec-turn"}'
+    assert press("rec-page.data", newer + ".n_clicks", rec_page=2, buttons={newer: 1})["rec-page"]["data"] == 1
+
+
+def test_a_new_player_joins_the_others_on_stats():
+    pick = '{"name":"stats","tour":"","type":"player"}'
+    assert [p for p in press("..st-slots.data...{", pick + ".value", st_slots=[MEN[0], MEN[1]], picked=MEN[2])["st-slots"]["data"] if p] == MEN
 
 
 @pytest.mark.parametrize("name,args", [
@@ -294,6 +392,12 @@ def test_the_finder_finds_more_than_players():
     assert first["wimbledon"]["event"] == "Wimbledon" and first["french open"]["event"] == "Roland Garros" and first["rome"]["event"].startswith("Rome")
     assert (first["nadal v federer"]["a"], first["nadal v federer"]["b"]) == ("M104745", "M103819") and first["swiatek vs. sabalenka"]["a"] == "W216347"
     assert first["sinner"]["id"] == "M206173" and "event" not in first[""]
+    found = {q: json.loads(ask(q=q)) for q in ("wimbledon 1987", "us open 2024", "wimbledon 1943", "jimmy connors 1978", "sinner alcaraz", "carlos alcaraz jannik sinner", "nadal djokovic", "zzzz qqqq")}
+    assert {(r["event"], r["season"], r["tour"]) for r in found["wimbledon 1987"]} == {("Wimbledon", 1987, "M"), ("Wimbledon", 1987, "W")} and found["us open 2024"][0]["name"] == "US Open 2024"
+    assert found["wimbledon 1943"][0]["event"] == "Wimbledon" and "season" not in found["wimbledon 1943"][0]       # not played: the tournament
+    assert found["jimmy connors 1978"][0]["name"] == "Jimmy Connors" and found["zzzz qqqq"] == []
+    assert [[(r["a"], r["b"]) for r in found[q]] for q in ("sinner alcaraz", "carlos alcaraz jannik sinner")] == [[("M206173", "M207989")], [("M207989", "M206173")]]
+    assert found["nadal djokovic"][0]["name"] == "Rafael Nadal v Novak Djokovic"
 
 
 def test_search_order():

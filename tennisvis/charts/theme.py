@@ -149,8 +149,3 @@ def ranked(labels, values, *, fmt="{:,.0f}", title=None, color=None, height=None
     top = max(values, default=1)
     fig.update_xaxes(showticklabels=False, showgrid=False, zeroline=False, ticks="", showline=False, range=[0, top * (1.1 + 0.034 * max(map(len, text), default=3))])     # room for the text at narrow widths
     return fig
-
-
-def end_label(fig, x, y, text, color=INK):
-    """Name a line at its last point."""
-    fig.add_annotation(x=x, y=y, text=text, showarrow=False, xanchor="left", xshift=6, font=dict(color=color, size=14))

@@ -219,8 +219,9 @@
     function size() {
       const width = el.clientWidth; if (!width) return;
       small = width < 620; brief = width < 900; el.classList.toggle('small', small); dpr = window.devicePixelRatio || 1;
+      const low = innerHeight <= 480;       // a phone on its side
       const free = document.documentElement.clientHeight - field.getBoundingClientRect().top - scrollY;       // ten bars, the timeline and the end of the card fit on one screen
-      step = Math.floor((small ? clamp((free - 88) / BARS, 32, 40) : clamp((free - 100) / BARS, 30, 56)) * dpr) / dpr;       // whole pixels keep the text sharp
+      step = Math.floor((small ? clamp((free - 88) / BARS, low ? 26 : 32, 40) : clamp((free - 100) / BARS, low ? 27 : 30, 56)) * dpr) / dpr;       // whole pixels keep the text sharp
       el.style.setProperty('--row', step + 'px');
       pen.font = nameFont();
       const longest = data ? Math.max(...data.known.map(p => pen.measureText(brief ? short(data.players[p][0]) : data.players[p][0]).width)) : 150;
@@ -262,9 +263,10 @@
         onTime(x, on) { t = x; playing = on; if (!data) return; wake(); clearTimeout(later); if (touched && !on) later = setTimeout(tell, 500); },
       });
       const rail = clock.el.querySelector('.tv-rail');
-      clock.el.addEventListener('pointerdown', () => { touched = true; clearTimeout(wait); }, true);
-      clock.el.addEventListener('keydown', () => { touched = true; clearTimeout(wait); }, true);
-      new MutationObserver(() => { held = rail.classList.contains('held'); hurry = performance.now() + 700; }).observe(rail, { attributes: true, attributeFilter: ['class'] });
+      const mine = () => { touched = true; clearTimeout(wait); };
+      clock.el.addEventListener('pointerdown', e => { if (!rail.contains(e.target)) mine(); }, true);
+      clock.el.addEventListener('keydown', mine, true);
+      new MutationObserver(() => { held = rail.classList.contains('held'); if (held) mine(); hurry = performance.now() + 700; }).observe(rail, { attributes: true, attributeFilter: ['class'] });
     }
     const eye = new IntersectionObserver(all => { const x = all.at(-1);
       if (!x.isIntersecting || started) return;

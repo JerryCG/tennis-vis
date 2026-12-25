@@ -10,11 +10,14 @@ from dash import ALL, MATCH, Input, Output, State, callback, clientside_callback
 
 from . import feeds, menu, queries
 from .charts import theme
+from .config import ESTIMATES
 from .countries import country_name
+from .live import meta
 
 GRAPH_CONFIG = {"displaylogo": False, "responsive": True, "showSendToCloud": False, "displayModeBar": "hover",
                 "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "sendDataToCloud"]}
 TOUR_NAMES = {"M": "Men", "W": "Women"}
+NBSP = "\u00a0"       # keeps words on one line
 
 
 # ---- text ----
@@ -36,16 +39,34 @@ def record(w, lo):
 
 
 def rank_text(rank, kind="official"):
-    """Estimated ranks say how sure they are: exact in the top 10, "~23" to 50, a band after that."""
+    """Estimated ranks say how sure they are: exact for the first three, "~23" to 50, a range after that. assets/chart-map.js does the same."""
     if rank is None or pd.isna(rank):
         return "–"
     rank = int(rank)
-    if kind != "estimated" or rank <= 10:
+    if kind != "estimated" or rank <= ESTIMATES["sure"]:
         return str(rank)
     if rank <= 50:
         return f"~{rank}"
     low = max(51, (rank - 1) // 10 * 10 + 1)
     return f"{low}-{low + 9 if low > 51 else 60}"
+
+
+def how_sure(short=False):
+    """What tests say about the estimated lists. It stands where such a list is read."""
+    e = ESTIMATES
+    if short:
+        return f"Places can be wrong by up to {e['off']}."
+    if e["right"] == e["lists"]:
+        return f"In tests the Top 10 was right on all {e['lists']} lists."
+    return f"In tests the Top 10 was right on {e['right']} of {e['lists']} lists. On {e['worst']}, {e['wrong']} of its places were wrong, by up to {e['off']}."
+
+
+def results():
+    """How new the tour results are, in one sentence. The archive alone knows only the first day of a tournament, so then it names that."""
+    men, women = (day(meta()["through"][t]["tour"]) for t in "MW")
+    days = [men] if men == women else [f"{men} (men)", f"{women} (women)"]
+    start = "Results through" if meta()["source"] != "archive" else "Results of tournaments that began by"
+    return f"{start} {' and '.join(d.replace(' ', NBSP) for d in days)}."
 
 
 def age(dob, on=None):
@@ -60,6 +81,11 @@ def player_link(pid, name, **kw):
     return dcc.Link(name or "Unknown", href=f"/player/{pid}", **kw) if pid else (name or "Unknown")
 
 
+def mine(text, href, **kw):
+    """A link from a page without a switch between men and women: it opens the tour that the visitor chose last, as the menu does (TV.mine in assets/16-menu.js)."""
+    return dcc.Link(text, href=href, id={"type": "mine", "href": href}, **kw)
+
+
 def url(path, **query):
     query = {k: v for k, v in query.items() if v not in (None, "")}
     return path + ("?" + urlencode(query) if query else "")
@@ -67,10 +93,12 @@ def url(path, **query):
 
 # ---- layout ----
 
-def graph(id=None, figure=None, **kw):
+def graph(id=None, figure=None, className="", style=None, **kw):
+    """A Plotly chart in a box that is as high as the chart from the first moment, so what stands below never moves when the chart arrives.
+    The class and the style belong to the box, the id to the chart. An empty style leaves the height to the style sheet."""
     extra = {"id": id} if id else {}
-    kw.setdefault("style", {"height": "440px"})     # without a height the card collapses until the chart arrives
-    return dcc.Graph(figure=figure if figure is not None else theme.empty("Loading…"), config=GRAPH_CONFIG, **extra, **kw)
+    chart = dcc.Graph(figure=figure if figure is not None else theme.empty("Loading…"), config=GRAPH_CONFIG, **extra, **kw)
+    return html.Div(chart, className=f"graph-box {className}".strip(), style={"height": "440px"} if style is None else style)
 
 
 def live(kind, src=None, data=None, *, height, label, id=None, **kw):
@@ -188,7 +216,7 @@ def numbers(fig):
 
 def tour_switch(id, value="M"):
     """Men or women, for the right end of the title row. The browser remembers the choice for the links to other pages, see assets/16-menu.js."""
-    return html.Div(dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in TOUR_NAMES.items()], value=value, inline=True, className="switch"), className="tour-choice", role="radiogroup", **{"aria-label": "Men or women"})
+    return html.Div(dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in TOUR_NAMES.items()], value=value, inline=True, className="switch"), className="tour-choice", **{"data-name": "Men or women"})
 
 
 def choice(id, options, value=None, placeholder=None, clearable=True, **kw):

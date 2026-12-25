@@ -48,7 +48,7 @@ The moving charts are drawn in the browser, not by Plotly: `network` (Home), `ra
 - One chart is `assets/chart-<kind>.js` plus `assets/chart-<kind>.css`. It calls `TV.chart("<kind>", el => ({update(data, first), resize(w, h), session(name), print(), destroy()}))`. Only `update` is required, and it must animate from the old data to the new. `print()` draws everything at once, before paper.
 - A page shows it with `ui.live("<kind>", src=feeds.url("<feed>", tour="M"), height=520, label="what it shows")`, or `data=` for small data. Callbacks change `data-src` or `data-json` (with `ui.pack`).
 - A feed is a function with `@feed("<name>")` in `tennisvis/charts/<kind>.py`, answered at `/feed/<name>`. Its arguments are strings from visitors: check each one and raise `ValueError` for anything unknown. Keep answers small (ids as positions in a list, no repeated names).
-- `assets/10-core.js` has the shared parts: `TV.timeline` (play, scrub, speed), `TV.tip`, `TV.flag(ioc)`, `TV.link` (navigates without a reload), `TV.css("ink")`, `TV.tint`, `TV.num`, `TV.date`, `TV.reduced()`, `TV.session()`, `TV.store`, and `TV.note(href, step)`, which writes choices into the address (with `step` the Back button undoes them). `data-small="<store id>"` tells a page about narrow screens. `TV.paper(elements)` makes charts of a fixed width fit on paper. D3 7 is the global `d3`.
+- `assets/10-core.js` has the shared parts: `TV.timeline` (play, scrub, speed), `TV.tip`, `TV.flag(ioc)`, `TV.link` (navigates without a reload), `TV.css("ink")`, `TV.tint`, `TV.num`, `TV.date`, `TV.reduced()`, `TV.session()`, `TV.store`, and `TV.note(href, step)`, which writes choices into the address (with `step` the Back button undoes them). `data-small="<store id>"` tells a page about narrow screens. `TV.paper(elements)` lets charts keep their width and height on paper and makes them smaller as a whole (`--wide`, `--tall`, `--paper`). D3 7 is the global `d3`.
 - What charts tell a page: the race has `data-week` (the week to show, and the one where it was stopped) and `data-tells` (the date field that follows it), the lines have `data-mode` (`scores` or `ranks`), the map has `data-list` (the link that follows its date). The network keeps `tour`, `era` and `who` in the address.
 - Start motion only when the chart is on screen, stop it in `destroy()`, and show the finished state at once when `TV.reduced()`.
 - Text from data goes in with `textContent`, never `innerHTML`.
@@ -61,9 +61,13 @@ The moving charts are drawn in the browser, not by Plotly: `network` (Home), `ra
 - A page is a column: `html.Div([ui.heading(title, one short line, "/path", *switches of the whole page), cards ..., ui.onward(links)], className="stack")`. A switch that changes one part stands in the heading of that part.
 - The answer comes first: one chart or list on the first screen at 1440x900 and on a phone. Long tables show ten rows with `ui.show_all`, filters that few people need wait in `ui.fold`.
 - Every choice of the visitor is in the address, and nothing else is: a playing chart does not write there. `#part` opens a page at that part (`TV.arrive`).
-- `ui.tour_switch` stands in the heading. The browser remembers men or women and the menu carries it along (`TV.mine`), so a page must read `tour` from its address.
+- A Plotly chart is shown with `ui.graph(id, style={"height": ...})`: its box is as high as the chart from the first moment, so nothing below it moves. Do not use `dcc.Graph` directly.
+- A row of examples to try is `html.Div([html.Span("Try"), buttons or links], className="try")`.
+- `ui.tour_switch` stands in the heading. The browser remembers men or women and the menu carries it along (`TV.mine`), so a page must read `tour` from its address. A page without the switch links with `ui.mine(text, href)`, which keeps that choice.
 - Links to other pages carry the players, the tour and the date.
-- `/feed/search` answers the finder: players, tournaments, pages, and two names with "v" between them.
+- `/feed/search` answers the finder: players, tournaments, a tournament with a year, and two names with or without "v" between them. Pages come from the menu.
+- `OFFICIAL_END` in `tennisvis/config.py` is the day of the last official lists, and `ESTIMATES` beside it holds the numbers of the tests of the estimated ones. `ui.how_sure()` and `ui.rank_text()` are built from them. After a change of the estimate test it again and write the new numbers there.
+- When a page opens, `TV.opened` puts the focus on its title, or on the part that the address names, and the Back button leads to the old place.
 
 ## Style
 

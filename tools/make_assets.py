@@ -1,8 +1,10 @@
 """Copy the few open-source files the site needs out of their npm packages into assets/.
 
 Packages (unpacked side by side in one folder): d3 7.9.2 (ISC), world-atlas 2.0.2 (ISC, Natural Earth
-is public domain), circle-flags 2.8.3 (MIT), @fontsource-variable/archivo 5.3.1 and
-@fontsource-variable/source-sans-3 5.3.2 (OFL 1.1).
+is public domain), circle-flags 2.8.3 (MIT), @fontsource-variable/archivo 5.3.1,
+@fontsource-variable/source-sans-3 5.3.2 and @fontsource/cormorant-garamond (OFL 1.1).
+The font of the four characters in the site's name, assets/fonts/guozili-noto-serif-sc-600.woff2, is not
+made here and stays as it is. It was cut by hand, see NAME_FONT below.
 Usage: python tools/make_assets.py <folder with the unpacked packages>
 """
 
@@ -31,6 +33,14 @@ OLD = {"TCH": "cz", "YUG": "yu", "URS": "su", "FRG": "de", "GDR": "de", "SCG": "
 LETTERS = {"TPE", "ROC"}       # competed under a sports flag that the set does not include: show the code
 BALL = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><circle cx="256" cy="256" r="256" fill="#93a0aa"/>'
         '<path d="M92 56a270 270 0 0 1 0 400M420 56a270 270 0 0 0 0 400" fill="none" stroke="#f3f4f1" stroke-width="30"/></svg>')       # country not known
+
+
+# To make it again: pyftsubset NotoSerifSC-VF.ttf --text=果子狸の, then fonttools varLib.instancer with wght=600, saved as woff2.
+NAME_FONT = """==== Noto Serif SC 2.02, only the four characters 果子狸の of the site's name ====
+
+© 2017-2023 Adobe (http://www.adobe.com/). Noto is a trademark of Google Inc.
+This Font Software is licensed under the SIL Open Font License, Version 1.1. The text of the licence stands above, with the other fonts.
+assets/fonts/guozili-noto-serif-sc-600.woff2 was cut from NotoSerifSC-VF.ttf at weight 600 with fontTools (subset, then instancer)."""
 
 
 def disc(code):
@@ -88,11 +98,13 @@ def main(src):
                  ("source-sans-3/files/source-sans-3-latin-wght-normal", "source-sans"), ("source-sans-3/files/source-sans-3-latin-ext-wght-normal", "source-sans-ext"),
                  ("source-sans-3/files/source-sans-3-latin-wght-italic", "source-sans-italic")):
         shutil.copy(src / f"{a}.woff2", ASSETS / "fonts" / f"{b}.woff2")
+    for name in (f"cormorant-garamond-{letters}-{weight}-normal.woff2" for letters in ("latin", "latin-ext") for weight in (500, 600, 700)):
+        shutil.copy(src / "cormorant-garamond" / "files" / name, ASSETS / "fonts" / name)
     licences = []
     for name, file in (("D3 7.9.2", "d3/LICENSE"), ("world-atlas 2.0.2 (map data: Natural Earth, public domain)", "world-atlas/LICENSE"), ("circle-flags 2.8.3", "circle-flags/LICENSE.md"),
-                       ("Archivo", "archivo/LICENSE"), ("Source Sans 3", "source-sans-3/LICENSE")):
+                       ("Archivo", "archivo/LICENSE"), ("Cormorant Garamond", "cormorant-garamond/LICENSE"), ("Source Sans 3", "source-sans-3/LICENSE")):
         licences.append(f"==== {name} ====\n\n" + (src / file).read_text(encoding="utf-8").strip())
-    (ASSETS / "LICENCES.txt").write_text("\n\n\n".join(licences) + "\n", encoding="utf-8", newline="\n")
+    (ASSETS / "LICENCES.txt").write_text("\n\n\n".join([*licences, NAME_FONT]) + "\n", encoding="utf-8", newline="\n")
     print(sum(f.stat().st_size for d in ("flags", "fonts", "geo") for f in (ASSETS / d).iterdir()) // 1024 + (ASSETS / "00-d3.min.js").stat().st_size // 1024, "KB in assets")
 
 
