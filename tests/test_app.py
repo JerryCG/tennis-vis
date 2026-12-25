@@ -144,7 +144,7 @@ def test_bracket_holds_every_match(tour):
 def test_tour_callbacks(tour, ids):
     dynamics, geo, leaders, elo = (page(n) for n in ("dynamics", "geotennis", "leaderboard", "elo"))
     dynamics.start(tour)
-    dynamics.slam_lines([ids], "age", tour)
+    dynamics.slam_lines(ids, "titles", "age", "slams")
     dynamics.ranking(tour, "1999-05-05")
     dynamics.ranking(tour, None)
     src, options, view = geo.start(tour, "place")

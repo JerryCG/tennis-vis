@@ -1,3 +1,5 @@
 /* GeoTennis: the map reaches the edges of its card. */
 .card.geo-map { padding: 0; overflow: hidden; }
-@media (max-width: 480px) { #geo-tour label, #geo-view label { padding-inline: 9px; } .filters:has(#geo-tour) { gap: 12px; } }
+.grid.geo-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.geo-pair:has(.show-all[aria-expanded=true]) { align-items: start; }
+@media (max-width: 480px) { #geo-tour label, #geo-view label { padding-inline: 9px; } }

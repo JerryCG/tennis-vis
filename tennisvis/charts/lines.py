@@ -30,10 +30,11 @@ def full_name(name, short):
 
 
 @feed("lines")
-def lines(tour="M", players="", by="year", count="slams"):
-    one_of(tour, ("M", "W")), one_of(by, ("year", "age")), one_of(count, COUNTED)
-    chosen = list(dict.fromkeys(p for p in players.split(",") if p))[:theme.MAX_PLAYERS]
-    found = queries.players(p for p in chosen if p[0] == tour)
+def lines(tour="", players="", by="year", count="slams"):
+    """Men and women together, or only one tour. The place in `players` is the colour, so a place may be empty."""
+    one_of(tour, ("", "M", "W")), one_of(by, ("year", "age")), one_of(count, COUNTED)
+    chosen = players.split(",")[:theme.MAX_PLAYERS]
+    found = queries.players(p for p in chosen if p.startswith(tour))
     today, events, rows, no_birthday, early = dt.date.today(), {}, [], [], []
 
     def at(day, dob):

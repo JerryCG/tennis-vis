@@ -1,5 +1,5 @@
 /* The ranking race. The height of a row follows the window, so ten bars and the timeline fit on one screen (rounded in chart-race.js). */
-.tv-race { --row: clamp(30px, calc((100vh - 376px) / 10), 58px); --axis: 30px; --names: 170px; --year: 170px; min-height: calc(var(--row) * 10 + 110px) !important; }
+.tv-race { --row: clamp(30px, calc((100vh - 376px) / 10), 56px); --axis: 30px; --names: 170px; --year: 170px; min-height: calc(var(--row) * 10 + 96px) !important; }
 .race-plot { position: relative; clip-path: inset(-4px -24px); }     /* a number of the axis that leaves does not leave the card */
 .race-axis { position: absolute; left: var(--names); right: 0; top: 0; bottom: 0; pointer-events: none; }
 .race-tick { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform, opacity; }
@@ -33,7 +33,7 @@ html[data-theme=day] .race-when { color: color-mix(in srgb, var(--muted) 70%, va
 .tv-race .tv-ticks span { font-size: 15px; }
 
 /* narrow: the date stands above the bars */
-.tv-race.small { --row: 38px; --axis: 26px; min-height: 560px !important; }
+.tv-race.small { --axis: 26px; min-height: calc(var(--row) * 10 + 142px) !important; }
 .small .race-when { position: static; display: flex; align-items: center; height: 46px; margin-bottom: 4px; color: var(--ink) !important; font-size: 29px; line-height: 1; }
 .small .race-day { font-size: inherit; font-stretch: 108%; }
 .small .race-year { font-size: inherit; line-height: 1; font-stretch: 108%; font-weight: 850; letter-spacing: 0; margin-left: .2em; }
@@ -43,3 +43,4 @@ html[data-theme=day] .race-when { color: color-mix(in srgb, var(--muted) 70%, va
 .small .race-tick::after { top: 21px; }
 .small .race-tick span { font-size: 14px; }
 .small .tv-ticks .half { font-size: 0; }
+.small .tv-ticks .named:first-child { justify-content: flex-start; }       /* clear of the play button */

@@ -108,7 +108,6 @@
     return d.ready = { tour: d.tour, places: d.places, players, countries, lists, last: lists.length - 1 };
   }
   const rankText = r => !r.guess || r.rank <= 10 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
-  const pointText = r => (r.guess ? '~' : '') + TV.num(r.points);
 
   /* What the map shows now, for the charts that follow it. */
   const now = { data: null, t: 0, focus: null, fns: new Set(), map: null, tell() { this.fns.forEach(f => f()); } };
@@ -118,7 +117,7 @@
   const REGIONS = [['Europe', [-10.5, 35.8, 41, 61.6]], ['World', [-168, -50, 190, 72]], ['North America', [-124, 15, -62, 58.5]], ['South America', [-82, -41, -34, 13]], ['Asia and Australia', [16, -45, 190, 61]]];
   const SMALL = { 0: [-11, 36, 33, 60], 1: [-127, -50, 180, 72], 4: [62, -45, 180, 57] };       // the same on narrow screens
   const COUNTS = [1, 2, 3, 5, 7, 10, 15, 20, 30];
-  const ICON = { in: 'M12 5v14M5 12h14', out: 'M5 12h14', home: 'M4 11.5 12 5l8 6.5M6.5 10v9h11v-9' };
+  const ICON = { in: 'M12 5v14M5 12h14', out: 'M5 12h14' };
   const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   pen.canvas.width = pen.canvas.height = 1;
 
@@ -135,12 +134,12 @@
       const b = make('button', '', zoomer); b.type = 'button'; b.title = title; b.setAttribute('aria-label', title); b.onclick = fn;
       const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[icon]); s.append(p); b.append(s);
     };
-    button('in', 'Zoom in', () => step(1.8)); button('out', 'Zoom out', () => step(1 / 1.8)); button('home', 'Back to Europe', () => go(0));
+    button('in', 'Zoom in', () => step(1.8)); button('out', 'Zoom out', () => step(1 / 1.8));
     const regions = make('div', 'seg map-regions', area); regions.setAttribute('role', 'group'); regions.setAttribute('aria-label', 'Go to a part of the world');
     const spots = REGIONS.map(([name], i) => { const b = make('button', '', regions, name); b.type = 'button'; b.onclick = () => go(i); return b; });
     const foot = make('div', 'map-foot', el), under = make('div', 'map-under', foot), key = make('div', 'map-key', under), note = make('p', 'note', under);
-    const list = make('details', 'table-view map-list', foot), summary = make('summary', '', list, 'Show the list'), table = make('div', 'scroll tall', list);
-    table.tabIndex = 0;
+    const more = make('button', 'plain', under, 'Show the list'), list = make('div', 'map-list', foot), about = make('p', 'note top', list), table = make('div', 'scroll cut', list), all = make('button', 'plain show-all', list, 'Show all players');
+    more.type = all.type = 'button'; more.setAttribute('aria-expanded', 'false'); all.setAttribute('aria-expanded', 'false'); table.tabIndex = 0; list.hidden = true;
 
     /* -- state -- */
     let d = null, T = 0, near = -1, mode = 'place', mix = 0, tl = null, narrow = false;
@@ -427,8 +426,8 @@
     const people = o => d.lists[near].rows.filter(r => r.p.c === o.n);
     const info = p => {
       const r = rowOf(p), rows = [];
-      if (r) { rows.push(['on ' + d.lists[near].long, 'No. ' + rankText(r)]); if (r.points !== null) rows.push(['ranking points', pointText(r)]); }
-      return { title: p.name, flag: d.countries[p.c].ioc, rows, note: 'Born in ' + p.place };
+      if (r) { rows.push(['on ' + d.lists[near].long, 'No. ' + rankText(r)]); if (r.points !== null) rows.push(['ranking points', TV.num(r.points)]); }
+      return { title: p.name, flag: d.countries[p.c].ioc, rows, note: 'Born in ' + p.place + (r && r.guess ? '. Rank and points are estimated' : '') };
     };
     const landInfo = (o, most = 8) => {
       const all = people(o), rows = all.slice(0, most).map(r => [r.p.name, rankText(r) + '.']);
@@ -463,9 +462,10 @@
         const li = make('li', '', ol), i = new Image(20, 20); i.src = TV.flag(d.countries[r.p.c].ioc); i.alt = '';
         if (land) li.append(TV.el('b', '', rankText(r) + '.')); else li.append(i);
         li.append(TV.link('/player/' + r.p.id, r.p.name));
-        if (!land) li.append(TV.el('span', '', `No. ${rankText(r)}${r.points === null ? '' : `, ${pointText(r)} points`}`));
+        if (!land) li.append(TV.el('span', '', `No. ${rankText(r)}${r.points === null ? '' : `, ${TV.num(r.points)} points`}${r.guess ? ', estimated' : ''}`));
         if (one) li.append(TV.el('span', '', 'Born in ' + r.p.place));
       });
+      if (land) card.append(TV.link(`/players?tour=${d.tour}&country=${land.ioc}`, 'More players of this country', 'map-card-more'));
       card.setAttribute('aria-label', title || rows[0].p.name); card.hidden = false; hover = one ? rows[0].p : null; hoverLand = land || null;
       if (!narrow) {
         const w = card.offsetWidth, h = card.offsetHeight; card.style.left = clamp(at[0] + 16 + w > W ? at[0] - 16 - w : at[0] + 16, 8, Math.max(8, W - w - 8)) + 'px'; card.style.top = clamp(at[1] - h / 2, 8, Math.max(8, H - h - 8)) + 'px';
@@ -480,7 +480,7 @@
       year.textContent = l.year; day.textContent = l.day;
       const more = l.late ? 'Estimated from match results' : !men && near === d.last ? 'The newest list for women' : '';
       if (late.textContent !== more) { late.textContent = more; size(true); }
-      stage.setAttribute('aria-label', `Map of ${men ? "the men's" : "the women's"} Top 100 on ${l.long}. Arrow keys move it, plus and minus zoom. The same players are in the list below.`);
+      stage.setAttribute('aria-label', `Map of ${men ? "the men's" : "the women's"} Top 100 on ${l.long}. Arrow keys move it, plus and minus zoom. Show the list below it to read the same players as a table.`);
       const text = [];
       if (mode === 'place') {
         text.push(`${known === l.rows.length ? 'All' : `${known} of the`} ${l.rows.length} birthplaces are known.`);
@@ -489,21 +489,22 @@
         const gone = d.countries.filter(o => !o.shape && o.series[near]);
         text.push(gone.length ? `Not on the map: ${gone.map(o => `${o.series[near]} ${o.series[near] === 1 ? 'player' : 'players'} of ${o.name}`).join(', ')}, because ${gone.length === 1 ? 'that country no longer exists' : 'those countries no longer exist'}.` : 'Every player of this list is on the map.');
         text.push('Each player counts for the last country they played for, in all years.');
+        if (!d.places) text.push('Birthplaces are known for men only.');
       }
       note.textContent = text.join(' ');
-      if (list.open) names();
+      if (!list.hidden) names();
     }
     function names() {
-      const l = d.lists[near], t = TV.el('table', 'data'), head = make('tr', '', make('thead', '', t)), body = make('tbody', '', t), cols = ['Rank', 'Player', 'Points', 'Country', ...(d.places ? ['Birthplace'] : [])];
-      cols.forEach((x, i) => { const th = make('th', i === 0 || i === 2 ? 'num' : '', head, x); th.scope = 'col'; });
-      l.rows.forEach(r => {
-        const tr = make('tr', '', body), o = d.countries[r.p.c]; make('td', 'num', tr, rankText(r));
+      const l = d.lists[near], t = TV.el('table', 'data'), head = make('tr', '', make('thead', '', t)), body = make('tbody', '', t);
+      [['num', 'Rank'], ['', 'Player'], ['num map-extra', 'Points'], ['map-of-country', 'Country'], ...(d.places ? [['map-of-place', 'Birthplace']] : [])].forEach(([cls, x]) => { make('th', cls, head, x).scope = 'col'; });
+      l.rows.forEach((r, n) => {
+        const tr = make('tr', n < 10 ? '' : 'rest', body), o = d.countries[r.p.c]; make('td', 'num', tr, rankText(r));
         const who = make('td', '', tr), i = new Image(20, 20); i.src = TV.flag(o.ioc); i.alt = ''; i.className = 'flag'; i.loading = 'lazy'; who.append(i, TV.link('/player/' + r.p.id, r.p.name));
-        make('td', 'num', tr, r.points === null ? '–' : pointText(r)); make('td', '', tr, o.name); if (d.places) make('td', '', tr, r.p.place || 'Not known');
+        make('td', 'num map-extra', tr, r.points === null ? '–' : TV.num(r.points)); make('td', 'map-of-country', tr, o.name); if (d.places) make('td', 'map-of-place', tr, r.p.place || 'Not known');
       });
-      table.replaceChildren(t);
+      table.replaceChildren(t); about.textContent = l.late ? `Estimated from match results, ${l.long}. After place 10, ~ means about.` : `Official list of ${l.long}.`;
     }
-    list.addEventListener('toggle', () => { summary.textContent = list.open ? 'Hide the list' : 'Show the list'; if (list.open && d) names(); });
+    more.onclick = () => { list.hidden = !list.hidden; more.setAttribute('aria-expanded', String(!list.hidden)); more.textContent = list.hidden ? 'Show the list' : 'Hide the list'; if (!list.hidden && d) names(); };
     function legend() {
       const kind = mode + (mode === 'place' ? Math.round(R()) : '') + TV.session(); if (legend.was === kind || !d) return; legend.was = kind;
       if (mode === 'country') {
@@ -534,8 +535,9 @@
       if (to === mode && setMode.done) return; mode = to; if (!setMode.done) mix = to === 'country' ? 1 : 0; setMode.done = true;
       placeOld = landOld = true; hover = hoverLand = null; shut(); words(); legend(); want(); keep();
     }
-    /* The address holds the tour, the view, the region and the date, so a map can be shared and the Back button returns to it. */
-    let later = 0;
+    /* The address holds the tour, the view, the region and the date, so a map can be shared and the Back button returns to it.
+       The link named by data-list leads to the whole list of the same date. */
+    let later = 0, leads = '';
     function address() {
       clearTimeout(later); later = 0; if (!d || !location.pathname.startsWith('/geotennis')) return;
       const q = new URLSearchParams();
@@ -543,11 +545,13 @@
       if (d.places && mode === 'country') q.set('view', mode);
       if (part) q.set('region', REGIONS[part][0]);
       if (near !== d.last) q.set('date', d.lists[near].date);
-      const to = location.pathname + (String(q) && '?' + q); if (to !== location.pathname + location.search) history.replaceState(history.state, '', to);
+      const to = location.pathname + (String(q) && '?' + q); if (to !== location.pathname + location.search) TV.note(to);
+      const on = new URLSearchParams(); if (d.tour !== 'M') on.set('tour', d.tour); if (near !== d.last) on.set('week', d.lists[near].date);
+      const href = '/dynamics' + (String(on) && '?' + on) + '#top100'; if (href !== leads) window.dash_clientside.set_props(el.dataset.list, { href: leads = href });
     }
     function keep() { if (!later && !(tl && tl.playing)) later = setTimeout(address, 300); }
     const eyes = new MutationObserver(() => { if (d) setMode(); }); eyes.observe(el, { attributes: true, attributeFilter: ['data-view'] });
-    const sight = new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (seen) { idle = true; want(); } }); sight.observe(stage);
+    const sight = new IntersectionObserver(all => { const x = all.at(-1); seen = x.isIntersecting; if (seen) { idle = true; want(); } }); sight.observe(stage);
     now.fns.add(want); document.addEventListener('pointerdown', outside); function outside(e) { address(); if (!card.hidden && !stage.contains(e.target)) shut(); }
 
     /* -- size -- */
@@ -609,33 +613,39 @@
       },
       resize: size,
       session() { colours(); legend.was = null; legend(); landOld = placeOld = true; want(); },
-      print() { landOld = placeOld = true; want(); },
+      print() {
+        el.style.setProperty('--paper', Math.min(1, 690 / W)); stage.style.setProperty('--high', H + 'px'); landOld = placeOld = true; want();       // the whole map shrinks to a sheet
+        const flat = document.createElement('canvas'), f = flat.getContext('2d'); flat.width = land.width; flat.height = land.height; f.drawImage(land, 0, 0); f.drawImage(top, 0, 0);
+        land.width = flat.width; g.drawImage(flat, 0, 0); landOld = true;       // one picture: browsers print an upper canvas on white, which hides the land
+      },
       destroy() { cancelAnimationFrame(raf); cancelAnimationFrame(snap); clearTimeout(say.off); clearTimeout(later); if (tl) tl.destroy(); eyes.disconnect(); sight.disconnect(); now.fns.delete(want); box.interrupt(); document.removeEventListener('pointerdown', outside); if (now.map === api) { now.map = now.data = null; } },
     };
   });
 
   /* ---- countries with most players, at the date of the map ---- */
   TV.chart('map-bars', el => {
-    const ROW = 37, TOP = 12, list = TV.el('ol', 'map-bars'); list.style.height = ROW * TOP + 'px'; el.append(list);
-    let rows = new Map(), d = null, W = 0, who = 150, raf = 0, last = 0, idle = true, seen = false, age = 0;
+    const FEW = 10, list = TV.el('ol', 'map-bars cut'), more = TV.el('button', 'plain show-all', 'Show all countries'); more.type = 'button'; more.setAttribute('aria-expanded', 'false'); el.append(list, more);      // 10-core.js turns the class and the words of the button
+    let ROW = 37, top = FEW, rows = new Map(), d = null, W = 0, who = 150, raf = 0, last = 0, idle = true, seen = false, age = 0;
     function row(o) {
       const li = TV.el('li'), b = TV.el('button', 'map-bars-who'), i = new Image(22, 22), track = TV.el('div', 'map-bars-track'), end = TV.el('div', 'map-bars-end'), n = TV.el('b', 'map-bars-n');
       i.src = TV.flag(o.ioc); i.alt = ''; b.type = 'button'; b.append(i, TV.el('span', '', o.name)); b.setAttribute('aria-label', o.shape ? `Show ${o.name} on the map` : `${o.name}, not on the map`); b.onclick = () => now.map && now.map.country(o);
       end.append(TV.el('div', 'map-bars-bar'), n); track.append(end); li.append(b, track); list.append(li);
       li.addEventListener('pointermove', e => { if (e.pointerType === 'touch' || !now.map) return; now.focus = o.n; now.tell(); TV.tip.show(e, now.map.info(o, 10)); });
       li.addEventListener('pointerleave', () => { TV.tip.hide(); if (now.focus === o.n) { now.focus = null; now.tell(); } });
-      return { o, li, end, n, y: ROW * TOP, w: 0, a: 0, was: {} };
+      return { o, li, end, n, y: ROW * top, w: 0, a: 0, was: {} };
     }
-    function measure() { W = el.clientWidth; if (d) { pen.font = `500 ${W < 480 ? 15 : 16}px "Source Sans 3", sans-serif`; who = Math.min(W * .44, 44 + Math.max(...d.countries.filter(o => o.sum > 40).map(o => pen.measureText(o.name).width))); } list.style.setProperty('--who', Math.round(who) + 'px'); }
+    more.onclick = () => { top = top === FEW ? most() : FEW; measure(); idle = true; want(); };
+    const most = () => Math.max(...d.lists.map((_, i) => d.countries.filter(o => o.series[i]).length));       // on any date, so the page does not grow and shrink while time runs
+    function measure() { W = el.clientWidth; ROW = innerWidth > NARROW ? 37 : 40; list.style.height = ROW * top + 'px'; if (d) { pen.font = `500 ${W < 480 ? 15 : 16}px "Source Sans 3", sans-serif`; who = Math.min(W * .44, 44 + Math.max(...d.countries.filter(o => o.sum > 40).map(o => pen.measureText(o.name).width))); } list.style.setProperty('--who', Math.round(who) + 'px'); }
     function draw(at) {
       raf = 0; if (!d) return; const still = calm.matches || TV.printing, dt = idle ? 1 / 60 : Math.min(.05, (at - last) / 1000), f = still ? 1 : 1 - Math.exp(-dt / ((age += dt) > 1 ? .1 : .22)); last = at;
-      const t = still ? Math.round(now.t) : now.t, near = Math.round(t), best = d.countries.map(o => [o, between(o.series, t)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || b[0].sum - a[0].sum).slice(0, TOP);
-      const most = best.length ? best[0][1] : 1, room = W - who - 6; let busy = false;
+      const t = still ? Math.round(now.t) : now.t, near = Math.round(t), best = d.countries.map(o => [o, between(o.series, t)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1] || b[0].sum - a[0].sum).slice(0, top);
+      const widest = best.length ? best[0][1] : 1, room = W - who - 6; let busy = false;
       const chase = (r, k, to, e) => { const gap = to - r[k]; if (Math.abs(gap) > e) { r[k] += gap * f; busy = true; } else r[k] = to; };
       rows.forEach(r => { r.on = false; });
-      best.forEach(([o, v], i) => { let r = rows.get(o.n); if (!r) { r = row(o); r.y = Math.min(i + 1, TOP) * ROW; rows.set(o.n, r); } r.on = true; r.to = i * ROW; r.v = v; });
+      best.forEach(([o, v], i) => { let r = rows.get(o.n); if (!r) { r = row(o); r.y = Math.min(i + 1, top) * ROW; rows.set(o.n, r); } r.on = true; r.to = i * ROW; r.v = v; });
       rows.forEach((r, n) => {
-        chase(r, 'y', r.on ? r.to : ROW * TOP, .3); chase(r, 'a', r.on ? 1 : 0, .01); chase(r, 'w', r.on ? Math.max(3, room * r.v / most) : 0, .4);
+        chase(r, 'y', r.on ? r.to : ROW * top, .3); chase(r, 'a', r.on ? 1 : 0, .01); chase(r, 'w', r.on ? Math.max(3, room * r.v / widest) : 0, .4);
         if (!r.on && r.a < .02) { r.li.remove(); rows.delete(n); return; }
         const put = (k, v, write) => { if (r.was[k] !== v) write(r.was[k] = v); };        // touch only what changes
         put('n', String(Math.max(r.on ? 1 : 0, Math.round(r.o.series[near]))), v => { r.n.textContent = v; });
@@ -649,8 +659,8 @@
       idle = !busy; if (busy) want();
     }
     const want = () => { if (TV.printing) draw(performance.now()); else if (!raf && (seen || !rows.size)) raf = requestAnimationFrame(draw); };       // the rows are there at once, for the keyboard; they grow when seen
-    const follow = () => { if (now.data !== d) { d = now.data; if (d) { list.replaceChildren(); rows = new Map(); idle = true; measure(); } } want(); };
-    const eye = new IntersectionObserver(([x]) => { seen = x.isIntersecting; want(); }, { threshold: .1 }); eye.observe(el);
+    const follow = () => { if (now.data !== d) { d = now.data; if (d) { if (top !== FEW) top = most(); list.replaceChildren(); rows = new Map(); idle = true; measure(); } } want(); };
+    const eye = new IntersectionObserver(all => { const x = all.at(-1); seen = x.isIntersecting; want(); }, { threshold: .1 }); eye.observe(el);
     now.fns.add(follow); measure();
     document.fonts.load('500 16px "Source Sans 3"').then(() => { measure(); want(); }, () => {});
     return { update: follow, resize() { measure(); want(); }, print: want, destroy() { now.fns.delete(follow); cancelAnimationFrame(raf); eye.disconnect(); } };
@@ -661,7 +671,8 @@
     const key = TV.el('div', 'map-trend-key'), box = TV.el('div', 'map-trend-box'); el.append(key, box);
     const svg = d3.select(box).append('svg').attr('role', 'img'), bands = svg.append('g'), grid = svg.append('g').attr('class', 'map-grid'), names = svg.append('g').attr('class', 'map-names'), over = svg.append('rect').attr('fill', 'transparent').style('cursor', 'pointer');
     const rule = TV.el('div', 'map-rule'); box.append(rule);
-    let d = null, lead = [], W = 0, H = 0, x = null, y = null, days = null, raf = 0, values = [], shift = '', seen = false;
+    const H = 360;
+    let d = null, lead = [], W = 0, x = null, y = null, days = null, raf = 0, values = [], shift = '', seen = false;
     function build() {
       const pad = { l: 34, r: 6, t: 8, b: 28 }, by = d.countries.slice().sort((a, b) => b.sum - a.sum), rest = { name: 'All others', n: -1, series: new Float32Array(d.lists.length) };
       by.slice(8).forEach(o => o.series.forEach((v, i) => { rest.series[i] += v; }));
@@ -701,8 +712,8 @@
       lead.forEach((o, k) => { const n = String(o.series[near]); if (values[k].was !== n) values[k].n.textContent = values[k].was = n; });
     }
     const want = () => { if (TV.printing) draw(); else if (!raf && seen) raf = requestAnimationFrame(draw); };
-    const eye = new IntersectionObserver(([e]) => { seen = e.isIntersecting; want(); }); eye.observe(el);
-    const size = force => { const w = box.clientWidth; if (!d || !w || !force && w === W) return; W = w; H = Math.max(280, (el.clientHeight || 444) - key.offsetHeight - 12); if (H > 420) H = 360; build(); };
+    const eye = new IntersectionObserver(all => { seen = all.at(-1).isIntersecting; want(); }); eye.observe(el);
+    const size = force => { const w = box.clientWidth; if (!d || !w || !force && w === W) return; W = w; build(); };
     const follow = () => { if (now.data !== d) { d = now.data; size(true); } else want(); };
     const nearest = e => clamp(d3.bisectCenter(days, x.invert(d3.pointer(e, svg.node())[0])), 0, d.last);
     over.on('pointermove', e => {
