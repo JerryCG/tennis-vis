@@ -33,7 +33,7 @@ EVERY = int(os.environ.get("TENNISVIS_EVERY", 12 * 3600))       # seconds betwee
 QUIET = int(os.environ.get("TENNISVIS_QUIET", 300))             # seconds without a visitor before the worker makes room
 RETRY = min(3600, EVERY)
 UPDATE = [sys.executable, "-m", "tennisvis", "update", "--quiet"]
-TRIED, WANTED = "tried", "wanted"       # in data/live: when an update was last tried, and that the worker has made room for a build
+TRIED, WANTED, ROOM = "tried", "wanted", "room"     # in data/live: when an update was last tried, that the worker makes room for a build, and when one last did
 STAMP = re.compile(r"^\d{8}-\d{6}$")
 BUILT_FROM = "built-from"       # in data/live: the downloads that the last finished build used. A build that was stopped leaves the old list, so it is made up for
 READY = "ready"         # written last and naming the base it was built from, so a half-written folder is never used
@@ -142,32 +142,45 @@ def _touch(name):
     (LIVE / name).touch()
 
 
-def prepare(limit=180, *options):
-    """Build the newest data while nobody is served. If that fails, the site goes on with the data it has."""
-    if os.environ.get("TENNISVIS_OFFLINE") == "1" or age() < EVERY:
+def _since(name):
+    """Seconds since then. Endless if it never happened."""
+    try:
+        return time.time() - (LIVE / name).stat().st_mtime
+    except OSError:
+        return float("inf")
+
+
+def prepare(limit=600, *options):
+    """Build the newest data while nobody is served. If that fails, the site goes on with the data it has: a new server with the base,
+    which ends in June 2026. So a new server gets much time, for more years and slower machines. The host gives up after 15 minutes."""
+    if os.environ.get("TENNISVIS_OFFLINE") == "1":
         return
     start = time.monotonic()
-    try:
+    try:            # gunicorn calls this, and an error would end the whole server
+        if age() < EVERY:
+            return
         _touch(TRIED)
         most = build(limit, *options)
         log.info("prepare: the newest data is ready after %d s, with at most %d MB", time.monotonic() - start, most)
     except Exception as error:
         log.warning("prepare failed after %d s, going on with the data at hand: %s", time.monotonic() - start, error)
+        with contextlib.suppress(OSError):
+            prune()     # what it left behind
 
 
 def between_workers():
     """The master calls this before it starts a worker. It builds only if the last worker has made room for that."""
     try:
-        (LIVE / WANTED).unlink()
+        os.replace(LIVE / WANTED, LIVE / ROOM)
     except OSError:
         return
-    prepare(100, "--no-download")
+    prepare(180, "--no-download")
 
 
 def news():
     """Download the newest files. If the last build has used them all, it is confirmed, and there is nothing to do."""
     from .pipeline import fetch
-    fetch.fetch_live()
+    fetch.fetch_live(limit=300)
     last, used = next(iter(builds()), None), LIVE / BUILT_FROM
     if last and used.exists() and used.read_text(encoding="utf-8") == fetch.state():
         (last / READY).touch()
@@ -176,18 +189,18 @@ def news():
 
 
 def prune(keep=2):
-    """Remove older builds this module made. The previous one stays, because queries may still read it."""
+    """Remove older builds this module made, unfinished ones first. The previous one stays, because queries may still read it."""
     if LIVE.exists():
-        for old in sorted((d for d in LIVE.iterdir() if STAMP.match(d.name)), reverse=True)[keep:]:
+        for old in sorted((d for d in LIVE.iterdir() if STAMP.match(d.name)), key=lambda d: ((d / READY).exists(), d.name), reverse=True)[keep:]:
             shutil.rmtree(old, ignore_errors=True)
 
 
 def due(quiet):
     """Is it time for an update? The last visitor came `quiet` seconds ago."""
-    late, tried = age() - EVERY, LIVE / TRIED
-    if late < 0 or tried.exists() and time.time() - tried.stat().st_mtime < RETRY:
+    late = age() - EVERY
+    if late < 0 or _since(TRIED) < RETRY or _since(ROOM) < EVERY:       # a download may fail every hour, but a build that fails costs visitors a pause
         return False
-    return quiet >= QUIET or late >= EVERY      # visitors first. After another half day of waiting it goes ahead all the same
+    return quiet >= QUIET or late >= EVERY or not builds() and _since(TRIED) >= EVERY       # visitors first. After another half day of waiting it goes ahead all the same
 
 
 def _watch():
@@ -198,6 +211,8 @@ def _watch():
                 continue
             _touch(TRIED)
             if news():
+                while time.monotonic() - _visit < QUIET and age() < 2 * EVERY and _since(TRIED) < EVERY:       # somebody came during the download
+                    time.sleep(min(5, QUIET))
                 log.info("update: there are new results, making room for a build")
                 _touch(WANTED)
                 os.kill(os.getpid(), signal.SIGTERM)

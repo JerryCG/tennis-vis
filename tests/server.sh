@@ -2,6 +2,7 @@
 # Start the site as Render does, in 512 MB, and visit every page. Linux only (needs systemd).
 # With EXPECT_REFRESH=1 the server also updates itself: before it opens, and between two workers in a quiet moment. Visitors who come meanwhile must only wait.
 # CPU=50% gives the server half a processor.
+# At the end, it gets a broken source and must go on with the data it has.
 # With TENNISVIS_RENEW=<MB> it also makes sure that the worker is replaced when it gets that large.
 set -euo pipefail
 export PORT=10000
@@ -45,14 +46,30 @@ if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   [ "$(built)" != "$before" ] || fail "the update brought no new data"
   memory
   log | grep -E "prepare|update" || true
+  log | grep -q "prepare failed" && fail "a build failed"
 fi
 
 python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"
+memory
+python tests/browse.py "http://localhost:$PORT" --visits "${VISITS:-200}" || fail "a page did not answer what a browser asks for"
 memory
 python tests/visit.py "http://localhost:$PORT" --many "${MANY:-1000}" || fail "a page did not answer on a busy day"
 memory
 renewed=$(log | grep -c "renewing the worker" || true)       # no grep -q: with pipefail it fails when it stops reading early
 echo "the worker was renewed $renewed times"
 [ -z "${TENNISVIS_RENEW:-}" ] || [ "$renewed" -gt 0 ] || fail "the worker was not renewed at $TENNISVIS_RENEW MB"
-log | grep -iE "traceback|out of memory|killed|SIGKILL" && fail "errors in the server log"
+log | grep -iE "traceback|out of memory|killed|SIGKILL|WORKER TIMEOUT|exited with code" && fail "errors in the server log"
+
+if [ "${EXPECT_REFRESH:-0}" = "1" ]; then       # last, because the log of the failed build may look like an error of the server
+  rooms=$(asked); before=$(built)
+  printf '<html>\n<body>Maintenance</body>\n</html>\n' > "data/raw/tml/$(date +%Y).csv"
+  for i in $(seq 400); do [ "$(asked)" -gt "$rooms" ] && break; sleep 1; done
+  [ "$(asked)" -gt "$rooms" ] || fail "no update with the broken file"
+  sleep 3
+  [ "$(built)" = "$before" ] || fail "a failed build changed the data"
+  log | grep "prepare failed" || fail "the broken file was not noticed"
+  [ "$(ls -d data/live/2* | wc -l)" -le 2 ] || fail "unfinished builds stay in data/live"
+  python tests/visit.py "http://localhost:$PORT" --many 50 || fail "a page did not answer after a failed build"
+  memory
+fi
 echo "PASS"

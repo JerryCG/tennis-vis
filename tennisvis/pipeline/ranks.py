@@ -15,6 +15,9 @@ How the tour counts (checked against the official lists of 2023 to 2026, not onl
   list, and what match files print in such a week is the list before.
 """
 
+from bisect import bisect_left, bisect_right
+from operator import itemgetter
+
 import numpy as np
 import pandas as pd
 import pyarrow as pa
@@ -73,6 +76,7 @@ ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
 YEAR = 364
 DEPTH = 600                                          # so far down the official lists we look
 REPLACED = 3                                         # so many 1000 events can be replaced
+DAY = itemgetter(0)                                  # lists that begin with a day are kept in order of it, and searched with bisect
 # The two weeks of Canada and Cincinnati 2025 were counted on these Mondays.
 COUNTED = {"M2025-421": "2025-08-04", "M2025-422": "2025-08-18"}
 
@@ -120,7 +124,7 @@ def _results(con, since, quiet=()):
         select x.player_id, x.event_id, any_value(e.tier) tier, any_value(e.name) as name, any_value(e.grade) grade, any_value(e.draw_size) draw,
           any_value(e.ref) ref, any_value(o.last_day) last_day, coalesce(string_agg(x.round,',') filter(x.won),'') won,
           coalesce(string_agg(x.round,',') filter(not x.won),'') lost, coalesce(bool_or(x.entry='Q'),false) qualifier
-        from x join e using(event_id) left join o using(event_id) group by 1,2""").df()
+        from x join e using(event_id) left join o using(event_id) group by 1,2 order by 1,2""").df()        # in order of time, because _sizes() fills in one United Cup after the other
     rows["ref"], rows["last_day"] = pd.to_datetime(rows.ref), pd.to_datetime(rows.last_day)
     kind, points, got = [], [], []
     for r in rows.itertuples():
@@ -179,11 +183,14 @@ class Book:
         self.of = {}
         for player, *line in zip(rows.player_id, _day(rows["add"]), _day(rows["exp"]), rows.kind, rows.p, rows.event_id, strict=True):
             self.of.setdefault(player, []).append(line)
+        for own in self.of.values():
+            own.sort(key=DAY)
+        self.longest = max((exp - add for own in self.of.values() for add, exp, *_ in own), default=0)
 
     def now(self, player, day):
-        out = {k: [] for k in "GMFOZ"}
-        for add, exp, kind, p, _ in self.of.get(player, ()):
-            if add <= day < exp:
+        out, own = {k: [] for k in "GMFOZ"}, self.of.get(player, [])
+        for _, exp, kind, p, _ in own[bisect_right(own, day - self.longest, key=DAY):bisect_right(own, day, key=DAY)]:
+            if day < exp:
                 out[kind].append(p)
         return out
 
@@ -214,8 +221,8 @@ def _sizes(book, rows, known):
     def around(player, day):
         """The last known points before a day and the first since: (day before, day after, change). None if they are far apart."""
         t = track.get(player, [])
-        i = next((i for i, (d, _) in enumerate(t) if d >= day), 0)
-        return (t[i - 1][0], t[i][0], t[i][1] - t[i - 1][1]) if i and t[i][0] - t[i - 1][0] <= 70 else None
+        i = bisect_left(t, day, key=DAY)
+        return (t[i - 1][0], t[i][0], t[i][1] - t[i - 1][1]) if 0 < i < len(t) and t[i][0] - t[i - 1][0] <= 70 else None
 
     def fill(crowd, size):
         for _, got, qualifier, line in crowd:
@@ -266,10 +273,11 @@ def _seen(con, since):
 
 def _published(seen):
     """Mondays with a new list. If nearly everyone seen keeps rank and points exactly, no list came out."""
-    days = sorted(seen.date.unique())
+    on = dict(list(seen.groupby("date")))
+    days = sorted(on)
     out = days[:1]
     for a, b in zip(days, days[1:], strict=False):
-        m = seen[seen.date == a].merge(seen[seen.date == b], on="player_id")
+        m = on[a].merge(on[b], on="player_id")
         if len(m) < 5 or ((m.rank_x == m.rank_y) & (m.points_x == m.points_y)).mean() < 0.95:
             out.append(b)
     return out
@@ -281,8 +289,8 @@ def _on_lists(seen, mondays, official):
     early = at < 0                                    # before the first Monday that counts as a new list
     moved = seen.assign(date=np.where(early, seen.date.values, np.array(mondays, dtype="M8[ns]")[np.maximum(at, 0)]), late=seen.date.values)
     moved = moved.sort_values("late").drop_duplicates(["player_id", "date"]).drop(columns="late")
-    before = pd.date_range(official.min(), official.max(), freq="7D")
-    return moved, [*before.difference(official), *(d for d in seen.date.unique() if d not in set(mondays))]
+    before, new = pd.date_range(official.min(), official.max(), freq="7D"), set(mondays)
+    return moved, [*before.difference(official), *(d for d in seen.date.unique() if d not in new)]
 
 
 def estimate(con, top=100, since=None):
@@ -313,21 +321,20 @@ def estimate(con, top=100, since=None):
     _sizes(book, rows, known)
 
     sights = pd.concat([lists[lists.date == pd.Timestamp(since)], seen]).sort_values("date")
-    sights = sights[sights.player_id.isin(strong)]
+    sights, of = sights[sights.player_id.isin(strong)], {}
+    for pid, *sight in zip(sights.player_id, _day(sights.date), sights["rank"].tolist(), sights.points.tolist(), strict=True):
+        of.setdefault(pid, []).append(sight)
     out = []
-    for monday in mondays:
-        day = _day([monday])[0]
-        before = sights[sights.date <= monday].groupby("player_id").tail(1).set_index("player_id")
-        after = sights[sights.date > monday].groupby("player_id").head(1).set_index("player_id")
+    for monday, day in zip(mondays, _day(mondays), strict=True):
         fixed, loose = {}, []
-        for pid in before.index.union(after.index):
+        for pid, own in sorted(of.items()):
             # Counting on from the last match goes wrong less often than counting back from the next.
-            s = before.loc[pid] if pid in before.index else after.loc[pid]
-            if s.date == monday and s["rank"] not in fixed:
-                fixed[int(s["rank"])] = (pid, float(s.points))
+            at, rank, points = own[max(bisect_right(own, day, key=DAY) - 1, 0)]
+            if at == day and rank not in fixed:
+                fixed[rank] = (pid, float(points))
                 continue
-            points = s.points + book.total(pid, day) - book.total(pid, _day([s.date])[0])
-            loose.append((-max(float(points), 0.0), -book.tie(pid, day), int(s["rank"]), pid))
+            points += book.total(pid, day) - book.total(pid, at)
+            loose.append((-max(float(points), 0.0), -book.tie(pid, day), rank, pid))
         loose = iter(sorted(loose))
         ceiling = float("inf")
         for rank in range(1, top + 1):

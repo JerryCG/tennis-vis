@@ -162,8 +162,8 @@ def merge(con, tour, table):
     }
     cols = ", ".join(f"{added.get(c, 'x.' + c)} as {c}" for c in WIDE)
     con.execute(f"""create or replace table {table} as
-        select {', '.join(fields)} from a left join link l using(rid) left join b on b.bid=l.bid left join offered o on o.event_id=b.event_id
-        union all select {cols} from extra x join offered o on o.event_id=x.event_id""")
+        select {', '.join(fields)} from a left join link l using(rid) left join b on b.bid=l.bid left join offered o on o.event_id=b.event_id""")
+    con.execute(f"insert into {table} select {cols} from extra x join offered o on o.event_id=x.event_id")
     # TennisMyLife's women's ranks are one frozen snapshot from late May 2026 on.
     if tour == "W":
         con.execute(f"""update {table} set winner_rank=null, loser_rank=null, winner_points=null, loser_points=null

@@ -48,4 +48,4 @@ jobs:
       - run: bash tests/server.sh
         env:
           TENNISVIS_OFFLINE: "1"
-          TENNISVIS_RENEW: "320"
+          TENNISVIS_RENEW: "260"        # a fresh worker has about 160 MB, and 275 after one round of visits

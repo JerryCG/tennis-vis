@@ -23,7 +23,7 @@ jobs:
   # A full update with real downloads, inside a server as small as Render's.
   sources:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -36,6 +36,6 @@ jobs:
           EXPECT_REFRESH: "1"
           CPU: "50%"
           MANY: "300"
-          TENNISVIS_EVERY: "90"
+          TENNISVIS_EVERY: "150"
           TENNISVIS_QUIET: "15"
       - run: python -m tennisvis check --fresh-days 75

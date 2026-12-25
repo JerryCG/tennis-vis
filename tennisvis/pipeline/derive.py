@@ -15,6 +15,7 @@ from .common import STATS
 from .scores import parse
 
 RATED_SURFACES = ["Hard", "Clay", "Grass"]
+PART = 20       # times 2,048 matches are rated at once, about a season. All together would take more memory with every year
 
 
 def patch_finals(con, tour, wide):
@@ -44,12 +45,22 @@ def _codes(*columns):
 
 def rate(con, wide, state=None):
     """Run Elo over all rated matches of `wide`. Returns the new state: {surface: {player: (rating, played, peak, peak day, last day)}}."""
-    m = con.execute(f"""select rowid rid, winner_id w, loser_id l, surface s, coalesce(played,start) d from {wide}
-        where not is_walkover(score) and event_id not in (select event_id from events where tier in ('E','J'))
-        order by start, draw<>'Q', event_id, round_no(round), played, match_num""").df()
     state = {k: dict(v) for k, v in (state or {}).items()}
+    con.execute("create or replace temp table elo_rows (rid bigint, elo_w int2, elo_l int2, new_w int2, new_l int2)")
+    matches = con.cursor().execute(f"""select rowid rid, winner_id w, loser_id l, surface s, coalesce(played,start) d from {wide}
+        where not is_walkover(score) and event_id not in (select event_id from events where tier in ('E','J'))
+        order by start, draw<>'Q', event_id, round_no(round), played, match_num""")
+    while len(part := matches.fetch_df_chunk(PART)):
+        _rate(con, part, state)
+    return state
+
+
+def _rate(con, m, state):
+    """Go on with the next matches."""
     for surface in ["All", *RATED_SURFACES]:
         g = m if surface == "All" else m[m.s == surface]
+        if g.empty:
+            continue
         ids, (w, lo) = _codes(g.w, g.l)
         old = state.setdefault(surface, {})
         start = ([old[i][0] if i in old else elo.START for i in ids], [old[i][1] if i in old else 0 for i in ids])
@@ -67,22 +78,21 @@ def rate(con, wide, state=None):
         best["n"] += np.asarray(start[1])[who]
         ripe = best[best.n >= 20]                # a peak needs at least 20 matches behind it
         top = ripe.loc[ripe.groupby("who").r.idxmax()].set_index("who")
-        final = best.groupby("who").d.max()
-        for i, pid in enumerate(ids):
+        peaks = dict(zip(top.index, zip(top.r, top.d, strict=True), strict=True))
+        for i, (pid, latest) in enumerate(zip(ids, best.groupby("who").d.max(), strict=True)):
             prev = old.get(pid)
-            peak, day = (top.r[i], top.d[i]) if i in top.index else (None, None)
+            peak, day = peaks.get(i, (None, None))
             if prev and prev[2] is not None and (peak is None or prev[2] >= peak):
                 peak, day = prev[2], prev[3]
-            old[pid] = (rating[i], played[i], peak, day, final[i])
+            old[pid] = (rating[i], played[i], peak, day, max(latest, pd.Timestamp(prev[4])) if prev else latest)
         if surface == "All":
             back = np.empty_like(after)
             back[order] = after
             n = len(w)
             con.register("elo_arrow", pa.table({"rid": m.rid.values, "elo_w": np.rint(bw).astype("int16"), "elo_l": np.rint(bl).astype("int16"),
                                                 "new_w": np.rint(back[:n]).astype("int16"), "new_l": np.rint(back[n:]).astype("int16")}))
-            con.execute("create or replace temp table elo_rows as select * from elo_arrow")
+            con.execute("insert into elo_rows select * from elo_arrow")
             con.unregister("elo_arrow")
-    return state
 
 
 def state_table(state):
@@ -120,7 +130,8 @@ def apps(con, wide, out):
             m.{me}_rank rank, m.{you}_rank opp_rank, r.elo_{a} elo, r.elo_{b} opp_elo, r.new_{a} elo_after,
             p.s{a} sets, p.s{b} opp_sets, p.g{a} games, p.g{b} opp_games, p.t{a} breakers, p.t{b} opp_breakers, {own}, {theirs}
           from {wide} m join events e using(event_id) left join elo_rows r on r.rid=m.rowid left join score_parts p on p.score=m.score"""
-    con.execute(f"create or replace table {out} as {side('winner', 'loser', True)} union all {side('loser', 'winner', False)}")
+    con.execute(f"create or replace table {out} as {side('winner', 'loser', True)}")
+    con.execute(f"insert into {out} {side('loser', 'winner', False)}")
 
 
 def champions(con, wide):
@@ -138,10 +149,13 @@ def champions(con, wide):
 def seasons(con, apps_table, out):
     """Totals behind the leaderboards. Walkovers count neither as wins nor as losses."""
     sums = ", ".join(f"sum({k})::int {k}, sum(opp_{k})::int opp_{k}" for k in STATS)
-    con.execute(f"""create or replace table {out} as
-        with t as (select champion_id player_id, season, surface, tier, count(*) titles from events where counts and champion_id is not null group by all),
+    begin = f"create or replace table {out} as"
+    for year, in con.execute(f"select distinct season from {apps_table} order by 1").fetchall():        # all at once would take more memory every year
+        con.execute(f"""{begin}
+        with e as (select * from events where counts and season={year}),
+        t as (select champion_id player_id, season, surface, tier, count(*) titles from e where champion_id is not null group by all),
         f as (select p player_id, season, surface, tier, count(*) finals from
-          (select champion_id p,* from events where counts and final_score is not null union all select finalist_id,* from events where counts and final_score is not null) group by all),
+          (select champion_id p,* from e where final_score is not null union all select finalist_id,* from e where final_score is not null) group by all),
         a as (select player_id, season, coalesce(surface,'?') surface, tier, sum((won and status<>'W/O')::int)::int wins, sum((not won and status<>'W/O')::int)::int losses,
             sum((won and status<>'W/O' and opp_rank<=10)::int)::int top10_wins, sum((not won and status<>'W/O' and opp_rank<=10)::int)::int top10_losses,
             sum((sets>opp_sets and opp_sets=0 and status='' and won)::int)::int straight,
@@ -149,7 +163,8 @@ def seasons(con, apps_table, out):
             sum((won and (status='' and best_of=3 and sets+opp_sets=3 or status='' and best_of=5 and sets+opp_sets=5))::int)::int deciders_won,
             sum(breakers)::int breakers, sum(opp_breakers)::int opp_breakers, sum(minutes)::int as minutes,
             sum((svpt>0)::int)::int served, {sums}
-          from {apps_table} group by player_id, season, surface, tier)
+          from {apps_table} where season={year} group by player_id, season, surface, tier)
         select a.*, coalesce(t.titles,0)::int titles, coalesce(f.finals,0)::int finals from a
           left join t on t.player_id=a.player_id and t.season=a.season and coalesce(t.surface,'?')=a.surface and t.tier=a.tier
           left join f on f.player_id=a.player_id and f.season=a.season and coalesce(f.surface,'?')=a.surface and f.tier=a.tier""")
+        begin = f"insert into {out}"

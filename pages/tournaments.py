@@ -173,7 +173,7 @@ def groups(matches):
     through = {p for m in matches if m["round"] in ("SF", "F") for p in (m["player_id"], m["opp_id"])}
     out = []
     for members in {id(g): g for g in group.values()}.values():
-        table = {p: Counter() for p in members}
+        table = {p: Counter() for p in sorted(members)}        # a set has another order after every start
         for m in (m for m in played if m["player_id"] in members):
             for p, name, ioc, won, sets, lost in ((m["player_id"], m["name"], m["ioc"], 1, m["sets"], m["opp_sets"]), (m["opp_id"], m["opp_name"], m["opp_ioc"], 0, m["opp_sets"], m["sets"])):
                 table[p].update(won=won, lost=1 - won, sets=sets or 0, sets_lost=lost or 0)

@@ -30,6 +30,7 @@ def once(layout):
 for page in dash.page_registry.values():
     if callable(page["layout"]):
         page["layout"] = once(page["layout"])
+server.config["MAX_CONTENT_LENGTH"] = 1 << 20           # the largest request of a page is a few KB. Else one large body fills the memory
 server.config["SEND_FILE_MAX_AGE_DEFAULT"] = 7 * 86400     # flags, fonts and the map; scripts and styles carry their own version
 feeds.register(server)
 

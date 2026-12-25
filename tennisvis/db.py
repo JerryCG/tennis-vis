@@ -1,8 +1,7 @@
 """Read-only access to the match database.
 
-The data is a set of Parquet files. The base files are committed to the repo. The live files hold
-newer results and are replaced while the site runs, so queries always go through the current
-`Store`, which is swapped as a whole: a reader sees the old data or the new data, never a mix.
+The data is a set of Parquet files. The base files are committed to the repo, the live files hold newer results.
+One worker serves the same files from its start to its end. New data comes with the next worker (`live.py`).
 """
 
 import os
@@ -11,7 +10,6 @@ from functools import lru_cache
 
 import duckdb
 
-GRACE = 120     # seconds a replaced store stays open for queries that are still running
 AT_ONCE = 2     # queries running together; the others wait. More would exceed DuckDB's memory limit and fail
 
 
@@ -59,22 +57,6 @@ def current() -> Store:
                     raise RuntimeError("db.configure() has not been called")
                 _store, _pid = _factory(), os.getpid()
     return _store
-
-
-def swap(new: Store, check=lambda store: None):
-    """Put a new store in place after `check` accepts it. If check raises, the old one keeps serving."""
-    global _store, _pid
-    try:
-        check(new)
-    except Exception:
-        new.con.close()
-        raise
-    with _lock:
-        if _store is not None and _pid == os.getpid():
-            closing = threading.Timer(GRACE, _store.con.close)      # not at the next swap: that is half a day later, and it holds about 10 MB
-            closing.daemon = True
-            closing.start()
-        _store, _pid = new, os.getpid()
 
 
 @lru_cache(maxsize=256)

@@ -11,6 +11,7 @@ BASE = ROOT / "data" / "base"        # built from the CC BY-NC-SA archive, commi
 LIVE = ROOT / "data" / "live"        # built from TennisMyLife files, never committed
 
 RECENT_FROM = 2025                   # seasons that newer files may still change; older ones are sealed
+# No need to move it every year: an update with the seasons of ten more years was tested in 100 MB for DuckDB, and a sealed season loses what TennisMyLife adds to it.
 
 # The archive is pinned, so a rebuild always starts from the same bytes.
 ARCHIVE_REPO = "Aneeshers/tennis-sackmann-archive"

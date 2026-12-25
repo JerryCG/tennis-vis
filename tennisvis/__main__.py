@@ -39,12 +39,12 @@ def update(args):
     store = live.open_store(out)
     bad = check.problems(store, base_matches=json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"])
     store.con.close()
-    (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")
     if bad:
         shutil.rmtree(out, ignore_errors=True)
         print("REJECTED, the old data stays:\n- " + "\n- ".join(bad), file=sys.stderr)
         return 1
     (out / live.READY).write_text(json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["built"])
+    (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")      # last: rejected files are not old news, or /healthz would call them compared
     live.prune()
     say(f"PASS: {meta['matches']:,} matches, men through {meta['through']['M']['tour']}, women through {meta['through']['W']['tour']} "
         f"({time.time() - t:.0f} s).")

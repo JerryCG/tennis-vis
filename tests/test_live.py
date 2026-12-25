@@ -26,7 +26,7 @@ def made(monkeypatch, tmp_path):
     monkeypatch.setattr(config, "LIVE", tmp_path)
     monkeypatch.setattr(live, "LIVE", tmp_path)
     monkeypatch.setattr(live, "builds", lambda: [folder])
-    monkeypatch.setattr(fetch, "fetch_live", lambda: {"2026.csv": "unchanged"})
+    monkeypatch.setattr(fetch, "fetch_live", lambda **k: {"2026.csv": "unchanged"})
     monkeypatch.setattr(fetch, "state", lambda: "2026.csv 2 2")
     monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
     return folder
@@ -58,7 +58,26 @@ def test_an_update_waits_for_a_quiet_moment(made):
 
 def test_without_a_build_it_waits_for_a_quiet_moment(made, monkeypatch):
     monkeypatch.setattr(live, "builds", list)
+    live._touch(live.TRIED)                             # the server tries before it opens
+    aged(live.LIVE / live.TRIED, 2 * HOUR)
     assert live.due(live.QUIET) and not live.due(10)
+    aged(live.LIVE / live.TRIED, 13 * HOUR)
+    assert live.due(10)                                 # not for ever either
+
+
+def test_a_build_that_fails_does_not_stop_the_site_every_hour(made, monkeypatch, server):
+    monkeypatch.setattr(live, "UPDATE", [sys.executable, "-c", "import sys; sys.exit(1)"])
+    aged(made / live.READY, 40 * HOUR)
+    for hour in range(3):
+        left = live.LIVE / f"2026122{6 + hour}-000000"      # what a stopped build leaves behind
+        left.mkdir()
+        live._touch(live.WANTED)
+        server.pre_fork(None, None)
+    aged(live.LIVE / live.TRIED, 2 * HOUR)
+    assert not live.due(float("inf"))                   # the hourly try is for downloads only
+    aged(live.LIVE / live.ROOM, 13 * HOUR)
+    assert live.due(float("inf"))
+    assert made.exists() and sum(d.is_dir() for d in live.LIVE.iterdir()) == 2
 
 
 def test_a_worker_makes_room_only_for_news(made, monkeypatch):
@@ -83,7 +102,7 @@ def test_a_worker_makes_room_only_for_news(made, monkeypatch):
 
 
 def test_a_source_that_is_down_costs_no_worker(made, monkeypatch):
-    def down():
+    def down(**k):
         raise OSError("no answer")
     waits = iter([None, None])
     monkeypatch.setattr(live.time, "sleep", lambda s: next(waits))
@@ -104,7 +123,7 @@ def test_the_master_builds_only_when_a_worker_has_made_room(made, monkeypatch, s
     assert not built
     live._touch(live.WANTED)
     server.pre_fork(None, None)
-    assert built == [(100, "--no-download")]
+    assert built == [(180, "--no-download")]
     server.pre_fork(None, None)
     assert len(built) == 1
 

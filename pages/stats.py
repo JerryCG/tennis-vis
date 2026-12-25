@@ -211,7 +211,7 @@ clientside_callback(
 BASE = [Input(SLOTS, "data"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), Input("st-surface", "value"), Input("st-level", "value")]
 
 
-@queries.cached(keep=4)
+@queries.cached(keep=6)
 def rows(ids, start, end, surface, level):
     """{name: match rows, oldest first} in the chosen order."""
     return {n: queries.records(i, surface=surface or None, start=start, end=end, level=level).iloc[::-1] for i, n in names([i for i in ids or [] if i][:theme.MAX_PLAYERS]).items()}
@@ -343,7 +343,7 @@ def together(slots, *rest):
         ask = html.P("Choose at least one player.", className="note top")
         return ask, said, CARDS["versus"][0], ask, ask
     board, alone = scoreboard(who, frames, slots), len(frames) == 1
-    met = rows(slots, *rest[:-1], "all")        # who beat whom has its own rule for the levels, the one of Head to Head, so both pages show the same score
+    met = frames if rest[-1] == "all" else rows.__wrapped__(slots, *rest[:-1], "all")        # who beat whom has its own rule for the levels, the one of Head to Head, so both pages show the same score
     if alone:
         (i, f), = zip(who, met.values(), strict=True)
         board = [board, html.Div([html.Span("Add a rival"), *[html.Button(r.name, id={"type": "st-rival", "id": r.Index}, className="plain") for r in rivals(f)[:3]]], className="st-rivals")]

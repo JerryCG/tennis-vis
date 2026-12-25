@@ -1,6 +1,10 @@
+import datetime as dt
+
 import numpy as np
+import pyarrow as pa
 
 from tennisvis import elo
+from tennisvis.pipeline import common, derive
 
 
 def test_equal_players_split_the_first_match():
@@ -26,6 +30,28 @@ def test_continuing_equals_one_long_run_even_with_new_players():
     first = elo.run(w[:200], lo[:200], 30)
     second = elo.run(w[200:], lo[200:], 30, first[2])
     assert np.array_equal(whole[0][200:], second[0]) and whole[2] == second[2]
+
+
+def test_matches_rated_in_parts_equal_one_long_run(monkeypatch):
+    """Also when a match of an earlier part was played later, and when a part has no clay."""
+    monkeypatch.setattr(derive, "PART", 1)
+    rng, first = np.random.default_rng(2), dt.date(2016, 1, 4)
+    pairs = [rng.permutation(6)[:2].tolist() for _ in range(5000)]
+    rows = [(f"M{w}", f"M{lo}", "Clay" if i % 3 == 0 and i < 4096 else "Hard", dt.date(2030, 1, 1) if i == 4000 else None, first + dt.timedelta(i // 10 * 7), i) for i, (w, lo) in enumerate(pairs)]
+    con = common.connect()
+    con.execute("create table events as select 'e' event_id, 'G' tier")
+    con.execute("create table wide (winner_id text, loser_id text, surface text, played date, start date, match_num int, score text default '6-0 6-0', event_id text default 'e', draw text default 'M', round text default 'F')")
+    con.register("rows", pa.table(dict(zip(("winner_id", "loser_id", "surface", "played", "start", "match_num"), zip(*rows, strict=True), strict=True))))
+    con.execute("insert into wide by name select * from rows")
+    state = derive.rate(con, "wide")
+    for surface in ("All", "Clay"):
+        mine = [i for i, r in enumerate(rows) if surface in ("All", r[2])]
+        _, _, (rating, played) = elo.run([pairs[i][0] for i in mine], [pairs[i][1] for i in mine], 6)
+        assert [state[surface][f"M{p}"][:2] for p in range(6)] == list(zip(rating, played, strict=True))
+        for p in range(6):
+            assert state[surface][f"M{p}"][4].date() == max(rows[i][3] or rows[i][4] for i in mine if p in pairs[i])
+    assert con.execute("select count(*), count(distinct rid) from elo_rows").fetchone() == (5000, 5000)
+    con.close()
 
 
 def test_expected_is_symmetric():

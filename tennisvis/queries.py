@@ -235,7 +235,7 @@ def weeks_at_top(tour, first=1900, last=2100):
 @cached
 def slam_titles(tour, open_era=True):
     return _named(db.rows("""select champion_id player_id, name slam, season, start, final_score, finalist_id from events
-        where tour=? and tier='G' and counts and champion_id is not null and start>=? order by start""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1)),
+        where tour=? and tier='G' and counts and champion_id is not null and start>=? order by start, name""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1)),
                   name="player_id.name", ioc="player_id.ioc", dob="player_id.dob", finalist="finalist_id.name")
 
 
@@ -320,7 +320,7 @@ def tournaments(tour):
 @cached
 def editions(tour, name):
     return _named(db.rows("""select event_id, season, start, surface, label, final_score, draw_size, champion_id, finalist_id from events
-        where tour=? and name=? and counts order by start desc""", tour, name), champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
+        where tour=? and name=? and counts order by start desc, season desc""", tour, name), champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
 
 
 @cached

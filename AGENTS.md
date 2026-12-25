@@ -15,11 +15,11 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Data checks | `uv run python -m tennisvis check` |
 | Rebuild the base (rare, 465 MB download the first time) | `uv run python -m tennisvis base` |
 | Tests and lint | `uv run pytest -q` and `uv run ruff check .`. Run the tests again with `TENNISVIS_DATA=base`: that is what visitors see right after a deploy |
-| Test a running site | `uv run python tests/visit.py http://127.0.0.1:8050` |
+| Test a running site | `uv run python tests/visit.py http://127.0.0.1:8050` loads every page. `tests/browse.py` also asks for all that a browser asks for, and shows how fast the answers come |
 | Test in a real browser | `uv run --with playwright pytest -k "tap or typing"` (needs Microsoft Edge, otherwise skipped) |
 | After changing dependencies | `uv lock`, then `uv export --locked --no-dev --no-hashes -q -o requirements.txt` |
 
-`TENNISVIS_OFFLINE=1` turns the updates of a running site off. A build and visitors do not fit into 512 MB together, so only the master process of gunicorn builds, and only while no worker is alive (`tennisvis/live.py`): before a new server opens its port, and twice a day in a quiet moment, when the worker ends to make room. Who comes in these seconds waits. After a change there, run the weekly check by hand: `gh workflow run health.yml`. On the server the worker is replaced when it uses more than 400 MB (`TENNISVIS_RENEW`, see `gunicorn.conf.py`).
+`TENNISVIS_OFFLINE=1` turns the updates of a running site off. A build and visitors do not fit into 512 MB together, so only the master process of gunicorn builds, and only while no worker is alive (`tennisvis/live.py`): before a new server opens its port, and twice a day in a quiet moment, when the worker ends to make room. Who comes in these seconds waits. A build that fails is tried again after half a day at the earliest, because each try costs a pause. On Render, Health Check Path must stay empty: its normal check only needs the open port, but a check of a page fails during a build, and after 60 s Render would restart the server. After a change there, run the weekly check by hand: `gh workflow run health.yml`. On the server the worker is replaced when it uses more than 400 MB (`TENNISVIS_RENEW`, see `gunicorn.conf.py`).
 
 ## When something breaks
 
@@ -35,7 +35,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 1. Never commit `data/raw`, `data/live`, or anything made from TennisMyLife files. `data/base` comes from the archive only.
 2. Do not scrape Tennis Abstract. Its robots.txt disallows it.
-3. The host has 512 MB. Only one worker, two queries at a time (`db.AT_ONCE`), and nothing large in a cache without a small `keep`.
+3. The host has 512 MB. Only one worker, two queries at a time (`db.AT_ONCE`), and nothing large in a cache without a small `keep`. Whole answers are kept as compressed bytes, at most 6 MB (`tennisvis/answers.py`), so an answer may only depend on the data, the day and the request.
 4. Never open the database or start a thread when a module is imported: gunicorn imports the app before it forks.
 5. All SQL for the site is in `tennisvis/queries.py`, with `?` for every value that comes from a visitor.
 6. Results from `@queries.cached` functions are shared. Do not change them.

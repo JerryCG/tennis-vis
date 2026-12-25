@@ -206,6 +206,7 @@ def test_scores_are_those_of_head_to_head():
 
 def test_players_come_and_go_in_the_browser():
     """The server would answer with the list from the moment of the click, and two quick clicks would undo each other."""
+    site.app.server.test_client().get("/_dash-dependencies")        # Dash fills the list at the first request
     changes = [c for c in site.app._callback_list if c["output"].split("@")[0].strip(".").startswith("st-slots.data")]
     assert changes and all(c["clientside_function"] for c in changes)
 

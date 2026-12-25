@@ -4,10 +4,10 @@ import datetime as dt
 import http.client
 import json
 import os
+import threading
 import time
 import urllib.error
 import urllib.request
-from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -16,16 +16,25 @@ from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, RAW_ARCHIVE, RAW_TML, RECEN
 AGENT = "data-updater/1.0"        # deliberately generic: do not name the project or its owner here
 
 
-def download(url: str, dest: Path, *, retries=3, timeout=60) -> str:
-    """Fetch url to dest. Returns 'updated', 'unchanged' or 'missing' (HTTP 404)."""
+def download(url: str, dest: Path, *, retries=3, timeout=60, end=float("inf")) -> str:
+    """Fetch url to dest. Returns 'updated', 'unchanged' or 'missing' (HTTP 404). It gives up when time.monotonic() has reached `end`."""
     headers = {"User-Agent": AGENT}
     if dest.exists():
         stamp = dt.datetime.fromtimestamp(dest.stat().st_mtime, dt.UTC)
         headers["If-Modified-Since"] = stamp.strftime("%a, %d %b %Y %H:%M:%S GMT")
     for attempt in range(retries):
+        if time.monotonic() > end:
+            raise TimeoutError("no time left")
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as r:
-                body, modified, length = r.read(), r.headers.get("Last-Modified"), r.headers.get("Content-Length")
+                modified, length, parts = r.headers.get("Last-Modified"), r.headers.get("Content-Length"), []
+                while part := r.read1(1 << 20):     # comes back with every packet: `timeout` alone never ends a source that sends a byte now and then
+                    parts.append(part)
+                    if time.monotonic() > end:
+                        raise TimeoutError("too slow")
+            body = b"".join(parts)
+            if dest.suffix == ".csv" and body.lstrip()[:1] == b"<":     # kept, it would never be replaced: the source answers 304 to our newer date
+                raise OSError("a web page instead of the file")
             if length and not r.headers.get("Content-Encoding") and int(length) != len(body):
                 raise OSError(f"short read: {len(body)} of {length} bytes")
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -50,23 +59,38 @@ def download(url: str, dest: Path, *, retries=3, timeout=60) -> str:
     raise AssertionError("unreachable")
 
 
-def _run(jobs, workers=4):
-    """jobs: {name: (url, dest)} -> {name: status}. Any failure is raised after the rest finish."""
-    with ThreadPoolExecutor(workers) as pool:
-        futures = {n: pool.submit(download, *job) for n, job in jobs.items()}
-    errors = {n: f.exception() for n, f in futures.items() if f.exception()}
+def _run(jobs, workers=4, limit=float("inf")):
+    """jobs: {name: (url, dest)} -> {name: status}. Any failure is raised after the rest finish, or after about `limit` seconds.
+    Daemon threads, unlike those of a ThreadPoolExecutor: a worker of the web server that has to end must not wait for a slow source."""
+    left, got, errors, end = list(jobs.items())[::-1], {}, {}, time.monotonic() + limit
+
+    def work():
+        while left:
+            try:
+                name, job = left.pop()
+            except IndexError:
+                return
+            try:
+                got[name] = download(*job, end=end)
+            except Exception as error:
+                errors[name] = error
+    threads = [threading.Thread(target=work, daemon=True) for _ in range(workers)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
     if errors:
         raise RuntimeError("download failed: " + "; ".join(f"{n}: {e}" for n, e in sorted(errors.items())))
-    return {n: f.result() for n, f in futures.items()}
+    return got
 
 
-def fetch_live(year: int | None = None, folder: Path = RAW_TML) -> dict:
+def fetch_live(year: int | None = None, folder: Path = RAW_TML, limit=float("inf")) -> dict:
     """Current TennisMyLife results. A new season's files may not exist yet, so 404 is allowed."""
     year = year or dt.date.today().year
     names = ["ATP_Database.csv", "ongoing_tourneys.csv", "challenger_ongoing_tourneys.csv", "wta_ongoing_tourneys.csv"]
     for y in range(RECENT_FROM, year + 1):
         names += [f"{y}.csv", f"{y}_challenger.csv", f"{y}_wta.csv", f"atp_quali/{y}_atp_quali.csv"]
-    status = _run({n: (TML_URL + n, folder / n) for n in names})
+    status = _run({n: (TML_URL + n, folder / n) for n in names}, limit=limit)
     gone = [f"{RECENT_FROM}.csv", f"{RECENT_FROM}_wta.csv", "ATP_Database.csv"]
     if lost := [n for n in gone if status[n] == "missing"]:
         raise RuntimeError(f"TennisMyLife no longer serves {lost}; check {TML_URL} before rebuilding")
