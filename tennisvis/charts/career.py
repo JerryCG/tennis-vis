@@ -26,6 +26,11 @@ def still(fig, first=None, last=None):
     return fig
 
 
+def when(day, known):
+    """The day of a match. For most matches only the start of the tournament is known: then month and year."""
+    return f"{day.day} {day:%b %Y}" if known else f"{day:%b %Y}"
+
+
 def slam_results(f):
     """{(slam, season): how far the player got and the match that ended it}. The better run counts when a Slam was held twice in a year."""
     out = {}
@@ -49,7 +54,7 @@ def titles_by_season(titles, first, last):
         if any(n):
             fig.add_bar(x=years, y=n, name=label, marker=dict(color=theme.SERIES[slot - 1], line=dict(color=theme.CARD, width=1.5)), customdata=won,
                         hovertemplate="<b>%{x}: %{y}</b><br>%{customdata}<extra></extra>")
-    theme.style(fig, legend=True, height=360)
+    theme.style(fig, legend=len(fig.data) > 1 or fig.data[0].name != "Other tour titles", height=360)
     fig.update_layout(barmode="stack", bargap=0.16)
     fig.update_xaxes(showgrid=False, dtick=1 if len(years) <= 8 else 2 if len(years) <= 14 else 5, range=[first - 0.6, last + 0.6])
     most = max(sum(t["season"] == y for t in titles) for y in years)
@@ -58,20 +63,20 @@ def titles_by_season(titles, first, last):
 
 
 def win_rates(f, since=None):
-    """[(name, percentage of matches won, won-lost, colour token)] by surface, then where it matters most. f holds tour-level matches.
+    """[(name, percentage of matches won, won-lost, colour token)] on each surface, and the same where it matters most. A percentage needs five matches.
     since: the first year with ranking lists, if the career started before it."""
     f = f[f.status != "W/O"]
-    cuts = [(s, f.surface == s, c) for s, c in (("Hard", "--s7"), ("Clay", "--s2"), ("Grass", "--s8"), ("Carpet", "--context"))]
-    cuts += [("Grand Slams", f.tier == "G", "--s1"), ("Finals", queries.finals(f), "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
+    surfaces = [(s, f.surface == s, c) for s, c in (("Hard", "--s7"), ("Clay", "--s2"), ("Grass", "--s8"), ("Carpet", "--context"))]
+    moments = [("Grand Slams", f.tier == "G", "--s1"), ("Finals", queries.finals(f), "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
              ("Deciding sets", (f.sets + f.opp_sets == f.best_of).fillna(False) & (f.status == ""), "--s1")]
-    return [(name, 100 * float(g.won.mean()), f"{int(g.won.sum()):,}-{int((~g.won).sum()):,}", color) for name, keep, color in cuts if len(g := f[keep])]
+    return [[(name, 100 * float(g.won.mean()), f"{int(g.won.sum()):,}-{int((~g.won).sum()):,}", color) for name, keep, color in cuts if len(g := f[keep]) >= 5] for cuts in (surfaces, moments)]
 
 
-def rivals(f, pid, limit=12):
-    """Live bars: the most-played opponents, wins and losses. Each opens Head to Head."""
+def rivals(f, pid, limit=8):
+    """Live bars: the most-played opponents, wins and losses. Each opens Head to Head. Only for a career with at least three opponents met more than once."""
     g = f[(f.status != "W/O") & f.opp_id.notna()].groupby("opp_id").agg(n=("won", "size"), w=("won", "sum"), name=("opp_name", "first"), ioc=("opp_ioc", "first"), last=("day", "max")).reset_index()
-    g = g.sort_values(["n", "w"], ascending=False).head(limit)
-    if g.empty:
+    g = g[g.n > 1].sort_values(["n", "w"], ascending=False).head(limit)
+    if len(g) < 3:
         return None
     rows = [{"player_id": r.opp_id, "name": r.name_ or "Unknown", "ioc": r.ioc if isinstance(r.ioc, str) else None, "n": int(r.n), "won": int(r.w), "lost": int(r.n - r.w), "last": r.last}
             for r in g.rename(columns={"name": "name_"}).itertuples()]
@@ -144,6 +149,27 @@ def elo_lines(frames, peak=None):
     fig.update_xaxes(showgrid=False)
     fig.update_layout(hovermode="closest", hoverdistance=40)
     return still(fig, min(f.day.min() for _, f, _ in ends), max(f.day.max() for _, f, _ in ends))
+
+
+def elo_year(f):
+    """Elo after every match of the last twelve months: a dot for each match, in the colour of a win or a loss."""
+    f = f[f.elo_after.notna() & (f.status != "W/O")]
+    f = f[f.day > f.day.max() - pd.Timedelta(days=365)]
+    if len(f) < 5:
+        return None
+    said = [f"{'Beat' if won else 'Lost to'} {name}<br>{when(day, known)}, {event}" for won, name, day, known, event in zip(f.won, f.opp_name.fillna("Unknown"), f.day, f.played.notna(), f.event.fillna(""), strict=True)]
+    fig = go.Figure()
+    fig.add_scatter(x=f.day, y=f.elo_after, mode="lines", line=dict(color=theme.CONTEXT, width=1.5), hoverinfo="skip", showlegend=False)
+    for name, keep, color in (("Won", f.won, theme.SERIES[0]), ("Lost", ~f.won, theme.SERIES[1])):
+        fig.add_scatter(x=f.day[keep], y=f.elo_after[keep], name=name, mode="markers", marker=dict(color=color, size=9, line=dict(color=theme.CARD, width=1.5)),
+                        customdata=[s for s, k in zip(said, keep, strict=True) if k], hovertemplate="<b>%{y:.0f}</b><br>%{customdata}<extra></extra>")
+    theme.style(fig, legend=False, height=240)
+    low, high = float(f.elo_after.min()), float(f.elo_after.max())
+    room = max(high - low, 60)
+    fig.update_yaxes(range=[low - room * 0.12, high + room * 0.12], tickformat="d", nticks=5, showline=False, ticks="")
+    fig.update_xaxes(showgrid=False)
+    fig.update_layout(hovermode="closest", hoverdistance=40)
+    return still(fig, f.day.min(), f.day.max())
 
 
 def lead(f, a, b):

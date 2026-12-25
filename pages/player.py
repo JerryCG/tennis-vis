@@ -2,53 +2,73 @@ import datetime as dt
 import json
 
 import dash
-from dash import Input, Output, clientside_callback, dcc, html
+import pandas as pd
+from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
-from tennisvis import queries, ui
+from tennisvis import live, queries, ui
 from tennisvis.charts import career as charts
 from tennisvis.charts import moving
 
 
 def title(pid=None, **_):
     p = queries.player(pid) if pid else None
-    return f"{p['name']} | TennisVis" if p else "Players | TennisVis"
+    return f"{p['name']} | TennisVis" if p else "All Players | TennisVis"
 
 
 HANDS = {"R": "Right-handed", "L": "Left-handed", "A": "With both hands"}
 BACKHANDS = {"1": "one-handed backhand", "2": "two-handed backhand"}
 SHORT = {"Australian Open": "AO", "Roland Garros": "RG", "Wimbledon": "Wimb.", "US Open": "US"}
+FEW = 20        # a career of so many matches is shown as a list, without charts
 
 
-def active(p):
-    return bool(p["last_season"]) and p["last_season"] >= dt.date.today().year - 1
+def playing(p):
+    """Had a match in the year before the newest result."""
+    return bool(p["last_date"]) and p["last_date"] >= queries.year_before(p["tour"])
 
+
+# ---- the head ----
 
 def plays(p):
     text = ", ".join(x for x in (HANDS.get(p["hand"]), BACKHANDS.get(str(p["backhand"]))) if x)
     return text[:1].upper() + text[1:]
 
 
-def career_years(p):
-    if not p["first_season"]:
-        return ""
-    return f"since {p['first_season']}" if active(p) else str(p["first_season"]) if p["first_season"] == p["last_season"] else f"{p['first_season']} to {p['last_season']}"
+def years(p):
+    """Men's tennis since 2003."""
+    first, last = p["first_season"], p["last_season"]
+    if not first:
+        return f"{ui.TOUR_NAMES[p['tour']]}’s tennis"
+    pro = p["turned_pro"]
+    return (f"{ui.TOUR_NAMES[p['tour']]}’s tennis " + (f"since {first}" if playing(p) else f"in {first}" if first == last else f"{first} to {last}") + (f", professional from {pro}" if pro and pro != first else ""))
 
 
-def band(p):
-    """The top of the player card: flag, name, facts, and where to go next."""
-    pid, years = p["player_id"], ui.age(p["dob"])
-    facts = {"Age": years if years and years < 60 and active(p) else None,
-             "Born": ui.day(p["dob"]) + (f", {p['birthplace']}" if p["birthplace"] else "") if p["dob"] else None,
-             "Height": f"{p['height']} cm" if p["height"] else None, "Plays": plays(p), "Turned pro": p["turned_pro"]}
+def born(p):
+    if not p["dob"]:
+        return None
+    old = ui.age(p["dob"])
+    place = (p["birthplace"] or "").removesuffix(f", {ui.flag_name(p['ioc'])}")
+    text = f"born {ui.day(p['dob'])}" + (f" in {place}" if place else "")
+    return f"{old} years old, {text}" if playing(p) and old < 60 else text[:1].upper() + text[1:]
+
+
+def band(p, links=True):
+    """The top of a profile: flag, name, facts, and the ways on that this player fills in."""
+    pid = p["player_id"]
+    country = dcc.Link(ui.flag_name(p["ioc"]), href=ui.url("/players", tour=p["tour"], country=p["ioc"])) if p["ioc"] else None
+    facts = [(country, "short"), (born(p), None), (f"{p['height']} cm" if p["height"] else None, "short"), (plays(p), None), (years(p), None)]
     longest = max(len(w) for w in p["name"].split())
     return html.Div([ui.trail("/players"), html.Div([
-        html.Img(src=f"/assets/flags/{p['ioc']}.svg", alt="", className="pl-flag", width=176, height=176) if p["ioc"] else html.Div("".join(w[0] for w in p["name"].split()[:3]), className="pl-flag none", **{"aria-hidden": "true"}),
-        html.Div([html.H1(p["name"], style={"--len": max(longest, 6)}),
-                  html.P(f"{ui.flag_name(p['ioc'])}, {ui.TOUR_NAMES[p['tour']].lower()}’s tennis {career_years(p)}".strip(), className="pl-who")], className="pl-name"),
-        html.Dl([html.Div([html.Dt(k), html.Dd(v)]) for k, v in facts.items() if v], className="pl-facts"),
-        html.Div([dcc.Link("Head to Head", href=ui.url("/h2h", a=pid), className="pl-go first"), dcc.Link("All matches", href=ui.url("/records", player=pid), className="pl-go"),
-                  dcc.Link("Compare statistics", href=ui.url("/stats", players=pid), className="pl-go"), html.Button("Find another player", className="find pl-go")], className="pl-links"),
-    ], className="pl-card")], className="court pl-band")
+        html.Img(src=f"/assets/flags/{p['ioc']}.svg", alt="", className="pl-flag", width=100, height=100) if p["ioc"] else html.Div("".join(w[0] for w in p["name"].split()[:3]), className="pl-flag none", **{"aria-hidden": "true"}),
+        html.H1(p["name"], style={"--len": max(longest, 6), "--all": len(p["name"])}),
+        html.Ul([html.Li(x, className=size) for x, size in facts if x], className="pl-facts"),
+        html.Div([dcc.Link("Head to Head", href=ui.url("/h2h", a=pid), className="pl-go first"), dcc.Link("All matches", href=ui.url("/records", player=pid, level=None if on_tour(p) else "all"), className="pl-go"),
+                  dcc.Link("Compare", href=ui.url("/stats", players=pid), className="pl-go", title="Compare statistics with other players")], className="pl-links") if links else None,
+    ], className="pl-top")], className="court pl-band")
+
+
+def on_tour(p):
+    """Were at least half of the matches at tour level? If not, the page counts all levels."""
+    return 2 * (p["wins"] + p["losses"]) >= p["all_wins"] + p["all_losses"]
 
 
 def before_lists(p):
@@ -58,7 +78,7 @@ def before_lists(p):
 
 def place(n, tour):
     """What a number of weeks at No. 1 means in history."""
-    return ("The most" if n == 1 else f"{ {2: 'Second', 3: 'Third'}[n]} most" if n <= 3 else f"No. {n}") + f" of all {ui.TOUR_NAMES[tour].lower()} since {charts.LISTS[tour]}"
+    return ("Most" if n == 1 else f"{ {2: 'Second', 3: 'Third'}[n]} most" if n <= 3 else f"No. {n}") + f" since {charts.LISTS[tour]}"
 
 
 def big(value):
@@ -67,31 +87,119 @@ def big(value):
 
 
 def tiles(p, won, slams):
-    pid = p["player_id"]
-    deepest = max((r["depth"] for r in slams.values()), default=0)
-    now = {"official": "Official list of 8 June 2026", "observed": "Seen in his latest matches" if p["tour"] == "M" else "Seen in her latest matches", "estimated": "Estimated from results"}.get(p["rank_kind"])
-    out = []
-    if p["rank_now"]:
-        out.append(ui.tile("Ranking now", big(ui.rank_text(p["rank_now"], p["rank_kind"])), now))
+    """The numbers that define a career, at most five. Nothing that is zero."""
+    out, tour = [], p["tour"]
+    if p["slams"]:
+        split = [f"{n}\u00a0{short}" for s, short in SHORT.items() if (n := sum(t["tier"] == "G" and t["name"] == s for t in won))]
+        out.append(ui.tile("Grand Slams", big(p["slams"]), ", ".join(split)))
+    if p["titles"]:
+        first, last = won[0]["season"], won[-1]["season"]
+        out.append(ui.tile("Titles", big(p["titles"]), f"Tour level, {first} to {last}" if first < last else f"Tour level, {first}"))
+    weeks = {w["player_id"]: w["official"] for w in queries.weeks_at_top(tour)}
+    if mine := weeks.get(p["player_id"]):
+        out.append(ui.tile("Weeks at No. 1", big(mine), place(1 + sum(n > mine for n in weeks.values()), tour) + (", to 8 Jun 2026" if playing(p) else "")))
     if p["best_rank"]:
-        out.append(ui.tile("Best ranking", big(p["best_rank"]), ui.day(p["best_rank_date"]) + (f". Lists began in {charts.LISTS[p['tour']]}" if before_lists(p) else ". Official lists to 8 June 2026" if p["rank_now"] and p["rank_now"] < p["best_rank"] else "")))
-    weeks = {w["player_id"]: w["official"] for w in queries.weeks_at_top(p["tour"])}
-    mine = weeks.get(pid)
-    if mine:
-        out.append(ui.tile("Weeks at No. 1", big(mine), place(1 + sum(n > mine for n in weeks.values()), p["tour"]) + (". Official lists to 8 June 2026" if active(p) else "")))
-    split = [f"{sum(t['tier'] == 'G' and t['name'] == s for t in won)}\u00a0{short}" for s, short in SHORT.items() if any(t["tier"] == "G" and t["name"] == s for t in won)]
-    out += [ui.tile("Grand Slams", big(p["slams"]), ", ".join(split) or (f"Best result: {list(charts.FULL.values())[deepest - 1]}" if deepest else "Titles")), ui.tile("Titles", big(p["titles"]), "At tour level" + ("" if not won else f", {won[0]['season']} to {won[-1]['season']}" if won[0]["season"] < won[-1]["season"] else f", {won[0]['season']}"))]
-    if p["wins"] + p["losses"]:
-        out.append(ui.tile("Won-lost", big(ui.record(p["wins"], p["losses"])), f"{ui.pct(100 * p['wins'] / (p['wins'] + p['losses']))} at tour level"))
-    elif p["all_wins"] + p["all_losses"]:
-        out.append(ui.tile("Won-lost", big(ui.record(p["all_wins"], p["all_losses"])), "At all levels below the tour"))
-    if p["elo"]:
-        out.append(ui.tile("Elo rating" if active(p) else "Last Elo rating", big(p["elo"]), f"Best {p['elo_peak']}, {ui.day(p['elo_peak_date'])}" if p["elo_peak"] else None))
-    return html.Div(out, className="tiles pl-tiles")
+        better = p["rank_now"] and p["rank_now"] < p["best_rank"]
+        out.append(ui.tile("Best ranking", big(p["best_rank"]), ui.day(p["best_rank_date"]) + (f". Lists began in {charts.LISTS[tour]}" if before_lists(p) and p["best_rank"] > 1 else ". Official lists end on 8 Jun 2026" if better else "")))
+    w, lost = (p["wins"], p["losses"]) if on_tour(p) else (p["all_wins"], p["all_losses"])
+    if w + lost:
+        out.append(ui.tile("Won-lost", big(ui.record(w, lost)), f"{ui.pct(100 * w / (w + lost))} at tour level" if on_tour(p) else "All levels" + (f", {ui.record(p['wins'], p['losses'])} on the tour" if p["wins"] + p["losses"] else "")))
+    if not p["slams"] and slams:
+        depth = max(r["depth"] for r in slams.values())
+        said, at = list(charts.FULL.values())[depth - 1], [f"{slam} {y}" for (slam, y), r in slams.items() if r["depth"] == depth]
+        out.append(ui.tile("Best Grand Slam result", big(said[:1].upper() + said[1:]), at[0] if len(at) == 1 else f"{len(at)} times"))
+    return html.Div(out, className="tiles pl-tiles", style={"--tiles": len(out)}) if out else None
 
+
+# ---- how things stand now ----
+
+def standing(p, ranks):
+    """(ranking, a line about it) from the newest list, or nothing."""
+    tour, mine = p["tour"], {r.date: r for r in ranks.itertuples()} if len(ranks) else {}
+    day = queries.list_dates(tour)[-1]
+    now, last = mine.get(pd.Timestamp(day)) or mine.get(day), max((d for d, r in mine.items() if r.kind == "official"), default=None)
+    if now is not None and now.kind != "official":
+        guess = dcc.Link("Estimated", href="/about#estimated") if now.kind == "estimated" else f"Seen in {'his' if tour == 'M' else 'her'} matches"
+        return ui.rank_text(now.rank, now.kind), [guess, f", {ui.day(day)}"]
+    if p["rank_now"]:
+        return ui.rank_text(p["rank_now"]), f"Official list, {ui.day(last)}"
+    return None
+
+
+def elo_places(p):
+    """No. 3 of the men playing now, and the surface where the place is better."""
+    at = {}
+    for surface in ("All", "Hard", "Clay", "Grass"):
+        at[surface] = next((i for i, r in enumerate(queries.elo_now(p["tour"], surface), 1) if r["player_id"] == p["player_id"]), None)
+    everywhere = at.pop("All")
+    if not everywhere:
+        return f"Best {p['elo_peak']}, {pd.Timestamp(p['elo_peak_date']):%b %Y}" if p["elo_peak"] else None
+    surface, best = min(((s, n) for s, n in at.items() if n), key=lambda x: x[1], default=(None, 999))
+    return f"No. {everywhere} now" + (f", No. {best} on {surface.lower()}" if best < everywhere else "")
+
+
+def now_card(p, f, ranks, won):
+    season = int(f.season.iloc[-1])
+    g = f[(f.season == season) & (f.status != "W/O") & (f.tier.isin(queries.TOUR) | (not on_tour(p)))]
+    names = [t["name"] for t in won if t["season"] == season]
+    rank, about = standing(p, ranks) or ("–", "Not in the Top 100" if p["tour"] == "M" else "Not on the last list")
+    figures = [ui.tile("Ranking", big(rank), about), ui.tile("Elo rating", big(p["elo"]), elo_places(p)) if p["elo"] else None,
+               ui.tile(f"Season {season}", big(ui.record(g.won.sum(), (~g.won).sum())), f"{len(names)} titles" if len(names) > 1 else f"Title: {names[0]}" if names else "No title" if on_tour(p) else "All levels")]
+    year = charts.elo_year(f)
+    return ui.card(html.H2(f"Where {'he' if p['tour'] == 'M' else 'she'} stands now"), html.Div(figures, className="pl-now"),
+                   *([html.Div([html.Span("Elo, last twelve months"), html.Span([html.I(style={"background": "var(--s1)"}), "Won"]), html.Span([html.I(style={"background": "var(--s2)"}), "Lost"])], className="tv-key pl-key"),
+                      chart(year, 210)] if year else []))
+
+
+def chart(figure, height):
+    """A chart as high as the card beside it lets it be. The place is kept before Plotly arrives."""
+    return html.Div(ui.graph(figure=figure, style={}), className="pl-chart", style={"--height": f"{height}px"})
+
+
+def line(text, link=None, note=None):
+    """The heading of a card, and at its right end the way to more of the same."""
+    return html.Div([html.H2(text), html.Span(note, className="note") if note else None, link], className="pl-line")
+
+
+# ---- matches and titles, as lines ----
+
+def two_lines(main, end, sub, score):
+    """The two lines of a match or a title. In a wide card CSS makes one line of them."""
+    return html.Div([main, end], className="pl-row"), html.Div([sub, score], className="pl-row")
+
+
+def matches(rows):
+    """Matches of a career, newest first. Two lines each in a narrow card, one in a wide card."""
+    out = []
+    for r in rows.iloc[::-1].to_dict("records"):
+        text = [x for x in (r["event"], r["round"]) if isinstance(x, str) and x]
+        where = [", ".join(text), html.Span(f", {r['surface'].lower()}" if isinstance(r["surface"], str) else "", className="pl-surface"), ", " if text else "", html.Span(charts.when(r["day"], pd.notna(r["played"])))]
+        rank = [html.Span(f"No. {int(r['opp_rank'])}", className="hint")] if r["opp_rank"] == r["opp_rank"] and r["opp_rank"] is not None else []
+        out.append(html.Li([ui.flag(r["opp_ioc"]), *two_lines(html.Div([ui.player_link(r["opp_id"], r["opp_name"]), *rank], className="pl-main"), html.Div("Won" if r["won"] else "Lost", className="pl-end won" if r["won"] else "pl-end lost"),
+                                                             html.Div(where, className="pl-sub"), html.Div(sets(r["score"]), className="pl-score"))]))
+    return html.Div(html.Ol(out, className="pl-list", style={"--end": "60px"}), className="pl-lines")
+
+
+def title_lines(p, won, first):
+    """Titles, newest first: the colour of the level as in the chart, whom they beat, the score."""
+    slot = {k: s for tiers, (_, s) in moving.LEVELS.items() for k in tiers}
+    cut = len(won) > first + 2
+    out = [html.Li([html.I(className="pl-dot", style={"background": f"var(--s{slot.get(t['tier'], 1)})"}),
+                    *two_lines(html.Div(dcc.Link(t["name"], href=ui.url("/tournaments", tour=p["tour"], name=t["name"], season=t["season"])), className="pl-main"), html.Div(["beat ", ui.player_link(t["finalist_id"], t["finalist"])] if t["finalist_id"] else None, className="pl-end"),
+                             html.Div([t["label"], html.Span(f", {t['surface'].lower()}" if t["surface"] else "", className="pl-surface"), ", ", html.Span(f"{t['start']:%b %Y}")], className="pl-sub"), html.Div(sets(t["final_score"]), className="pl-score"))], className="rest" if cut and i >= first else None)
+           for i, t in enumerate(reversed(won))]
+    return html.Div([html.Ol(out, className="pl-list cut" if cut else "pl-list", style={"--end": "230px"}), ui.show_all(len(won), "titles") if cut else None], className="pl-lines")
+
+
+def sets(score):
+    """A score that breaks only between sets, never inside one."""
+    return [part for one in (score if isinstance(score, str) else "").split() for part in (html.Span(one, className="pl-set"), " ")]
+
+
+# ---- Grand Slams ----
 
 def tip(title, *rows, note=None):
-    """The site's tooltip for plain HTML. The small script below shows it."""
+    """The site's tooltip for plain HTML, see assets/10-core.js."""
     return {"data-tip": json.dumps({"title": title, "rows": [["", r] for r in rows if r], "note": note}, ensure_ascii=False)}
 
 
@@ -117,13 +225,13 @@ def slam_table(f, p, got):
         return None
     pid, seasons = p["player_id"], [y for _, y in got]
     held = {(r["slam"], r["season"]) for r in queries.slam_titles(p["tour"], False)}
-    years, newest = range(min(seasons), max(seasons) + 1), max(y for _, y in held)
+    span, newest = range(min(seasons), max(seasons) + 1), max(y for _, y in held)
     g = f.loc[f.tier == "G", ["event", "season", "day", "status", "won"]]
     runs, total = tally(zip(zip(g.event, g.season, strict=True), g.day, g.status, g.won, strict=True)), tally(zip(g.event, g.day, g.status, g.won, strict=True))
     body = []
     for slam, key in charts.SLAMS.items():
         cells = []
-        for y in years:
+        for y in span:
             r = got.get((slam, y))
             if not r:
                 cells.append(html.Td(className="off", **tip(f"{slam} {y}", "Did not play" if (slam, y) in held else "Not played yet" if y > newest or (y == newest and y == dt.date.today().year) else "Not held")))
@@ -133,137 +241,243 @@ def slam_table(f, p, got):
                                  **tip(f"{slam} {y}: {charts.FULL[r['name']]}", f"{how} {r['opponent']}" if r["opponent"] else None, note=r["score"])))
         cells += [html.Td(sum(r["name"] == "W" for (s, _), r in got.items() if s == slam) or "–", className="sum first"), html.Td(ui.record(*total.get(slam, (0, 0, 0, 0))[2:]), className="sum")]
         body.append(html.Tr([html.Th(slam, scope="row"), *cells]))
-    head = html.Tr([html.Th("", scope="col"), *[html.Th(str(y), scope="col") for y in years], html.Th("Titles", scope="col", className="sum first"), html.Th("Won-lost", scope="col", className="sum")])
-    return html.Div(html.Table([html.Thead(head), html.Tbody(body)]), className="pl-slams", tabIndex=0, role="group", **{"aria-label": "Grand Slam results by season"})
+    head = html.Tr([html.Th("", scope="col"), *[html.Th(str(y), scope="col") for y in span], html.Th("Titles", scope="col", className="sum first"), html.Th("Won-lost", scope="col", className="sum")])
+    return html.Div(html.Table([html.Thead(head), html.Tbody(body)]), className="pl-slams", style={"--years": len(span)}, tabIndex=0, role="group", **{"aria-label": "Grand Slam results by season"})
 
 
-def sets(score):
-    """A score that breaks only between sets, never inside one."""
-    return [part for one in (score or "").split() for part in (html.Span(one, className="pl-set"), " ")]
+# ---- seasons ----
 
-
-def seasons_table(f, ranks, titles):
+def seasons_table(f, ranks, titles, every=False):
+    """One row for each season, at tour level or at every level."""
     last = {d.year: (r, k) for d, r, k in zip(ranks.date, ranks["rank"], ranks.kind, strict=True)} if len(ranks) else {}
-    rows, g = [], f.loc[f.tier.isin(queries.TOUR), ["season", "surface", "day", "status", "won"]]
+    rows, g = [], f.loc[f.tier.isin(queries.TOUR) | every, ["season", "surface", "day", "status", "won"]]
     whole, parts = tally(zip(g.season, g.day, g.status, g.won, strict=True)), tally(zip(zip(g.season, g.surface, strict=True), g.day, g.status, g.won, strict=True))
     for season in sorted(whole, reverse=True):
         w, lost = whole[season][2:]
-        won = [t["name"] for t in titles if t["season"] == season]
-        split = {s: ui.record(*r[2:]) for (y, s), r in parts.items() if y == season and isinstance(s, str) and r[2] + r[3]}
-        rows.append({"y": dcc.Link(str(season), href=ui.url("/records", player=f.player_id.iloc[0], **days(whole[season]))), "r": ui.record(w, lost),
-                     "p": ui.pct(100 * w / (w + lost) if w + lost else None, 0), "k": ui.rank_text(*last[season]) if season in last else "", "t": len(won) or "", "w": ", ".join(won)} | split)
+        won = [t for t in titles if t["season"] == season]
+        names = [part for t in won for part in (html.B(t["name"]) if t["tier"] == "G" else t["name"], ", ")][:-1]
+        split = {s: html.Span(ui.record(*r[2:]), className="pl-surface") for (y, s), r in parts.items() if y == season and isinstance(s, str) and r[2] + r[3]}
+        rows.append({"y": dcc.Link(str(season), href=ui.url("/records", player=f.player_id.iloc[0], level="all" if every else None, **days(whole[season]))), "r": ui.record(w, lost),
+                     "p": ui.pct(100 * w / (w + lost) if w + lost else None, 0), "k": html.Span(ui.rank_text(*last[season]), className="pl-rank") if season in last else "", "t": html.Span(len(won), className="pl-many") if won else "", "w": html.Span(names, className="pl-won") if won else ""} | split)
     present = [s for s in ("Hard", "Clay", "Grass", "Carpet") if any(s in r for r in rows)]
-    return ui.table({"y": "Season", "r": "Won-lost", "p": "Won"} | ({"k": "Last ranking"} if last else {}) | {s: s for s in present} | {"t": "Titles", "w": ""}, rows, numeric=("r", "p", "k", "t", *present))
+    named = {"t": "Titles", "w": ""} if any(t["season"] in whole for t in titles) else {}
+    return ui.table({"y": "Season", "r": "Won-lost", "p": "Won"} | ({"k": "Last ranking"} if last else {}) | {s: s for s in present} | named, rows, numeric=("r", "p", "k", "t", *present), first=10, what="seasons")
 
 
-def rate_bars(rows):
+# ---- matches won ----
+
+def rate_bars(groups):
     """Share of matches won: one line for each surface and for the big matches, with the record at the end."""
-    return html.Ol([html.Li([html.Span(name), html.Div([html.I(style={"width": f"{share:.1f}%"}), html.B(f"{share:.0f}%", className="low" if share < 30 else "mid" if share < 56 else None)], style={"--share": f"{share:.1f}", "--c": f"var({color})"}), html.Span(record)],
-                            **tip(name, f"{share:.1f}% of matches won", f"Won-lost {record}")) for name, share, record, color in rows], className="pl-rates pl-grow", style={"maxHeight": f"{56 * len(rows)}px"})
+    return html.Div([html.Ol([html.Li([html.Span(name), html.Div([html.I(style={"width": f"{share:.1f}%"}), html.B(f"{share:.0f}%", className="low" if share < 30 else "mid" if share < 56 else None)], style={"--share": f"{share:.1f}", "--c": f"var({color})"}), html.Span(record)],
+                                      **tip(name, f"{share:.1f}% of matches won", f"Won-lost {record}")) for name, share, record, color in rows], style={"--rows": len(rows)}) for rows in groups if rows], className="pl-rates pl-grow")
 
 
-def recent(f):
-    """The latest matches, two lines each, so nothing needs to scroll sideways."""
-    out = []
-    for r in f.iloc[::-1].head(10).to_dict("records"):
-        text = [x for x in (r["event"], r["round"]) if isinstance(x, str) and x]
-        where = [", ".join(text), html.Span(f", {r['surface'].lower()}" if isinstance(r["surface"], str) else "", className="pl-surface"), ", " if text else "", html.Span(ui.day(r["day"]))]
-        rank = [html.Span(f"No. {int(r['opp_rank'])}", className="hint")] if r["opp_rank"] == r["opp_rank"] and r["opp_rank"] is not None else []
-        out.append(html.Li([ui.flag(r["opp_ioc"] if isinstance(r["opp_ioc"], str) else None), html.Div([ui.player_link(r["opp_id"], r["opp_name"]), *rank], className="pl-opp"), html.Div(where, className="pl-where"),
-                            html.Div([html.Span("Won" if r["won"] else "Lost", className="won" if r["won"] else "lost"), html.Span(r["score"] if isinstance(r["score"], str) else "", className="pl-score")], className="pl-result")]))
-    return html.Ol(out, className="pl-matches")
-
+# ---- the profile ----
 
 def layout(pid=None, **_):
     return page(pid)
 
 
-TIPS = html.Div(id="pl-tips", hidden=True)
+def pair(*cards):
+    """Two cards side by side. One that stands alone takes the whole width."""
+    there = [c for c in cards if c]
+    if len(there) == 1:
+        there[0].className = "card wide"
+    return there
 
 
 @queries.cached(keep=6)
 def page(pid):
     p = queries.player(pid) if pid else None
     if not p:
-        return html.Div([html.Div([ui.trail("/players"), html.H1("Player not found"), html.P("Search for a name instead.", className="lede"), finder()], className="court"), html.Div(entrances(), className="grid")], className="stack")
-    f = queries.career(pid)
-    tour = f[f.tier.isin(queries.TOUR)]
-    won = queries.titles_of(pid)
-    ranks = queries.rank_history(pid)
-    got = charts.slam_results(f)
-    slams = slam_table(f, p, got)
-    by_year = charts.titles_by_season(won, int(f.season.min()), int(f.season.max())) if len(f) else None
-    rates, line, elo, met = charts.win_rates(tour, charts.LISTS[p["tour"]] if before_lists(p) else None), charts.rank_line(ranks), charts.elo_lines({p["name"]: f}, p["elo_peak_date"]), charts.rivals(f, pid)
-    half = {}       # cards of half the width, in pairs
-    chart = {"flex": "1 1 360px", "minHeight": "360px"}      # as high as the card beside it
-    if by_year:
-        half["titles"] = ui.card(html.H2("Titles by season"), ui.graph(figure=by_year, style=chart),
-                                 ui.table_view({"d": "Date", "e": "Tournament", "l": "Level", "s": "Surface", "f": "Beat", "c": "Score"},
-                                               [{"d": ui.day(t["start"]), "e": dcc.Link(t["name"], href=ui.url("/tournaments", tour=p["tour"], name=t["name"], season=t["season"])), "l": t["label"], "s": t["surface"],
-                                                 "f": ui.player_link(t["finalist_id"], t["finalist"]), "c": sets(t["final_score"])} for t in reversed(won)], label=f"List of {len(won)} titles" if len(won) > 1 else "The title"))
-    if rates:
-        half["rates"] = ui.card(html.H2("Matches won"), html.P("Tour level, with won-lost at the end", className="note top"), rate_bars(rates))
-    if line:
-        half["ranking"] = ui.card(html.H2("Ranking"), ui.graph(figure=line, style=chart),
-                                  html.P("Dotted: estimated from match results. The official lists end on 8 June 2026.", className="note") if (ranks.kind != "official").any() else None)
-    if elo:
-        half["elo"] = ui.card(html.H2("Elo rating"), ui.graph(figure=elo, style=chart), html.P(["Strength after every match. ", dcc.Link("How Elo works", href="/elo")], className="note"))
+        return html.Div([ui.heading("Player not found", "Nobody in the data has this address.", "/players"), ui.onward(dcc.Link("All Players", href="/players"))], className="stack")
+    f, won, ranks = queries.career(pid), queries.titles_of(pid), queries.rank_history(pid)
+    small, got, met = len(f) <= FEW, charts.slam_results(f), charts.rivals(f, pid)
+    cards = few(p, f, ranks) if small else many(p, f, won, ranks, got, met)
+    return html.Div([band(p, links=not small), tiles(p, won, got), html.Div(cards, className="grid pl-grid"), onward(p, met, small),
+                     dcc.Store(id="pl-seen", data={"id": pid, "name": p["name"], "tour": p["tour"], "ioc": p["ioc"], "from": p["first_season"], "to": p["last_season"]})], className="stack")
+
+
+def few(p, f, ranks):
+    """The page of somebody who played little: every match, and the ranking when that is all there is."""
     if len(f):
-        half["latest"] = ui.card(html.H2("Latest matches" if active(p) else "Last matches"), recent(f))
+        return [ui.card(html.H2("Every match" if len(f) > 1 else "The one match"), matches(f), wide=True)]
+    figure = charts.rank_line(ranks) if len(ranks) >= 10 else None
+    return [ui.card(html.H2("Ranking"), html.P("No singles match of this player is in the data, only rankings.", className="note top"), chart(figure, 360), wide=True) if figure
+            else ui.card(html.H2("No matches yet"), html.P("No singles match of this player is in the data.", className="note"), wide=True)]
+
+
+def many(p, f, won, ranks, got, met):
+    """The page of a career. Who plays now begins with now, and who has stopped with what was won."""
+    pid, here, main = p["player_id"], on_tour(p), f[f.tier.isin(queries.TOUR)] if on_tour(p) else f
+    every = ui.url("/records", player=pid, level=None if here else "all")
+    now = playing(p) and int((f.day >= pd.Timestamp(queries.year_before(p["tour"]))).sum()) >= 5
+    rates = charts.win_rates(main, charts.LISTS[p["tour"]] if before_lists(p) else None)
+    figure, elo = charts.rank_line(ranks), charts.elo_lines({p["name"]: f}, p["elo_peak_date"]) if f.elo_after.notna().sum() > FEW else None
+
+    slams = [ui.card(html.H2("Grand Slam results"), slam_table(f, p, got), wide=True)] if got else []
+    titles = [titles_card(p, f, won)] if won else []
+    lines = pair(ui.card(line("Ranking", dcc.Link("Ranking lists", href=ui.url("/dynamics", tour=p["tour"]) + "#top100")), chart(figure, 340),
+                         html.P("Dotted: estimated from match results. The official lists end on 8 June 2026.", className="note") if (ranks.kind != "official").any() else html.P("The official lists end on 8 June 2026.", className="note") if now else None) if figure else None,
+                 ui.card(line("Elo rating", dcc.Link("How Elo works", href="/elo#how")), chart(elo, 340), html.P("Strength after every match.", className="note")) if elo else None)
+    seasons = [ui.card(line("Season by season", dcc.Link("Every match", href=every), None if here else "All levels"), html.Div(seasons_table(f, ranks, won, not here), className="pl-seasons"), wide=True)]
+    how = pair(ui.card(line("Matches won", dcc.Link("Compare", href=ui.url("/stats", players=pid)), "Tour level" if here else "All levels"), rate_bars(rates)) if any(rates) else None,
+               ui.card(line("Main rivals", dcc.Link("Any opponent", href=ui.url("/h2h", a=pid))), ui.live("bars", data=met, height=48 * len(met["rows"]) + 30, label=f"The opponents {p['name']} met most, with wins and losses")) if met else None)
+    latest = ui.card(line("Latest matches" if now else "Last matches", dcc.Link("All matches", href=every)), matches(f.tail(7)))
+    if now:
+        return [now_card(p, f, ranks, won), latest, *slams, *lines, *seasons, *titles, *how]
+    latest.className = "card wide"
+    return [*slams, *titles, *lines, *seasons, *how, latest]
+
+
+def titles_card(p, f, won):
+    """Titles by season beside the list of them. A handful needs no chart."""
+    if len(won) < 5:
+        return ui.card(html.H2("Titles" if len(won) > 1 else "The title"), title_lines(p, won, 10), wide=True)
+    figure = charts.titles_by_season(won, int(f.season.min()), int(f.season.max()))
+    return ui.card(html.H2("Titles by season"), html.Div([html.Div(chart(figure, 320), className="pl-titles-chart"), title_lines(p, won, 6)], className="pl-titles"), wide=True)
+
+
+def onward(p, met, small):
+    """What a visitor may want next, with this player filled in."""
+    pid, tour, out = p["player_id"], p["tour"], []
+    if small:
+        out.append(dcc.Link("Head to Head", href=ui.url("/h2h", a=pid)))
     if met:
-        half["rivals"] = ui.card(html.H2("Most-played opponents"), ui.live("bars", data=met, height=48 * len(met["rows"]) + 30, label=f"The opponents {p['name']} met most, with wins and losses"),
-                                 html.P("Choose a name to see every meeting.", className="note"))
-    if len(half) % 2:       # nobody stands alone: the Elo chart, or else the last card, takes the whole width
-        half["elo" if "elo" in half else list(half)[-1]].className = "card wide"
-    cards = [ui.card(html.H2("Grand Slam results"), slams, wide=True) if slams else None, *half.values(),
-             ui.card(html.H2("Season by season"), html.Div(seasons_table(f, ranks, won), className="tall pl-seasons"), wide=True) if len(tour) else None]
-    return html.Div([band(p), tiles(p, won, got), html.Div(cards, className="grid pl-grid"), TIPS], className="stack")
+        beside = met["rows"][:2]
+        out.append(dcc.Link(f"Career beside {' and '.join(r['name'] for r in beside)}", href=f"{ui.url('/dynamics', tour=tour)}&players={','.join([pid, *[r['id'] for r in beside]])}#careers"))
+    if p["slams"]:
+        out.append(dcc.Link("Place among the champions", href=ui.url("/", tour=tour, who=pid)))
+    active = None if playing(p) else "all"
+    out.append(dcc.Link(f"All players, {ui.flag_name(p['ioc'])}" if p["ioc"] else "All Players", href=ui.url("/players", tour=tour, country=p["ioc"], active=active)))
+    return ui.onward(*out)
 
 
 # ---- /players ----
 
-def finder():
-    return html.Button([html.Span("Find a player"), html.Kbd("/")], className="find hero-find pl-find")
+ORDERS = {"rank": "Ranking", "elo": "Elo", "titles": "Titles", "slams": "Grand Slams"}
+STEP, MOST = 25, 200
+PEOPLE = {"M": ("man", "men"), "W": ("woman", "women")}
 
 
-def top_list(tour):
-    """The newest ranking, ten names."""
-    day = queries.list_dates(tour)[-1]
-    rows = queries.ranking(tour, day, 10)
-    guess = any(r["kind"] == "estimated" for r in rows)
-    return ui.card(html.H2(f"{ui.TOUR_NAMES[tour]}’s Top 10"), html.P(f"{'Estimated from results' if guess else 'Official list'}, {ui.day(day)}", className="note top"),
-                   html.Ol([html.Li([html.B(r["rank"]), ui.flag(r["ioc"]), ui.player_link(r["player_id"], r["name"]), html.Span(f"{r['points']:,} points" if r["points"] else "", className="hint")]) for r in rows], className="pl-top"))
+def asked(tour=None, country=None, active=None, order=None, q=None, show=None, **_):
+    """The choices in an address. Whoever types a name looks for it in all years, and all years are ordered by Grand Slams, not by today's ranking.
+    lent: all years stand there only because of the name, and go when the name goes."""
+    q, lent = " ".join(str(q or "").split())[:60], active not in ("now", "all")
+    active = active if not lent else "all" if q else "now"
+    return {"tour": tour if tour in ui.TOUR_NAMES else "M", "country": country if country in queries.countries() else None, "active": active,
+            "order": order if order in ORDERS else "rank" if active == "now" else "slams", "q": q, "show": min(max(int(show), STEP), MOST) if str(show).isdigit() else STEP, "lent": lent}
 
 
-def champions(tour):
-    count = {}
-    for r in queries.slam_titles(tour, False):
-        c = count.setdefault(r["player_id"], {"player_id": r["player_id"], "name": r["name"], "ioc": r["ioc"], "n": 0, "first": r["season"], "last": r["season"]})
-        c["n"], c["last"] = c["n"] + 1, r["season"]
-    rows = sorted(count.values(), key=lambda c: (-c["n"], c["last"]))
-    data = moving.bars(rows, "n", slot=moving.LEVELS["G"][1], step=40, show=10, tip=lambda c: [["Grand Slam titles", str(c["n"])], ["", f"{c['first']} to {c['last']}"]])
-    return ui.card(html.H2(f"{ui.TOUR_NAMES[tour]} with the most Grand Slams"), html.P("Singles titles since 1877", className="note top"), ui.live("bars", data=data, height=40 * len(data["rows"]), label="Players with the most Grand Slam titles"))
+def index(**given):
+    a = asked(**given)
+    lands = dict(sorted(((c, ui.flag_name(c)) for c in queries.countries()), key=lambda x: x[1]))
+    return html.Div([
+        ui.heading("All Players", f"{live.meta()['players']:,} men and women since 1877.", "/players", ui.tour_switch("pl-tour", a["tour"])),
+        html.Div([html.Label("Find a player by name", htmlFor="pl-q", className="pl-said"), html.I(className="pl-lens"), dcc.Input(id="pl-q", type="text", value=a["q"], debounce=0.25, placeholder="Type a name", autoComplete="off", spellCheck=False, maxLength=60)], className="pl-search", role="search"),
+        html.Section([
+            html.Div([html.H2(id="pl-count", role="status"),
+                      ui.fold("Filters", ui.choice("pl-country", lands, a["country"], "All countries"),
+                              dcc.RadioItems(id="pl-active", options=[{"label": "Playing now", "value": "now"}, {"label": "All years", "value": "all"}], value=a["active"], inline=True, className="switch"),
+                              ui.field("Order by", dcc.RadioItems(id="pl-order", options=ORDERS, value=a["order"], inline=True, className="switch"), "auto"))], className="pl-line pl-choose"),
+            html.Div(id="pl-people"), html.Button("Show more", id="pl-more", className="plain", n_clicks=0), html.P(id="pl-note", className="note")], className="card"),
+        ui.onward(dcc.Link("Compare two players", href="/h2h"), dcc.Link("Leaderboard", href=ui.url("/leaderboard", tour=a["tour"])), dcc.Link("Where the Top 100 come from", href=ui.url("/geotennis", tour=a["tour"]))),
+        dcc.Store(id="pl-asked", data=a), dcc.Store(id="pl-first"),
+    ], className="stack")
 
 
-def entrances():
-    return [top_list("M"), top_list("W"), champions("M"), champions("W")]
+def early(r):
+    """Began before the first ranking lists, so an even better place is not known."""
+    return (r["rank"] or 1) > 1 and before_lists(r)
 
 
-@queries.cached(keep=1)
-def index():
-    return html.Div([html.Div([ui.trail("/players"), html.H1("Players"), html.P("Results, rankings, titles and rivals of every player, men and women, since 1877.", className="lede"), finder()], className="court"),
-                     html.Div(entrances(), className="grid")], className="stack")
+def people_table(rows, order, now):
+    """The list. On phones only the column of the chosen order stays beside the names."""
+    columns = [("rank", "Ranking" if now else "Best ranking"), ("name", "Player"), ("land", "Country"), ("years", "Years"), ("elo", "Elo" if now else "Best Elo"), ("titles", "Titles"), ("slams", "Grand Slams")]
+    keep = order if order != "rank" else "elo"
 
+    def look(k):
+        return " ".join(x for x in (f"pl-c-{k}", "num" if k in ORDERS else "", "by" if k == order else "", "keep" if k == keep else "") if x)
+
+    def cells(r):
+        first, last = r["first_season"], r["last_season"]
+        years = "" if not first else str(first) if first == last else f"since {first}" if now else f"{first}–{last}"
+        return {"rank": ui.rank_text(r["rank"], r["kind"]) + ("*" if early(r) and not now else ""), "name": html.Div([ui.flag(r["ioc"]), html.Div([ui.player_link(r["player_id"], r["name"]), html.Small(years)])], className="pl-who"), "land": ui.flag_name(r["ioc"]) if r["ioc"] else "", "years": years,
+                "elo": r["elo"] or "", "titles": r["titles"] or "", "slams": r["slams"] or ""}
+    return html.Table([html.Thead(html.Tr([html.Th(text, className=look(k), scope="col") for k, text in columns])),
+                       html.Tbody([html.Tr([html.Td(v, className=look(k)) for k, v in cells(r).items()]) for r in rows])], className="data pl-table")
+
+
+@callback(Output("pl-people", "children"), Output("pl-count", "children"), Output("pl-more", "hidden"), Output("pl-note", "children"), Output("pl-first", "data"), Input("pl-asked", "data"))
+def listed(a):
+    a = asked(**(a or {}))
+    tour, land, now, q = a["tour"], a["country"], a["active"] == "now", a["q"]
+
+    def found(t):
+        return queries.people(t, land, now, a["order"], q, a["show"])
+    rows, said = found(tour), ""
+    if q and not rows:          # the right name on the other tour: show it at once
+        other = "W" if tour == "M" else "M"
+        if rows := found(other):
+            said, tour = f"No {PEOPLE[tour][0]} has this name. ", other
+    n = rows[0]["found"] if rows else 0
+    where = ", ".join(x for x in (ui.flag_name(land) if land else "", f"“{q}”" if q else "") if x)
+    count = f"{n:,} {PEOPLE[tour][n != 1]}{' playing now' if now else ''}" if n else "Nobody found"
+    if rows:
+        text = [said] if said else []
+        if now:
+            text.append("Playing now: a match in the last twelve months. ")
+            text += ["The Top 100 is ", dcc.Link("estimated", href="/about#estimated"), f" for {ui.day(queries.list_dates('M')[-1])}. Lower rankings are official, of 8 Jun 2026."] if any(r["kind"] == "estimated" for r in rows) else ["Rankings are official, of 8 Jun 2026."]
+        else:
+            text.append(f"Ranking lists: {charts.LISTS[tour]} to 8 Jun 2026.{' * Began before the lists, so the best place is not known.' if any(map(early, rows)) else ''}")
+    else:
+        text = ["Try fewer letters, another country or all years."]
+    table = people_table(rows, a["order"], now) if rows else None
+    return table, [f"{where}: " if where and rows else "", count], len(rows) >= n or a["show"] >= MOST, text, {"q": q, "href": f"/player/{rows[0]['player_id']}" if q and rows else None}
+
+
+# Every choice goes through one place: it moves the switches that follow from a typed name, writes the address and asks for the list once.
+clientside_callback("""(tour, country, active, order, q, more, was) => {
+    const text = (q || '').trim().replace(/[\\s/]+/g, ' '), none = window.dash_clientside.no_update, by = window.dash_clientside.callback_context.triggered.map(t => t.prop_id.split('.')[0]);
+    const usual = a => a === 'now' ? 'rank' : 'slams';
+    let to = active, lent = was.lent && !by.includes('pl-active'), sort = order;
+    if (text && !was.q && active === 'now') { to = 'all'; lent = true; }
+    else if (!text && was.q && lent) { to = 'now'; lent = false; }
+    if (order === usual(was.active) && !by.includes('pl-order')) sort = usual(to);
+    const show = by.includes('pl-more') ? was.show + 25 : 25, p = new URLSearchParams({ tour });
+    if (country) p.set('country', country);
+    if (text) p.set('q', text);
+    if (to !== (text ? 'all' : 'now')) p.set('active', to);
+    if (sort !== usual(to)) p.set('order', sort);
+    if (show > 25) p.set('show', show);
+    if (location.pathname === '/players') window.TV.note('/players?' + p);
+    return [{ tour, country, active: to, order: sort, q: text, show, lent }, to === active ? none : to, sort === order ? none : sort];
+}""", Output("pl-asked", "data"), Output("pl-active", "value"), Output("pl-order", "value"), Input("pl-tour", "value"), Input("pl-country", "value"), Input("pl-active", "value"),
+                    Input("pl-order", "value"), Input("pl-q", "value"), Input("pl-more", "n_clicks"), State("pl-asked", "data"), prevent_initial_call=True)
+
+# Enter opens the first player, as soon as the list belongs to the typed name.
+clientside_callback("""(n, first, q) => {
+    const box = document.getElementById('pl-q'), done = Number(box && box.dataset.done || 0);
+    if (n > done && first && first.href && first.q === (q || '').trim().replace(/[\\s/]+/g, ' ')) { box.dataset.done = n; window.TV.go(first.href); }
+    return window.dash_clientside.no_update;
+}""", Output("pl-first", "clear_data"), Input("pl-q", "n_submit"), Input("pl-first", "data"), State("pl-q", "value"), prevent_initial_call=True)
+
+# With a mouse and no name yet, the page waits for typing. On a phone the keyboard would cover the list.
+clientside_callback("""(id, q) => {
+    if (!q && matchMedia('(hover: hover)').matches) document.getElementById(id).focus({preventScroll: true});
+    return window.dash_clientside.no_update;
+}""", Output("pl-first", "storage_type"), Input("pl-q", "id"), State("pl-q", "value"))
 
 dash.register_page(__name__, path_template="/player/<pid>", name="Player", title=title, layout=layout)
-dash.register_page("players", path="/players", name="Players", title="Players | TennisVis", layout=lambda **_: index())
+dash.register_page("players", path="/players", name="All Players", title="All Players | TennisVis", layout=index)
 
-# For the plain HTML of these pages: lets .pl-grow bars grow when they come on screen, and shows data-tip on mouse and keyboard.
-clientside_callback("""() => {
-    const TV = window.TV, none = window.dash_clientside.no_update;
-    if (window.IntersectionObserver && !(TV && TV.reduced())) {
+# For the plain HTML of a profile: bars of .pl-grow grow when they come on screen, and the finder remembers who was opened.
+clientside_callback("""seen => {
+    const TV = window.TV;
+    TV.store.set('recent', [seen, ...TV.store.get('recent', []).filter(r => r.id !== seen.id)].slice(0, 6));
+    if (window.IntersectionObserver && !TV.reduced()) {
         const eye = new IntersectionObserver(all => all.forEach(x => { if (x.isIntersecting) { eye.unobserve(x.target); x.target.classList.remove('wait'); } }), {threshold: .2});
         document.querySelectorAll('.pl-grow').forEach(el => { el.classList.add('wait'); void el.offsetWidth; eye.observe(el); });
     }
-    return none;
-}""", Output("pl-tips", "title"), Input("pl-tips", "id"))
+    return window.dash_clientside.no_update;
+}""", Output("pl-seen", "clear_data"), Input("pl-seen", "data"))

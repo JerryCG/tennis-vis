@@ -105,12 +105,6 @@ def test_elo_shows_real_ranks():
     assert any(r["note"] in ("ranked 1", "ranked 2", "ranked 3") for r in now)
 
 
-def test_players_page_is_a_way_in():
-    with site.server.test_request_context("/players"):
-        text = str(page("player").index())
-    assert "find hero-find" in text and "/player/W" in text and "/player/M" in text
-
-
 def test_h2h_fills_in_the_opponent():
     h2h = page("h2h")
     assert h2h.pair() == ("M104925", "M104745") == h2h.pair(b="M104745")
@@ -122,7 +116,7 @@ def test_career_charts():
     from tennisvis.charts import career
     f = queries.career("M104925")
     assert sum(r["name"] == "W" for r in career.slam_results(f).values()) >= 24
-    rates = {name: share for name, share, *_ in career.win_rates(f[f.tier.isin(queries.TOUR)])}
+    rates = {name: share for group in career.win_rates(f[f.tier.isin(queries.TOUR)]) for name, share, *_ in group}
     assert 80 < rates["Hard"] < 90 and "Deciding sets" in rates
     met = f[f.opp_id == "M104745"]
     real = met[met.status != "W/O"]
@@ -252,7 +246,7 @@ def test_weeks_at_the_top_keep_estimates_apart():
 def test_titles_agree(pid):
     f, titles = queries.career(pid), queries.titles_of(pid)
     assert queries.player(pid)["titles"] == len(titles)
-    body = page("player").seasons_table(f, [], titles).children.children[1]
+    body = next(x for x in page("player").seasons_table(f, [], titles)._traverse() if type(x).__name__ == "Tbody")
     assert sum(int(t) for row in body.children for t in texts(row.children[-2]) if t) == len(titles)
     numbers = texts(page("records").summary(queries.records(pid), (pid, *[None] * 8, "tour")))
     assert numbers[numbers.index("Titles") + 1] == str(len(titles))
