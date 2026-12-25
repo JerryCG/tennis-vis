@@ -469,9 +469,9 @@ def _career_style(fig, count, **kw):
     return fig
 
 
-def rank_lines(histories, names=None):
-    """{name: rank history}. Number 1 is at the top; estimated weeks are dotted."""
-    fig, colors = go.Figure(), theme.player_colors(list(histories))
+def rank_lines(histories, colors):
+    """{name: rank history}, {name: colour}. Number 1 is at the top; estimated weeks are dotted. The page writes the names above the chart."""
+    fig = go.Figure()
     wide = 3 if len(histories) <= 4 else 2.5
     for name, h in histories.items():
         if h.empty:
@@ -489,11 +489,11 @@ def rank_lines(histories, names=None):
             breaks = part[gaps.reindex(part.index, fill_value=False)].assign(rank=np.nan)
             breaks["date"] = breaks.date - pd.Timedelta(days=1)
             part = pd.concat([part, breaks]).sort_values("date")
-            fig.add_scatter(x=part.date, y=part["rank"], name=name, legendgroup=name, showlegend=not est, mode="lines", line=dict(color=colors[name], width=wide, dash=dash, shape="hv"),
+            fig.add_scatter(x=part.date, y=part["rank"], name=name, mode="lines", line=dict(color=colors[name], width=wide, dash=dash, shape="hv"),
                             hovertemplate="<b>No. %{y:d}</b> " + name + (", estimated" if est else "") + "<extra></extra>")
     if not fig.data:
         return theme.empty("No ranking history. Lists start in 1973 for men and 1987 for women.")
-    _career_style(fig, len(histories))
+    _career_style(fig, 1)
     ticks = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000]
     worst = max(np.nanmax(t.y.astype(float)) for t in fig.data)
     fig.update_yaxes(type="log", range=[np.log10(worst * 1.15), np.log10(0.85)], tickvals=ticks, ticktext=["No. 1", *map(str, ticks[1:])])

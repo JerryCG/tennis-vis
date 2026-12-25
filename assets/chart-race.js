@@ -219,8 +219,8 @@
     function size() {
       const width = el.clientWidth; if (!width) return;
       small = width < 620; brief = width < 900; el.classList.toggle('small', small); dpr = window.devicePixelRatio || 1;
-      const top = field.getBoundingClientRect().top + scrollY;       // ten bars and the timeline fit on one screen
-      step = Math.floor((small ? 38 : clamp((innerHeight - top - 74) / BARS, 30, 58)) * dpr) / dpr;       // whole pixels keep the text sharp
+      const free = document.documentElement.clientHeight - field.getBoundingClientRect().top - scrollY;       // ten bars, the timeline and the end of the card fit on one screen
+      step = Math.floor((small ? clamp((free - 88) / BARS, 32, 40) : clamp((free - 100) / BARS, 30, 56)) * dpr) / dpr;       // whole pixels keep the text sharp
       el.style.setProperty('--row', step + 'px');
       pen.font = nameFont();
       const longest = data ? Math.max(...data.known.map(p => pen.measureText(brief ? short(data.players[p][0]) : data.players[p][0]).width)) : 150;
@@ -241,12 +241,15 @@
       return out;
     };
     const label = () => clock.el.querySelectorAll('.tv-ticks .named').forEach(s => s.classList.toggle('half', s.textContent.endsWith('5')));
-    /* The address keeps the week, so the back button and a shared link return to it. */
-    function keep() {
-      later = 0; if (location.pathname !== '/dynamics') return;
-      const q = new URLSearchParams(location.search); q.set('week', dateOf(lists[nearest(t * WEEK)].day).toISOString().slice(0, 10));
-      TV.note('/dynamics?' + q);
-    }
+    /* A race that the visitor stopped or moved tells the page its week: data-tells names the date field that follows it. A race that only plays says nothing.
+       The page answers with data-week, also when somebody chooses a date there, and the race goes to that week and waits. */
+    const tell = () => { if (!playing) window.dash_clientside.set_props(el.dataset.tells, { date: dateOf(lists[nearest(t * WEEK)].day).toISOString().slice(0, 10) }); };
+    const asked = () => { const day = (Date.parse(el.dataset.week) - data.zero) / DAY; return day >= 0 ? lists[listAt(day)].day / WEEK : null; };
+    const obey = new MutationObserver(() => {
+      const to = data && asked(); if (to === null || !clock || !playing && Math.abs(to - t) < .5) return;
+      touched = true; clearTimeout(wait); clock.pause(); hurry = performance.now() + 700; clock.set(to); clearTimeout(later);
+    });
+    obey.observe(el, { attributes: true, attributeFilter: ['data-week'] });
     let spoken = '', spokenAt = -1;
     const say = x => {
       if (!data) return '';
@@ -256,14 +259,14 @@
     function build() {
       clock = TV.timeline(el, {
         frames: data.weeks + 1, marks: years(), label: say, pace: 52 / YEAR_IN, span: 52, key: 'race', name: 'Date of the ranking list', whole: true,
-        onTime(x, on) { t = x; playing = on; if (!data) return; wake(); if (started && !later) later = setTimeout(keep, 1200); },
+        onTime(x, on) { t = x; playing = on; if (!data) return; wake(); clearTimeout(later); if (touched && !on) later = setTimeout(tell, 500); },
       });
       const rail = clock.el.querySelector('.tv-rail');
       clock.el.addEventListener('pointerdown', () => { touched = true; clearTimeout(wait); }, true);
       clock.el.addEventListener('keydown', () => { touched = true; clearTimeout(wait); }, true);
       new MutationObserver(() => { held = rail.classList.contains('held'); hurry = performance.now() + 700; }).observe(rail, { attributes: true, attributeFilter: ['class'] });
     }
-    const eye = new IntersectionObserver(([x]) => {
+    const eye = new IntersectionObserver(all => { const x = all.at(-1);
       if (!x.isIntersecting || started) return;
       started = true; eye.disconnect(); before = performance.now(); wake();
       if (!TV.reduced()) wait = setTimeout(() => { if (!touched) clock.play(); }, 1100);
@@ -276,9 +279,9 @@
         read(d); at = 0; dateKey = ''; tipKey = ''; spokenAt = -1; soon = -1; flags.clear();
         const last = data.weeks;
         if (first) {
-          const asked = (Date.parse(el.dataset.week) - data.zero) / DAY / WEEK;       // from the address: shown as it is, without playing
-          t = asked >= 0 ? Math.min(asked, last) : TV.reduced() ? last : d.from / WEEK; touched = asked >= 0;
-          build(); size(); clock.set(t); cancelAnimationFrame(raf); raf = 0;       // wait until the chart is on the screen
+          const week = asked();       // from the address: shown as it is, without playing
+          t = week !== null ? week : TV.reduced() ? last : d.from / WEEK;
+          build(); size(); clock.set(t); touched = week !== null; cancelAnimationFrame(raf); raf = 0;       // wait until the chart is on the screen
           date(nearest(t * WEEK)); eye.observe(plot);
         } else {
           size(); clock.reset({ frames: last + 1, marks: years() }, clamp((day - data.zero) / DAY / WEEK, 0, last)); label();
@@ -286,7 +289,9 @@
         }
       },
       resize: size,
-      destroy() { cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(later); eye.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
+      /* On paper every chart of the page keeps the width it was drawn for, and shrinks if that is wider than a sheet (page-dynamics.css). */
+      print() { el.closest('.stack').querySelectorAll('[data-tv], .dash-graph').forEach(x => { const w = x.clientWidth; if (w) { x.style.setProperty('--wide', w + 'px'); x.style.setProperty('--paper', Math.min(1, 690 / w)); } }); },
+      destroy() { cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(later); eye.disconnect(); obey.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
     };
   });
 })();

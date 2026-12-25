@@ -1,6 +1,6 @@
 /* The line race: titles won over the years or by age. Data: tennisvis/charts/lines.py.
-   Every line has a shape for Scores and one for Ranks. New data and the switch between the two bend it from the
-   shape on screen to the new one. While the chart plays, only the lines that still grow are drawn again. */
+   Every line has a shape for Scores and one for Ranks: data-mode="scores" or "ranks", which the page may change at any time.
+   New data and a change between the two bend it from the shape on screen to the new one. While the chart plays, only the lines that still grow are drawn again. */
 (function () {
   'use strict';
   const TV = window.TV, MORPH = 950, INTRO = 3000, YEAR = 12, PACE = YEAR / .7;      // the timeline counts months; a year takes 0.7 seconds
@@ -81,19 +81,15 @@
   }
 
   TV.chart('lines', el => {
-    const tools = TV.el('div', 'ln-tools'), seg = TV.el('div', 'seg'), hint = TV.el('p', 'ln-hint');
     const stage = TV.el('div', 'ln-stage'), note = TV.el('p', 'note ln-note'), none = TV.el('p', 'tv-error ln-none');
-    seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'What the lines show');
-    const modes = [['scores', 'Scores'], ['ranks', 'Ranks']].map(([id, text]) => { const b = TV.el('button', '', text); b.type = 'button'; b.onclick = () => turn(id); seg.append(b); return [id, b]; });
-    tools.append(seg, hint);
     stage.tabIndex = 0; stage.setAttribute('role', 'group'); stage.setAttribute('aria-label', 'Totals on any date: use the left and right arrow keys');
     const back = svg('svg', 'ln-axes', stage), front = svg('svg', 'ln-paths', stage), glow = svg('g', '', front), ink = svg('g', '', front);
     const ties = svg('svg', 'ln-ties', stage), hair = TV.el('div', 'ln-hair'), now = TV.el('div', 'ln-now');
     stage.append(hair, now); back.setAttribute('aria-hidden', 'true'); front.setAttribute('aria-hidden', 'true'); ties.setAttribute('aria-hidden', 'true');
-    el.append(tools, stage);
+    el.append(stage);
 
-    const all = new Map(), slots = new Map();       // lines on screen, and the colour each player keeps
-    let data, G, timeline, mode = 'scores', lean = 0, leanFrom = 0, months = 0;
+    const all = new Map();       // the lines on screen
+    let data, G, timeline, mode = el.dataset.mode === 'ranks' ? 'ranks' : 'scores', lean = 0, leanFrom = 0, months = 0;
     let raf = 0, last = 0, morph = null, intro = null, seen = false, auto = false, pointer = null, lit = null, ticks = new Map(), stack = [];       // stack: the labels at the tips, from top to bottom
 
     /* ---- geometry ---- */
@@ -137,7 +133,7 @@
       stage.classList.toggle('ln-small', narrow); el.classList.toggle('ln-wide', wide);
       lines().forEach(l => { l.name.textContent = narrow ? l.p.short : l.p.name; l.sum.textContent = l.total = l.p.t.length; });
       lines().forEach(l => { l.w = l.link.offsetWidth; });
-      const R = narrow ? 10 : 12, gap = narrow ? 11 : 15, left = wide ? 68 : narrow ? 25 : 32, right = R + gap + Math.max(40, ...rows.map(l => l.w)) + 2;
+      const R = narrow ? 10 : 12, gap = narrow ? 11 : 15, left = wide ? 68 : narrow ? 25 : 32, right = Math.max(R + gap + Math.max(40, ...rows.map(l => l.w)) + 2, wide ? 192 : 0);       // on wide screens the speeds stand below the names
       const ends = rows.map(l => l.p.end), x1 = rows.length ? Math.max(...ends) : new Date().getFullYear(), top = 32 + R + 3, floor = H - R - 5;
       const most = Math.max(4, ...rows.map(l => l.p.t.length)), unit = (floor - top) / most, room = W - left - right;
       let rise = .5, x0 = x1 - 3;
@@ -411,14 +407,12 @@
     document.addEventListener('pointerdown', outside); addEventListener('scroll', leave, { passive: true });
 
     /* ---- changes ---- */
-    function turn(to) {
-      if (to === mode || !G) return;
-      mode = to; says(); reshape(); axes(true); wake();
-    }
-    function says() {
-      modes.forEach(([id, b]) => b.setAttribute('aria-pressed', String(id === mode)));
-      hint.textContent = mode === 'ranks' ? 'On equal totals, the first to get there leads.' : 'Each step up is a title.';
-    }
+    const switched = new MutationObserver(() => {
+      const to = el.dataset.mode === 'ranks' ? 'ranks' : 'scores'; if (to === mode) return;
+      mode = to; if (!G) return;
+      reshape(); axes(true); wake();
+    });
+    switched.observe(el, { attributes: true, attributeFilter: ['data-mode'] });
     /* Start bending every line from where it is now to where it belongs. */
     function reshape() {
       leanFrom = lean; morph = {};
@@ -434,7 +428,7 @@
       for (let y = Math.ceil(G.x0); y <= G.x1; y++) if (y % small === 0) marks.push([(y - G.x0) * YEAR, '']);
       return { frames: months + 1, marks, name: data.by === 'age' ? 'Age' : 'Date', label: t => when(Math.min(G.x1, G.x0 + t / YEAR)) };
     };
-    const eye = new IntersectionObserver(([v]) => {
+    const eye = new IntersectionObserver(all => { const v = all.at(-1);
       if (!v.isIntersecting || seen || !G) return; seen = true; eye.disconnect();
       if (!TV.reduced() && active().length) { intro = {}; wake(); }
     }, { threshold: .35 });
@@ -442,14 +436,11 @@
     return {
       update(d, first) {
         data = d; leave(); light(null);
-        says();
         const keep = new Set(d.players.map(p => p.id));
         all.forEach(l => { if (!keep.has(l.id) && !l.gone) drop(l); });
-        slots.forEach((s, id) => { if (!keep.has(id)) slots.delete(id); });
         d.players.forEach(p => {
-          if (!slots.has(p.id)) { const used = new Set(slots.values()), other = d.players.some(o => o !== p && slots.get(o.id) === p.slot); slots.set(p.id, other ? [1, 2, 3, 4, 5, 6, 7, 8].find(n => !used.has(n)) : p.slot); }
           let l = all.get(p.id); if (!l || l.gone) { l = make(p); all.set(p.id, l); }
-          l.p = p; l.slot = slots.get(p.id); if (!p.t.length) { l.cur = null; l.on = l.told = false; [l.halo, l.path, l.tail].forEach(e => e.setAttribute('d', '')); l.tie.style.opacity = 0; [l.head, l.label].forEach(e => e.classList.remove('on')); }
+          l.p = p; l.slot = p.slot; if (!p.t.length) { l.cur = null; l.on = l.told = false; [l.halo, l.path, l.tail].forEach(e => e.setAttribute('d', '')); l.tie.style.opacity = 0; [l.head, l.label].forEach(e => e.classList.remove('on')); }
           l.parts.forEach(e => e.style.setProperty('--c', `var(--s${l.slot})`));
         });
         const any = d.players.some(p => p.t.length);
@@ -481,7 +472,7 @@
         seen = true; eye.disconnect(); intro = null; auto = true; timeline.set(months); auto = false; cancelAnimationFrame(raf); draw(performance.now());
       },
       destroy() {
-        cancelAnimationFrame(raf); raf = 0; G = null; eye.disconnect(); if (timeline) timeline.destroy();
+        cancelAnimationFrame(raf); raf = 0; G = null; eye.disconnect(); switched.disconnect(); if (timeline) timeline.destroy();
         document.removeEventListener('pointerdown', outside); removeEventListener('scroll', leave);
       },
     };

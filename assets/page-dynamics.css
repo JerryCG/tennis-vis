@@ -1,16 +1,44 @@
-/* Dynamics page. The switch between men and women stands beside the title, because it changes the whole page. */
-.dyn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin-bottom: 10px; }
-.dyn-head .note { margin: 0; }
-/* the list is as high as the card beside it */
-.card:has(> #list-table) { display: flex; flex-direction: column; }
-#list-table { flex: 1 1 0; min-height: 700px; display: flex; flex-direction: column; }
-.tall.dyn-list { flex: 1 1 0; min-height: 0; max-height: none; }
-.dyn-list th:first-child { width: 1%; }
-.dyn-list td:nth-child(2) { white-space: normal; }
+/* Dynamics. The heading line of a card holds its title, one line about it, and at the right end what changes only this card. */
+.dyn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 18px; margin-bottom: 10px; }
+.dyn-head h2 { margin: 0; }
+.dyn-head .note { margin: 0; flex: 1 1 auto; }
+.dyn-head > :last-child:not(.note, h2) { margin-left: auto; align-self: center; }
+@media (max-width: 760px) { .dyn-head { display: grid; grid-template-columns: 1fr auto; } .dyn-head > :last-child:not(.note, h2) { grid-area: 1 / 2; } .dyn-head .note { grid-column: 1 / -1; } #race-list { margin: -8px 0; padding: 8px 0; } }
+#race-card:has(.tv-timeline[data-state=playing]) #race-list { visibility: hidden; }
+
+/* the Top 100 and the weeks at No. 1: ten rows each, until somebody asks for all */
+.grid.dyn-pair { grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); }
+.dyn-pair:has(.show-all[aria-expanded=true]) { align-items: start; }
+#weeks { display: flex; flex-direction: column; }
+@media (min-width: 960px) { .dyn-pair .dyn-head { min-height: 42px; } }
+#weeks-body { margin-top: auto; }       /* so the bars stand beside the ten rows of the list */
+#list-newest { margin: -10px 0; padding: 10px 0; border: 0; background: none; color: var(--link); cursor: pointer; }
+#list-newest:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+#list-table th:first-child { width: 1%; }
+#list-table td:nth-child(2) { white-space: normal; }
 #list-table .note b { color: var(--ink); }
-/* Weeks at No. 1: the estimated part of a bar is striped, and the only number stands at its end. */
-#weeks .bars-seg b { display: none; }
+#list-table:has(.cut) .list-sure { display: none; }
+#weeks .cut .bars-list { height: 420px !important; }
+#weeks .cut .bars-list li:nth-child(n+11) { visibility: hidden; }
+#weeks .bars-seg b { display: none; }       /* the only number stands at the end of the bar */
 #weeks .bars-seg + .bars-seg, #weeks .tv-key span + span i { background: repeating-linear-gradient(-45deg, var(--s4) 0 3px, color-mix(in srgb, var(--s4) 28%, var(--card)) 3px 7px) !important; }
+
+/* Careers compared: one chart at a time, as high as the window allows */
+#careers { --tall: clamp(400px, calc(100svh - 300px), 580px); }
+#careers[data-view=titles] #career-ranking, #careers[data-view=ranking] :is(#slam-count, #career-titles) { display: none; }
+#slam-count { height: var(--tall); }
+#career-ranking { height: var(--tall); display: flex; flex-direction: column; }
+#career-ranking .dash-graph { flex: 1; min-height: 0; }
+#rank-key a { color: var(--ink); }
+#careers .dash-dropdown-value .hint { display: none; }       /* the names are enough once they are chosen */
+@media (min-width: 761px) { #career-titles .fold-body { display: flex; flex-wrap: wrap; gap: 12px 18px; } #career-titles .field { min-width: 0; } }
+@media (max-width: 760px) {
+  #career-titles { flex: 1 1 100%; }
+  #career-titles[data-open=true] .fold-body { display: grid; gap: 12px; }
+  #career-titles .switch label { padding-inline: 10px; }
+}
+
 /* A layer of their own: the browser then need not sort their parts again in every frame of the race. */
-#slam-count, #rank-lines, #list-table, #weeks { will-change: transform; }
-@media (max-width: 480px) { #slam-count-by.switch { flex-wrap: nowrap; } #slam-count-by label { padding-inline: 10px; } }
+#slam-count, #career-ranking, #list-table, #weeks { will-change: transform; }
+
+@media print { #dyn-page :is([data-tv], .dash-graph) { width: var(--wide, auto); zoom: var(--paper, 1); } #list-newest { display: none; } }

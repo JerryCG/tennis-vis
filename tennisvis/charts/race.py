@@ -47,7 +47,7 @@ def notes(tour, lists):
                 ["2006-01-09", "2006-08-31", "Points were cut by a third in January 2006"]]
     guess = [r["date"] for r in lists if r["kind"] != "official"]
     if guess:
-        out.append([guess[0], "2100-01-01", "Estimated from results"])
+        out.append([guess[0], "2100-01-01", "Estimated, official lists end on 8 June 2026"])
     return out
 
 
