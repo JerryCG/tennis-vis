@@ -173,7 +173,7 @@
     function wake() { if (!raf) { if (performance.now() - before > 60) before = performance.now() - 16; raf = requestAnimationFrame(frame); } }
 
     function axisAt(top, dt, still, rest) {
-      const gap = d3.tickStep(0, top, small ? 3 : room < 700 ? 4 : 5), last = top * (wide - 18) / room;
+      const gap = d3.tickStep(0, top, small ? 2 : room < 700 ? 4 : 5), last = top * (wide - 18) / room;
       for (let v = 0; v <= last; v += gap) if (!ticks.has(v)) {
         const node = TV.el('div', 'race-tick'); node.append(TV.el('span', '', v ? count(v) : '0')); axis.append(node); ticks.set(v, { node, o: 0 });
       }

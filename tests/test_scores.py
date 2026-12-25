@@ -1,6 +1,6 @@
 import pytest
 
-from tennisvis.pipeline.names import key, repair, slug
+from tennisvis.pipeline.names import key, proper, repair, slug
 from tennisvis.pipeline.scores import parse
 
 
@@ -23,3 +23,10 @@ def test_names_compare_across_spellings():
     assert key("Qinwen Zheng") == key("Zheng Qinwen")
     assert repair("JoÃ£o Fonseca") == "João Fonseca"
     assert slug("Dorothea Lambert-Chambers") == "dorothea-lambert-chambers"
+
+
+def test_spelling():
+    for wrong, ioc, right in (("Lori Mcneil", "USA", "Lori McNeil"), ("Mccartney Kessler", "USA", "McCartney Kessler"), ("Christopher Oconnell", "AUS", "Christopher O'Connell"), ("Akiko Ohara", "JPN", "Akiko Ohara"),
+                              ("William Mcc Martin", "USA", "William Mcc Martin"), ("John McEnroe", "USA", "John McEnroe"), ("Bill Oakley", "GBR", "Bill Oakley"), ("Pat O'Hara Wood", "AUS", "Pat O'Hara Wood")):
+        assert proper(wrong, ioc) == right == proper(right, ioc)
+        assert key(wrong) == key(right)         # so new results still find the player

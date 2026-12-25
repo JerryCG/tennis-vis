@@ -9,8 +9,8 @@ dash.register_page(__name__, path="/", name="Home", title="TennisVis: tennis car
 ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "last 16", "R32": "last 32", "R64": "last 64", "R128": "first round", "BR": "third-place match"}
 
 
-def layout(**_):
-    return page()
+def layout(tour=None, era=None, **_):
+    return page(tour if tour in ui.TOUR_NAMES else "M", era if era == "all" else "open")
 
 
 def top_card(tour, title):
@@ -41,8 +41,8 @@ def champion(r):
         html.Div([dcc.Link(r["name"], href=ui.url("/tournaments", tour=r["tour"], name=r["name"], season=r["start"].year)), html.P(ui.TOUR_NAMES[r["tour"]])], className="home-event")])
 
 
-@queries.cached(keep=1)
-def page():
+@queries.cached(keep=4)
+def page(tour, era):
     meta = live.meta()
     start = {t: queries.slam_titles(t, False)[0]["season"] for t in ui.TOUR_NAMES}
     upsets, latest = queries.biggest_upsets(8), queries.latest_champions(8)
@@ -60,12 +60,12 @@ def page():
                 html.Div([html.H2("A network of Grand Slam champions"),
                           html.P("Champions sit between the Slams they won. Bigger dots and thicker lines mean more titles. Click one, or press play.", className="lede")]),
                 html.Div([
-                    html.Div(dcc.RadioItems(id="net-tour", options=[{"label": v, "value": k} for k, v in ui.TOUR_NAMES.items()], value="M", inline=True, className="switch"), role="group", **{"aria-label": "Tour"}),
-                    html.Div(dcc.RadioItems(id="net-era", options=eras(start["M"]), value="open", inline=True, className="switch"), role="group", **{"aria-label": "Period"}),
+                    html.Div(dcc.RadioItems(id="net-tour", options=[{"label": v, "value": k} for k, v in ui.TOUR_NAMES.items()], value=tour, inline=True, className="switch"), role="group", **{"aria-label": "Tour"}),
+                    html.Div(dcc.RadioItems(id="net-era", options=eras(start[tour]), value=era, inline=True, className="switch"), role="group", **{"aria-label": "Period"}),
                 ], className="home-choice"),
             ], className="home-top"),
             dcc.Store(id="net-urls", data={"urls": urls, "eras": {t: eras(y) for t, y in start.items()}}),
-            ui.live("network", src=urls["Mopen"], height=720, id="network", label="Network of Grand Slam champions and the Slams they won"), wide=True),
+            ui.live("network", src=urls[tour + era], height=720, id="network", label="Network of Grand Slam champions and the Slams they won"), wide=True),
         html.Div([top_card("M", "Men's Top 10"), top_card("W", "Women's Top 10")], className="grid"),
         html.Div([
             ui.card(html.H2("Biggest upsets lately"), html.P("The chance the Elo ratings gave the winner, last four months.", className="note top"), html.Ul([upset(r, flags) for r in sorted(upsets, key=chance)], className="home-list upsets")),
@@ -80,5 +80,10 @@ def eras(first):
     return [{"label": "Open Era", "value": "open"}, {"label": f"Since {first}", "value": "all"}]
 
 
-clientside_callback("(tour, era, d) => [d.urls[tour + era], d.eras[tour]]", Output("network", "data-src"), Output("net-era", "options"),
+clientside_callback(        # the address keeps the choices, so a link or the back button brings them back
+    """(tour, era, d) => {
+        const q = [tour !== 'M' && 'tour=' + tour, era !== 'open' && 'era=' + era].filter(Boolean).join('&');
+        if (location.pathname === '/') TV.note('/' + (q && '?' + q) + location.hash);
+        return [d.urls[tour + era], d.eras[tour]];
+    }""", Output("network", "data-src"), Output("net-era", "options"),
                     Input("net-tour", "value"), Input("net-era", "value"), State("net-urls", "data"), prevent_initial_call=True)

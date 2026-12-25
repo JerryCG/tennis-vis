@@ -107,7 +107,8 @@ def slam_lines(ids, by, tour, count="slams"):
 @queries.cached(keep=40)
 def rank_lines(ids):
     found = queries.players((ids or [])[:theme.MAX_PLAYERS])
-    return compare.rank_lines({p["name"]: queries.rank_history(i) for i, p in found.items()}) if found else theme.empty("Choose at least one player.")
+    fig = compare.rank_lines({p["name"]: queries.rank_history(i) for i, p in found.items()}) if found else theme.empty("Choose at least one player.")
+    return fig.update_layout(height=480)        # as high as its box: when the figure is drawn again Plotly takes the height from here
 
 
 @callback(Output("list-table", "children"), Input("dyn-tour", "value"), Input("list-date", "date"))

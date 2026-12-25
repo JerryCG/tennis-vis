@@ -8,10 +8,12 @@ dash.register_page(__name__, path="/elo", name="Elo", title="Elo ratings: who is
 START = {"M": ["M104925", "M104745", "M103819", "M206173", "M207989"], "W": None}
 SURFACES = ("All", "Hard", "Clay", "Grass")
 TALL = 520      # the height of the career chart
+SINCE = 2025    # the matches that show how good the ratings are
 NEW = 1500      # the rating of a new player, where the bars start
 
 
 def layout(tour=None, surface=None, **_):
+    men, women = (queries.favourites(t, SINCE) for t in "MW")
     return html.Div([
         ui.heading("Elo ratings", "A strength score that moves after every match: beating a strong opponent earns more than beating a weak one. Rankings count results of the past year, while Elo asks how good a player is now."),
         html.Div(ui.filters(ui.tour_switch("elo-tour", tour if tour in START else "M"),
@@ -29,7 +31,7 @@ def layout(tour=None, surface=None, **_):
             html.Section([html.H2("How it works"),
                     html.P(f"Everyone starts at {NEW}. After a match the winner takes points from the loser, and more when the win was unexpected. New players move faster: the largest possible change is 250 / (matches played + 5) to the power 0.4. "
                            "Walkovers, exhibitions and juniors do not count. A separate rating uses only the matches on each surface."),
-                    html.P("On 2025 and 2026 matches the higher-rated player won 64.5% of the time for men and 64.4% for women. The official rankings picked the winner 63.1% and 62.8% of the time. "
+                    html.P(f"In tour matches since {SINCE} between ranked players, the one with the higher rating won {men['elo']:.1f}% of the time for men and {women['elo']:.1f}% for women. The one with the better ranking won {men['rank']:.1f}% and {women['rank']:.1f}%. "
                            "Ratings of different eras are only loosely comparable, because each is measured against the players of its time.")], className="card elo-how"),
         ], className="grid"),
     ], className="stack")

@@ -58,12 +58,12 @@ html[data-theme=day] .pl-slams .win { color: #fff; }
 .pl-rates { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-auto-rows: minmax(48px, 1fr); }
 .pl-rates li { display: grid; grid-template-columns: 138px minmax(0, 1fr) 78px; gap: 12px; align-items: center; font-size: 16px; font-weight: 500; color: var(--ink); }
 .pl-rates li > span:last-child { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
-.pl-rates div { --end: calc(var(--share) * 1cqw); --t: var(--c); container-type: inline-size; position: relative; height: 31px; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--line) 40%, transparent); }
-.pl-rates div[style*="--context"] { --t: var(--muted); }
-html[data-theme=day] .pl-rates div { --t: color-mix(in srgb, var(--c) 66%, var(--ink)); }
+.pl-rates div { --end: calc(var(--share) * 1cqw); container-type: inline-size; position: relative; height: 31px; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--line) 40%, transparent); }
 .pl-rates i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--c); transition: clip-path .9s var(--ease); clip-path: inset(0); }
-.pl-rates b { position: absolute; left: var(--end); top: 50%; translate: clamp(-100% - 8px, (62px - var(--end)) * 999, 8px) -50%; font: 800 19px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--t); -webkit-text-stroke: 5px var(--card); paint-order: stroke fill; transition: opacity .3s .5s; }
-@container (max-width: 110px) { .pl-rates b { left: max(var(--end), 62px); translate: calc(-100% - 8px) -50%; } }
+.pl-rates b { position: absolute; left: var(--end); top: 50%; translate: calc(-100% - 9px) -50%; font: 800 19px/1 var(--display); letter-spacing: .02em; font-variant-numeric: tabular-nums; color: var(--card); transition: opacity .3s .5s; }
+.pl-rates b.low { translate: 8px -50%; color: var(--ink); }     /* beside a short bar */
+@container (max-width: 210px) { .pl-rates b.mid { translate: 8px -50%; color: var(--ink); } }
+.pl-set { white-space: nowrap; }
 .pl-rates.wait i { clip-path: inset(0 100% 0 0); transition: none; } .pl-rates.wait b { opacity: 0; transition: none; }
 .pl-rates li:hover i { filter: brightness(1.1); }
 

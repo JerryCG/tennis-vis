@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+from .. import queries
 from . import moving, theme
 
 SLAMS = {"Australian Open": "ao", "Roland Garros": "rg", "Wimbledon": "wc", "US Open": "us"}      # with the colour token of each
@@ -61,7 +62,7 @@ def win_rates(f, since=None):
     since: the first year with ranking lists, if the career started before it."""
     f = f[f.status != "W/O"]
     cuts = [(s, f.surface == s, c) for s, c in (("Hard", "--s7"), ("Clay", "--s2"), ("Grass", "--s8"), ("Carpet", "--context"))]
-    cuts += [("Grand Slams", f.tier == "G", "--s1"), ("Finals", f["round"] == "F", "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
+    cuts += [("Grand Slams", f.tier == "G", "--s1"), ("Finals", queries.finals(f), "--s1"), (f"Top 10 since {since}" if since else "Against the Top 10", f.opp_rank.fillna(9999) <= 10, "--s1"),
              ("Deciding sets", (f.sets + f.opp_sets == f.best_of).fillna(False) & (f.status == ""), "--s1")]
     return [(name, 100 * float(g.won.mean()), f"{int(g.won.sum()):,}-{int((~g.won).sum()):,}", color) for name, keep, color in cuts if len(g := f[keep])]
 

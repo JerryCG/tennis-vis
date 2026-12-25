@@ -1,7 +1,7 @@
 """Data for the moving charts, as JSON at /feed/<name>.
 
 A page registers a function with @feed("name") and shows the chart with ui.live("kind", feeds.url("name", tour="M")).
-The address contains the data version, so browsers may keep an answer until new results arrive.
+The address contains the versions of the data and of the site, so browsers may keep an answer until either changes.
 """
 
 import datetime as dt
@@ -9,7 +9,7 @@ import json
 
 from flask import Response, request
 
-from . import db, queries
+from . import __version__, db, queries
 
 _feeds = {}
 
@@ -33,10 +33,14 @@ def feed(name):
     return wrap
 
 
+def version():
+    return f"{db.current().version}:{__version__}"
+
+
 def url(name, **args):
     from urllib.parse import urlencode
     args = {k: v for k, v in args.items() if v not in (None, "")}
-    return f"/feed/{name}?" + urlencode({**args, "v": db.current().version})
+    return f"/feed/{name}?" + urlencode({**args, "v": version()})
 
 
 def one_of(value, allowed, what="value"):
@@ -56,7 +60,7 @@ def register(server):
             body = _feeds[name](**args)
         except (TypeError, ValueError):
             return Response('{"error":"unknown request"}', 400, mimetype="application/json")
-        keep = "public, max-age=31536000, immutable" if fixed == db.current().version else "public, max-age=300"
+        keep = "public, max-age=31536000, immutable" if fixed == version() else "public, max-age=300"
         return Response(body, mimetype="application/json", headers={"Cache-Control": keep})
 
 

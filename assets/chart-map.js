@@ -595,7 +595,7 @@
 
     return {
       update(raw) {
-        if (tl) tl.pause(); cancelAnimationFrame(snap); snap = 0;
+        const going = tl && tl.playing; if (tl) tl.pause(); cancelAnimationFrame(snap); snap = 0;
         const before = d ? d.lists[near].date : el.dataset.date; d = prepare(raw); settings.clear(); live.clear(); d.players.forEach(p => { p.a = p.r = p.la = 0; p.named = false; }); now.data = d; now.focus = null; now.map = api;
         d.countries.forEach(o => { o.v = o.dim = undefined; o.dot = null; }); fits.clear(); if (world) join();
         let to = d.last;
@@ -605,6 +605,7 @@
         if (!tl) { tl = TV.timeline(foot, { ...more, pace: 2.5, span: 4, key: 'map', name: 'Date of the ranking', onTime }); foot.prepend(tl.el); tl.el.querySelector('.tv-rail').addEventListener('pointerup', () => { if (!tl.playing) rest(); }); tl.set(to); }
         else tl.reset(more, to);
         setMode(); placeOld = landOld = true; legend.was = null; legend(); want();
+        if (going && to < d.last) tl.play();        // the other tour goes on from the same date
       },
       resize: size,
       session() { colours(); legend.was = null; legend(); landOld = placeOld = true; want(); },

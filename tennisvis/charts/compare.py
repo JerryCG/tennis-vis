@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from .. import metrics
+from .. import metrics, queries
 from . import theme
 from .density import above, kde
 from .lines import short_names
@@ -339,7 +339,7 @@ def win_rate(frames, by="surface", finals=False, colors=None, small=False):
         note = note.replace("Matches", "Finals")
     cells, whole = {}, {}
     for name, f in frames.items():
-        f = f[["won", "tier", "event", "round", "surface"]][(f.status != "W/O") & ((f["round"] == "F") if finals else True)]
+        f = f[["won", "tier", "event", "round", "surface"]][(f.status != "W/O") & (queries.finals(f) if finals else True)]
         parts = [p(f).won for p in pickers]
         cells[name] = [(int(w.sum()), len(w)) for w in parts]
         whole[name] = (sum(w for w, _ in cells[name]), sum(n for _, n in cells[name])) if by in ("round", "slam") else (int(f.won.sum()), len(f))
@@ -415,9 +415,9 @@ BREAKS = {
 def break_points(frames, kind="saved", colors=None, small=False):
     colors = colors or theme.player_colors(list(frames))
     note, count = BREAKS[kind]
-    cuts = {"All": lambda f: f, "Slams": lambda f: f[f.tier == "G"], "Finals": lambda f: f[f["round"] == "F"],
+    cuts = {"All": lambda f: f, "Slams": lambda f: f[f.tier == "G"], "Finals": lambda f: f[queries.finals(f)],
             "Hard": lambda f: f[f.surface == "Hard"], "Clay": lambda f: f[f.surface == "Clay"], "Grass": lambda f: f[f.surface == "Grass"]}
-    keep = ["tier", "round", "surface", "svpt", "opp_svpt", "bp_faced", "bp_saved", "opp_bp_faced", "opp_bp_saved"]
+    keep = ["tier", "round", "counts", "surface", "svpt", "opp_svpt", "bp_faced", "bp_saved", "opp_bp_faced", "opp_bp_saved"]
     whole, cover = frames, coverage(frames)
     frames = {n: f[keep][f.svpt.fillna(0) > 0] for n, f in frames.items()}
     cells = {n: [tuple(map(int, count(cut(f)))) for cut in cuts.values()] for n, f in frames.items()}

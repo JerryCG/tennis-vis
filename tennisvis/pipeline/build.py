@@ -20,7 +20,7 @@ import pyarrow as pa
 from ..config import BASE, LIVE, RAW, RECENT_FROM
 from ..countries import to_ioc
 from . import archive, common, derive, legacy, ranks, tiers, tml
-from .names import repair
+from .names import proper, repair
 
 TABLES = ["apps", "events", "seasons", "ratings", "players", "estimates"]
 WORK = RAW / "_work"
@@ -64,6 +64,7 @@ def _people(con, tour):
     rows = con.execute("select player_id, name, ioc from people").fetchall()
     fixes = {i: (n, c) for i, n, c in con.execute(f"select tour||player_id, name, ioc from {common.read(common.MAPS / 'player_fixes.csv')}").fetchall()}
     clean = [(i, fixes.get(i, ("", ""))[0] or repair(n).replace(" Ii", " II").strip(), to_ioc(fixes.get(i, ("", ""))[1] or c)) for i, n, c in rows]
+    clean = [(i, proper(n, c), c) for i, n, c in clean]
     con.register("clean", pa.table({"id": [c[0] for c in clean], "name": [c[1] for c in clean], "ioc": pa.array([c[2] for c in clean], pa.string())}))
     con.execute("update people p set name=c.name, ioc=c.ioc from clean c where c.id=p.player_id")
     con.unregister("clean")

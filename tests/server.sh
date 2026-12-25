@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start the site as Render does, in 512 MB, and visit every page. Linux only (needs systemd).
 # With EXPECT_REFRESH=1 it also waits for the background update to put new data live.
+# With TENNISVIS_RENEW=<MB> it also makes sure that the worker is replaced when it gets that large.
 set -euo pipefail
 export PORT=10000
 cleanup() { sudo systemctl stop tennisvis-test.service >/dev/null 2>&1 || true; }
@@ -8,7 +9,7 @@ trap cleanup EXIT
 
 sudo systemd-run --unit tennisvis-test --collect --uid "$(id -u)" --working-directory "$PWD" \
   -p MemoryMax=512M -p MemorySwapMax=0 -p MemoryAccounting=yes \
-  -E PATH="$PATH" -E PORT="$PORT" -E LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" -E TENNISVIS_OFFLINE="${TENNISVIS_OFFLINE:-0}" \
+  -E PATH="$PATH" -E PORT="$PORT" -E TENNISVIS_RENEW="${TENNISVIS_RENEW:-400}" -E LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" -E TENNISVIS_OFFLINE="${TENNISVIS_OFFLINE:-0}" \
   "$(command -v gunicorn)" --preload app:server
 
 fail() { echo "FAILED: $1"; sudo journalctl -u tennisvis-test --no-pager | tail -60; exit 1; }
@@ -31,5 +32,11 @@ fi
 
 python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"
 memory
+python tests/visit.py "http://localhost:$PORT" --many 1000 || fail "a page did not answer on a busy day"
+memory
+sudo journalctl -u tennisvis-test --no-pager | grep -i "renewing the worker" || echo "the worker was never renewed"
+if [ -n "${TENNISVIS_RENEW:-}" ]; then
+  sudo journalctl -u tennisvis-test --no-pager | grep -qi "renewing the worker" || fail "the worker was not renewed at $TENNISVIS_RENEW MB"
+fi
 sudo journalctl -u tennisvis-test --no-pager | grep -iE "traceback|out of memory|killed|SIGKILL" && fail "errors in the server log"
 echo "PASS"

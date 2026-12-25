@@ -18,7 +18,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Test a running site | `uv run python tests/visit.py http://127.0.0.1:8050` |
 | After changing dependencies | `uv lock`, then `uv export --locked --no-dev --no-hashes -q -o requirements.txt` |
 
-`TENNISVIS_OFFLINE=1` turns the background update off.
+`TENNISVIS_OFFLINE=1` turns the background update off. On the server the worker is replaced when it uses more than 400 MB (`TENNISVIS_RENEW`, see `gunicorn.conf.py`).
 
 ## When something breaks
 

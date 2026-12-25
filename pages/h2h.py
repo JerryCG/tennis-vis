@@ -186,7 +186,7 @@ def page(a, b, asked):
     cards, listed = [], 0
     if n:
         cuts = [(s, real[real.surface == s], {"surface": s}) for s in ("Hard", "Clay", "Grass", "Carpet")]
-        cuts += [("Grand Slams", real[real.tier == "G"], {"event": "GS"}), ("Finals", real[real["round"] == "F"], {"round": "F"}), ("Went the distance", real[(real.sets + real.opp_sets) == real.best_of], None)]
+        cuts += [("Grand Slams", real[real.tier == "G"], {"event": "GS"}), ("Finals", real[queries.finals(real)], {"round": "F"}), ("Went the distance", real[(real.sets + real.opp_sets) == real.best_of], None)]
         rows = [balance(label, int(g.won.sum()), int((~g.won).sum()), href=ui.url("/records", player=a, opponent=b, **more) if more else None) for label, g, more in cuts if len(g)]
         listed = min(max(0, 7 - len(rows)), len(f)) if len(rows) < 5 else 0       # room for the matches themselves
         more = [html.H3("Latest meetings" if listed < len(f) else "The meetings"), short_list(f.tail(listed), na, nb)] if listed else []

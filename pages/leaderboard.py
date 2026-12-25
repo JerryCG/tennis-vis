@@ -12,7 +12,7 @@ SURFACES = ("Hard", "Clay", "Grass", "Carpet")
 LEVELS = {"slams": moving.LEVELS["G"], "masters": moving.LEVELS["M"], "finals": moving.LEVELS["F"], "olympics": moving.LEVELS["O"]}
 SLAMS = (("ao", "Australian Open"), ("rg", "Roland Garros"), ("wc", "Wimbledon"), ("us", "US Open"))
 # The statistics in the order of the menu, each with its colour.
-KINDS = {"wins": 1, "win_pct": 4, "slam_wins": 2, "top10": 5, "finals": 3, "deciders": 6, "breakers": 8, "aces": 7, "ace_pct": 7, "hold": 7, "break": 6, "hours": 1}
+KINDS = {"wins": 1, "win_pct": 4, "slam_wins": 2, "top10": 5, "titles": 1, "finals": 3, "deciders": 6, "breakers": 8, "aces": 7, "ace_pct": 7, "hold": 7, "break": 6, "hours": 1}
 COUNTED = {"sum(deciders)": "deciding sets", "sum(breakers+opp_breakers)": "tie-breaks", "sum(served)": "matches with statistics"}
 SHARES = ("win_pct", "deciders", "breakers", "hold")      # a full bar is 100%
 ENOUGH = (300, 200, 100, 50, 20, 10)

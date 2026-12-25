@@ -124,7 +124,8 @@ def sentence(pid, opponent, surface, event, round_, result, streak, start, end, 
     if start and end and str(start)[5:10] == "01-01" and str(end)[:10] == f"{str(start)[:4]}-12-31":
         parts.append(f"in {str(start)[:4]}")
     elif start or end:
-        parts.append(f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}")
+        one = event and start and end and str(start)[:4] == str(end)[:4] and (ui.as_date(end) - ui.as_date(start)).days < 21       # one tournament
+        parts.append(f"in {str(start)[:4]}" if one else f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}")
     return " ".join(parts) + (", all levels" if level == "all" else "")
 
 

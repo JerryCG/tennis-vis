@@ -262,19 +262,20 @@ def test_season_links_open_the_matches_of_the_season():
     days = page("player").days
     f = queries.career(MEN[0])
     g = f[(f.season == 2019) & f.tier.isin(queries.TOUR)]
-    won = queries.records(MEN[0], **days(g)).query("status != 'W/O'").won
+    won = queries.records(MEN[0], **days((g.day.min(), g.day.max()))).query("status != 'W/O'").won
     assert (int(won.sum()), int((~won).sum())) == (57, 11)
     f = queries.career("W200144")
     g = f[(f.season == 1973) & (f.event == "Australian Open")]
-    assert len(g) == len(queries.records("W200144", event="Australian Open", **days(g))) == 5
+    assert len(g) == len(queries.records("W200144", event="Australian Open", **days((g.day.min(), g.day.max())))) == 5
 
 
 def test_rivals_of_one_tour():
     assert page("h2h").pair(MEN[0], WOMEN[0]) == (MEN[0], MEN[1])
-    evert, navratilova, graf, seles = (queries.player(p) for p in ("W200259", "W200293", "W200414", "W200404"))
+    evert, navratilova, graf, seles = (queries.player(p) for p in ("W200259", "W200293", "W200414", "W200652"))
     rows, note = page("h2h").tale(evert, navratilova)
     assert "1987" in note and not any("ranking" in r[0].lower() or "No. 1" in r[0] for r in rows)
-    assert any(r[0] == "Weeks at No. 1" for r in page("h2h").tale(graf, seles)[0])
+    weeks = next(r for r in page("h2h").tale(graf, seles)[0] if r[0] == "Weeks at No. 1")
+    assert (weeks[1], weeks[2]) == ("377", "178")
 
 
 def test_draws_of_every_group_stage():
@@ -298,4 +299,54 @@ def test_old_players_are_not_judged_by_a_few_late_matches():
 
 def test_records_say_why_there_is_nothing():
     words = " ".join(texts(page("records").summary(queries.records("W213476"), ("W213476", *[None] * 8, "tour"))))
-    assert "Remove one" not in words
+    assert "No matches of Yanchong Chen are in the data." in words and "Remove one" not in words
+
+
+@pytest.mark.parametrize("pid", ["W250000", "M100028", "W230384"])
+def test_opponents_without_a_country(pid):
+    """A missing country is nan in a frame, and nan counts as true."""
+    with site.server.test_request_context("/"):
+        assert page("records").search(0, "lite", pid, *[None] * 8, "tour") is not None
+
+
+def test_finals_are_finals():
+    """The last round of a team event is not a final of its own, so finals agree with titles and with the leaderboard."""
+    for tour, pid in (("M", MEN[1]), ("W", "W216347"), ("M", "M104925"), ("W", "W200414")):
+        f = queries.career(pid)
+        played = f[f.tier.isin(queries.TOUR) & queries.finals(f)]
+        board = {r["player_id"]: r["value"] for r in queries.leaders("finals", tour, 1877, 2100, None, 0, 400)}
+        titles = {r["player_id"]: r["value"] for r in queries.leaders("titles", tour, 1877, 2100, None, 0, 400)}
+        assert len(played) == board[pid] and played.won.sum() == titles[pid] == len(queries.titles_of(pid))
+        assert set(queries.records(pid, round_="F").index) == set(played.index)
+    clay = queries.leaders("titles", "M", 1968, 2100, "Clay", 0, 3, True)
+    assert [r["name"] for r in clay] == ["Rafael Nadal", "Guillermo Vilas", "Thomas Muster"] and clay[0]["value"] >= 63
+
+
+def test_names_with_apostrophes_are_found():
+    for typed in ("christopher o'connell", "o’connell", "oconnell", "O`Connell"):
+        assert "Christopher O'Connell" in [r["name"] for r in queries.search(typed)]
+    assert queries.search("mcenroe")[0]["name"] == "John McEnroe" and queries.search("auger-aliassime")
+
+
+@pytest.mark.parametrize("address", ["/h2h?a=M104745&a=M103819&b=M104925", "/records?player=M104745&player=M103819", "/leaderboard?tour=W&tour=M", "/tournaments?name=Wimbledon&name=Rome",
+                                     "/stats?players=M104925&surface=Hard&surface=Clay", "/ds?tour=W&tour=M&x2=ace&x2=df", "/?tour=W&tour=M"])
+def test_an_address_that_names_something_twice(address):
+    path, search = address.split("?")
+    outputs = [{"id": "_pages_content", "property": "children"}, {"id": "_pages_store", "property": "data"}]
+    body = {"output": ".._pages_content.children..._pages_store.data..", "outputs": outputs, "changedPropIds": ["_pages_location.pathname"], "state": [],
+            "inputs": [{"id": "_pages_location", "property": "pathname", "value": path}, {"id": "_pages_location", "property": "search", "value": "?" + search}]}
+    assert site.server.test_client().post("/_dash-update-component", json=body).status_code == 200
+
+
+def test_ds_reads_its_address():
+    with site.server.test_request_context("/"):
+        found = {getattr(x, "id", None): x for x in page("ds").layout(tour="W", min="200", y="log_rank", x="height", y2="titles", x2="ace,df,nonsense", show="W216347,M104925")._traverse()}
+        assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x", "y2", "x2", "show")] == ["W", 200, "log_rank", "height", "titles", ["ace", "df"], ["W216347"]]
+        found = {getattr(x, "id", None): x for x in page("ds").layout(tour="X", min="7", y="?", x2="none")._traverse()}
+        assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x2")] == ["M", 100, "win_pct", []]
+
+
+def test_elo_page_tells_the_truth():
+    for tour in "MW":
+        r = queries.favourites(tour, 2025)
+        assert r["n"] > 2000 and 70 > r["elo"] > r["rank"] > 60

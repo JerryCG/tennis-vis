@@ -6,7 +6,7 @@ from urllib.parse import urlencode
 
 import dash
 import pandas as pd
-from dash import ALL, MATCH, Input, Output, State, callback, dcc, html
+from dash import ALL, MATCH, Input, Output, State, callback, clientside_callback, dcc, html
 
 from . import feeds, queries
 from .charts import theme
@@ -90,7 +90,8 @@ def pack(data):
 
 
 def flag(ioc):
-    """A small round flag, named for screen readers."""
+    """A small round flag, named for screen readers. An unknown country may be None or, from a frame, nan."""
+    ioc = ioc if isinstance(ioc, str) else None
     return html.Img(src=f"/assets/flags/{ioc if ioc and len(ioc) == 3 else 'none'}.svg", alt=flag_name(ioc), title=flag_name(ioc), className="flag", width=20, height=20)
 
 
@@ -205,6 +206,11 @@ def _search(typed, value, options):
     ids = {r["player_id"] for r in found}
     kept = [r for i, r in queries.players(chosen).items() if i not in ids]
     return fixed + _options(kept) + _options(found, typed)
+
+
+clientside_callback(        # a chart has eight colours: a ninth player is not taken
+    f"v => Array.isArray(v) && v.length > {theme.MAX_PLAYERS} ? v.slice(0, {theme.MAX_PLAYERS}) : dash_clientside.no_update",
+    Output({"type": "player", "name": MATCH, "tour": MATCH}, "value"), Input({"type": "player", "name": MATCH, "tour": MATCH}, "value"), prevent_initial_call=True)
 
 
 def flag_name(ioc):

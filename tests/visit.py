@@ -1,9 +1,11 @@
 """Ask a running site for every page and moving chart the way browsers do, eight visitors at a time.
 
-Usage: python tests/visit.py http://localhost:10000
+Usage: python tests/visit.py http://localhost:10000 [--many 1000]
+With --many it asks for that many different pages as well, so that no cache helps, as on a busy day.
 """
 
 import json
+import random
 import sys
 import time
 import urllib.request
@@ -37,17 +39,35 @@ def visit(page):
     return time.time() - start
 
 
+def different(count):
+    """Pages of players found by searching for pairs of letters, in an order that is the same every time."""
+    pick, players = random.Random(1), {}
+    for text in ("an", "er", "in", "ov", "el", "ar", "is", "on", "ra", "le", "ka", "mi", "jo", "da", "st", "th", "la", "ro", "ne", "ma", "ch", "al", "be", "so", "ti", "gu"):
+        with urllib.request.urlopen(f"{URL}/feed/search?q={text}", timeout=60) as answer:
+            players |= {p["id"]: p for p in json.load(answer)}
+    ids = {t: [i for i in players if i[0] == t] for t in "MW"}
+    out = []
+    while len(out) < count:
+        t = pick.choice("MW")
+        a, b, c = pick.sample(ids[t], 3)
+        first = pick.randint(1968, 2015)
+        out += [(f"/player/{a}", ""), ("/h2h", f"?a={a}&b={b}"), ("/records", f"?player={c}"), ("/stats", f"?players={a},{b},{c}"), (f"/feed/lines?tour={t}&players={a},{b},{c}&count=all", ""),
+                ("/leaderboard", f"?tour={t}&years={first}-{first + 9}"), ("/tournaments", f"?tour={t}&name=Wimbledon&season={first}"), (f"/feed/search?q={players[a]['name'].split()[-1]}", "")]
+    return out[:count]
+
+
 def main():
     urllib.request.urlopen(URL, timeout=60).read()
     bad, took = [], []
+    asked = (PAGES + FEEDS) * 3 + (different(int(sys.argv[3])) if "--many" in sys.argv else [])
     with ThreadPoolExecutor(8) as pool:
-        for page, job in [(p, pool.submit(visit, p)) for p in (PAGES + FEEDS) * 3]:
+        for page, job in [(p, pool.submit(visit, p)) for p in asked]:
             try:
-                took.append(job.result())
+                took.append((job.result(), "".join(page)))
             except Exception as error:
                 bad.append(f"{page}: {error}")
     took.sort()
-    print(f"{len(took)} of {len(PAGES + FEEDS) * 3} pages and charts answered, median {took[len(took) // 2]:.2f} s, slowest {took[-1]:.2f} s" if took else "nothing answered")
+    print(f"{len(took)} of {len(asked)} pages and charts answered, median {took[len(took) // 2][0]:.2f} s, slowest " + ", ".join(f"{t:.2f} s {p}" for t, p in took[:-4:-1]) if took else "nothing answered")
     print(*bad[:10], sep="\n")
     return bool(bad)
 

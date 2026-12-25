@@ -22,6 +22,8 @@ MEASURES = {
     "height": ("Height (cm)", None, 10), "matches": ("Matches", None, 100), "titles": ("Titles", None, 10), "elo_peak": ("Best Elo rating", None, 100), "log_rank": ("Best ranking (log)", None, math.log(2)),
 }
 FEATURES = {k: v[0] for k, v in MEASURES.items()}
+LEAST = ("50", "100", "200", "300")       # matches with statistics
+TOGETHER = ["ace", "df", "first_in", "second_won", "return_won"]
 RANKS = [1, 2, 3, 5, 10, 20, 50, 100, 200]
 GRAPH = {"displayModeBar": False, "responsive": True}
 WARNING = "These are associations across players, not effects: players who serve better also differ in other ways. Each player counts once, whatever the length of the career."
@@ -71,30 +73,45 @@ def section(*children):
     return html.Section(children, className="card ds-card")
 
 
-def layout(**_):
+def layout(**given):
+    """The address may hold the choices. Anything unknown in it is left out."""
+    def known(key, options, usual):
+        return given.get(key) if given.get(key) in options else usual
+    tour, least = known("tour", ui.TOUR_NAMES, "M"), int(known("min", LEAST, "100"))
+    together = [k for k in given["x2"].split(",") if k in FEATURES] if given.get("x2") else TOGETHER
+    options, shown = who(tour, least, (given.get("show") or "").split(","))
+
     def pickers(*fields):
         return html.Div(fields, className="filters")
     return html.Div([
         ui.heading("DSTennis", "What goes with winning? Simple regressions across players, one dot for each."),
         dcc.Store(id="ds-small"), html.Div(id="ds-go", hidden=True),
-        ui.card(ui.filters(ui.tour_switch("ds-tour"), html.Div([html.Div("At least this many matches with statistics", className="label"), switch("ds-min", {n: str(n) for n in (50, 100, 200, 300)}, 100)], className="field auto"),
-                           ui.field("Point out players", dcc.Dropdown(id="ds-show", options=[], multi=True, placeholder="Type a name"), "wide"))),
+        ui.card(ui.filters(ui.tour_switch("ds-tour", tour), html.Div([html.Div("At least this many matches with statistics", className="label"), switch("ds-min", {int(n): n for n in LEAST}, least)], className="field auto"),
+                           ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name"), "wide"))),
         section(html.H2("One factor"), html.P("Each dot is one player over a whole career. The line is what is usual for that value: dots far above it did better than the factor says.", className="note top"),
-                pickers(ui.field("Explain", measure("ds-y", "win_pct")), ui.field("With", measure("ds-x", "dominance"))),
+                pickers(ui.field("Explain", measure("ds-y", known("y", FEATURES, "win_pct"))), ui.field("With", measure("ds-x", known("x", FEATURES, "dominance")))),
                 html.P(id="ds-one-says", className="ds-says"),
                 html.Div([html.Div([html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champions"]), html.Span([html.I(className="ds-key"), "Other players"]),
                                               html.Span([html.I(className="ds-key fitted"), "Fitted line with its 95% band"])], className="tv-key"),
                                     dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), html.P(id="ds-one-note", className="note")], className="ds-plot"),
                           html.Div(id="ds-gaps", className="ds-gaps")], className="ds-one")),
         section(html.H2("Several factors together"), html.P("Many of these go together: good servers win more tie-breaks too. This model compares players who are alike in all the other chosen factors, so each one gets only its own part.", className="note top"),
-                pickers(ui.field("Explain", measure("ds-y2", "win_pct"), "ds-explain"),
-                        html.Div([html.Div("With", className="label"), dcc.Checklist(id="ds-x2", options=[{"label": v.removesuffix(" (%)"), "value": k} for k, v in FEATURES.items()], value=["ace", "df", "first_in", "second_won", "return_won"], className="ds-pills")], className="field wide")),
+                pickers(ui.field("Explain", measure("ds-y2", known("y2", FEATURES, "win_pct")), "ds-explain"),
+                        html.Div([html.Div("With", className="label"), dcc.Checklist(id="ds-x2", options=[{"label": v.removesuffix(" (%)"), "value": k} for k, v in FEATURES.items()], value=together, className="ds-pills")], className="field wide")),
                 html.P(id="ds-many-says", className="ds-says"),
                 dcc.Graph(id="ds-many", figure=theme.empty("Loading…", height=400), config=GRAPH, style={"height": "400px"}), html.P(id="ds-many-note", className="note"), html.Div(id="ds-many-table")),
         html.P(WARNING, className="note ds-warning"),
     ], className="stack", id="ds-page", **{"data-small": "ds-small"})
 
 
+clientside_callback(        # the address keeps the choices, so a link or the back button brings them back
+    """(tour, least, y, x, y2, x2, show) => {
+        if (location.pathname !== '/ds') return;
+        const q = new URLSearchParams(), all = list => [...(list || [])].sort().join(',');
+        const given = { tour: [tour, 'M'], min: [least, 100], y: [y, 'win_pct'], x: [x, 'dominance'], y2: [y2, 'win_pct'], x2: [all(x2) || 'none', '""" + ",".join(sorted(TOGETHER)) + """'], show: [(show || []).join(','), ''] };
+        for (const [k, [v, usual]] of Object.entries(given)) if (String(v) !== String(usual)) q.set(k, v);
+        TV.note('/ds' + (q.size ? '?' + String(q).replaceAll('%2C', ',') : ''));
+    }""", *[Input(f"ds-{k}", "value") for k in ("tour", "min", "y", "x", "y2", "x2", "show")], prevent_initial_call=True)
 clientside_callback("() => TV.small()", Output("ds-small", "data"), Input("ds-page", "id"))       # and data-small tells it later changes
 # A click on a dot opens the player. Not on touch screens, where a tap shows the numbers.
 clientside_callback("""click => { const id = click && click.points[0].id; if (id && matchMedia('(hover: hover)').matches) TV.go('/player/' + id); return ''; }""",
@@ -214,6 +231,8 @@ def one(tour, least, y, x, shown=None, small=False):
         return theme.empty("Choose two different measures.", height=height), box, "", "", None
     b, se, r2, v = fit
     f = f.assign(usual=b[0] + b[1] * f[x].astype(float))
+    if y == "log_rank":
+        f["usual"] = f.usual.clip(lower=0)      # nobody is better than No. 1
     f["gap"] = f[y] - f.usual
     first = set(f.player_id) & set((shown or ())[:theme.MAX_PLAYERS])
 

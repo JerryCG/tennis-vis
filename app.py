@@ -1,5 +1,6 @@
 """TennisVis. Run `python app.py` and open http://127.0.0.1:8050/ in your browser."""
 
+from functools import wraps
 from urllib.parse import quote
 
 import dash
@@ -19,6 +20,19 @@ app = Dash(__name__, use_pages=True, title="TennisVis", update_title=None, compr
     {"name": "description", "content": "Tennis careers, rankings, records and ratings of the men's and women's tours since 1877, in interactive charts."},
 ])
 server = app.server
+
+
+def once(layout):
+    """An address can name something twice (?tour=M&tour=W), and Dash then passes a list. Pages expect one value: the first."""
+    @wraps(layout)
+    def with_single_values(**given):
+        return layout(**{k: v[0] if isinstance(v, list) else v for k, v in given.items()})
+    return with_single_values
+
+
+for page in dash.page_registry.values():
+    if callable(page["layout"]):
+        page["layout"] = once(page["layout"])
 server.config["SEND_FILE_MAX_AGE_DEFAULT"] = 7 * 86400     # flags, fonts and the map; scripts and styles carry their own version
 feeds.register(server)
 

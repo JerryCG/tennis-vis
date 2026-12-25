@@ -48,3 +48,4 @@ jobs:
       - run: bash tests/server.sh
         env:
           TENNISVIS_OFFLINE: "1"
+          TENNISVIS_RENEW: "260"

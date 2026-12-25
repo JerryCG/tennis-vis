@@ -54,7 +54,7 @@ def notes(tour, lists):
 @feed("race")
 def race(tour="M"):
     """Players once, then each list as [days since the start, [player, points, player, points, ...]]."""
-    lists, who = queries.race_weeks(one_of(tour, "MW", "tour"))
+    lists, who = queries.race_weeks(one_of(tour, ("M", "W"), "tour"))
     place = {p: i for i, p in enumerate(who)}
     start = lists[0]["date"]
     lands = [[who[p]["ioc"] for p in r["ids"][:10] if who[p]["ioc"]] for r in lists]

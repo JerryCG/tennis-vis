@@ -60,13 +60,16 @@ def _marks(values):
 
 # ---- players ----
 
+_TYPED = str.maketrans({"-": " ", "'": "", "’": "", "‘": "", "`": "", "´": ""})
+
+
 @cached
 def search(text="", tour=None, limit=40):
     """Players whose name contains every typed word. Accents do not matter. First those with a name that begins with each word, the best known on top,
     where a whole name counts ten times: "wu" finds Yibing Wu before Bart Wuyts, and "will" still finds Serena Williams before a Will nobody knows."""
-    words = text.replace("-", " ").split() or [""]
+    words = text.translate(_TYPED).split() or [""]
     has = ["contains(n, strip_accents(lower(?)))" for _ in words]
-    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season, dob from (select *, ' ' || strip_accents(lower(replace(name,'-',' '))) || ' ' n from players)
+    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season, dob from (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players)
         where {" and ".join([*has, "(?::text is null or tour=?)"])}
         order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name limit ?""",
                    *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
@@ -100,7 +103,7 @@ def rank_history(pid):
 @cached(keep=12)       # the largest results, up to a few MB each
 def career(pid):
     """Every match of one player with opponent and event, oldest first."""
-    f = db.frame("""select a.*, e.name event, e.full_name, e.label, e.indoor, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand
+    f = db.frame("""select a.*, e.name event, e.full_name, e.label, e.indoor, coalesce(e.counts and (a.round<>'F' or a.player_id in (champion_id, finalist_id) and a.opp_id in (champion_id, finalist_id)), false) counts, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand
         from apps a left join events e using(event_id) left join players o on o.player_id=a.opp_id
         where a.player_id=? order by a.start, a.round_no, a.match_num""", pid)
     f["day"] = f.played.fillna(f.start)
@@ -166,6 +169,7 @@ BOARDS = {
     "win_pct": ("Win percentage", "100.0*sum(wins)/sum(wins+losses)", "{:.1f}%", "sum(wins+losses)"),
     "top10": ("Wins over Top 10 players", "sum(top10_wins)", "{:,.0f}", None),
     "slam_wins": ("Grand Slam match wins", "sum(wins) filter(tier='G')", "{:,.0f}", None),
+    "titles": ("Titles", "sum(titles)", "{:,.0f}", None),
     "finals": ("Finals played", "sum(finals)", "{:,.0f}", None),
     "deciders": ("Deciding sets won", "100.0*sum(deciders_won)/sum(deciders)", "{:.1f}%", "sum(deciders)"),
     "breakers": ("Tie-breaks won", "100.0*sum(breakers)/sum(breakers+opp_breakers)", "{:.1f}%", "sum(breakers+opp_breakers)"),
@@ -193,6 +197,13 @@ def elo_now(tour, surface="All", limit=100, days=365):
 def elo_peaks(tour, surface="All", limit=25):
     return db.rows("""select r.player_id, p.name, r.peak, r.peak_date from ratings r join players p using(player_id)
         where p.tour=? and r.surface=? and r.peak is not null order by r.peak desc limit ?""", tour, surface, limit)
+
+
+@cached
+def favourites(tour, since):
+    """How often the higher rated and the higher ranked player won, over the same tour matches: those where both players were ranked."""
+    return db.rows(f"""select count(*) n, 100 * avg((elo>opp_elo)::int) filter(elo<>opp_elo) elo, 100 * avg((rank<opp_rank)::int) filter(rank<>opp_rank) rank
+        from apps where won and player_id like ? and season>=? and tier in {TOUR} and status<>'W/O' and elo is not null and opp_elo is not null and rank is not null and opp_rank is not null""", tour + "%", since)[0]
 
 
 def elo_chance(mine, theirs, tour, best_of=3):
@@ -275,7 +286,7 @@ def records(pid, opponent=None, surface=None, event=None, round_=None, result=No
     elif event:
         f = f[f.event == event]
     if round_:
-        f = f[f["round"] == round_]
+        f = f[finals(f) if round_ == "F" and not event else f["round"] == round_]
     if result:
         f = f[f.won == result.lower().endswith("win")]
         if result.startswith("Tie-break"):       # decided in a tie-break
@@ -289,6 +300,11 @@ def records(pid, opponent=None, surface=None, event=None, round_=None, result=No
         best = max(sizes[sizes == sizes.max()].index)       # the most recent of the longest runs
         f = f.loc[run.index[run == best]]
     return f.iloc[::-1]
+
+
+def finals(f):
+    """Which rows of a career are finals with a title at stake. The last round of a team event has several matches, and none is a final of its own."""
+    return (f["round"] == "F") & (f.counts | ~f.tier.isin(TOUR))
 
 
 # ---- regressions ----
@@ -366,7 +382,7 @@ _SERVES = """(select player_id, season, coalesce(surface,'?') surface, tier, won
     from apps where sv_games>0 and opp_sv_games>0 and bp_faced is not null and opp_bp_faced is not null and status<>'W/O')"""
 # The totals by season, with 1968 counted again from 22 April. There were no ranking lists and no statistics yet.
 _OPEN = f"""(select * from seasons where season<>1968 union all by name
-    select player_id, a.season, coalesce(a.surface,'?') surface, a.tier, (won and a.status<>'W/O')::int wins, (not won and a.status<>'W/O')::int losses, (round='F' and counts and player_id in (champion_id, finalist_id))::int finals,
+    select player_id, a.season, coalesce(a.surface,'?') surface, a.tier, (won and a.status<>'W/O')::int wins, (not won and a.status<>'W/O')::int losses, (round='F' and counts and player_id in (champion_id, finalist_id))::int finals, (round='F' and counts and player_id=champion_id)::int titles,
       (a.status='' and best_of>1 and sets+opp_sets=best_of)::int deciders, (won and a.status='' and best_of>1 and sets+opp_sets=best_of)::int deciders_won, breakers, opp_breakers
     from apps a join events e using(event_id) where a.season=1968 and a.start>=date '{OPEN_ERA}')"""
 

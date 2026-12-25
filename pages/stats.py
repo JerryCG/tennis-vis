@@ -6,6 +6,7 @@ from dash import ALL, Input, Output, State, callback, clientside_callback, ctx, 
 
 from tennisvis import metrics, queries, ui
 from tennisvis.charts import compare, theme
+from tennisvis.charts.lines import short_names
 
 dash.register_page(__name__, name="Stats Visualization", title="Stats Visualization: compare up to eight players | TennisVis")
 DEFAULT = ["M104925", "M104745", "M103819"]
@@ -335,6 +336,7 @@ def together(slots, *rest):
             cell = {n: "–" if t[k] != t[k] else f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k]) for n, t in totals.items()}
             body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], 4) == lead and not cover[n][3] else v for n, v in cell.items()})
     rates = [html.P("All points added up over the selected matches." + ("" if alone else " The best of each row is bold.") + compare.few(cover, frames, "Not counted among the best where"), className="note top"),
-             html.Div(ui.table({"_": ""} | {n: ui.player_link(i, n) for i, n in who.items()}, body, numeric=tuple(frames)), className="st-averages" + (" many" if len(who) > 5 else "")),
+             html.Div(ui.table({"_": ""} | {n: ui.player_link(i, [html.Span(n, className="long"), html.Span(s, className="short")]) for (i, n), s in zip(who.items(), short_names(list(who.values())), strict=True)}, body, numeric=tuple(frames)),
+                      className="st-averages" + (" many" if len(who) > 5 else " some" if len(who) > 3 else "")),
              html.P("Dominance ratio: share of return points won divided by share of service points lost. Above 1 usually wins.", className="note")]
     return scoreboard(who, frames, colors(slots)), "Main rivals" if alone else CARDS["versus"][0], grid, rates

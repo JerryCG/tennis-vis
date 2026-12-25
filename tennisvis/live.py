@@ -69,9 +69,16 @@ def meta():
     return db.current().meta
 
 
+busy = threading.Event()        # a refresh is running: do not replace the worker now, or its successor would start a second one beside it
+
+
 def refresh():
     """Fetch, build and check in a child process, then serve the result. Returns True if data changed."""
-    done = subprocess.run([sys.executable, "-m", "tennisvis", "update", "--quiet"], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    busy.set()
+    try:
+        done = subprocess.run([sys.executable, "-m", "tennisvis", "update", "--quiet"], cwd=ROOT, capture_output=True, text=True, timeout=1800)
+    finally:
+        busy.clear()
     if done.returncode:
         raise RuntimeError((done.stderr or done.stdout).strip()[-600:])
     newest = next(iter(builds()), None)

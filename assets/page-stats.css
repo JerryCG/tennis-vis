@@ -99,6 +99,7 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
 .st-averages table.data td { color: var(--muted); }
 .st-averages table.data td:first-child { color: var(--ink); }
 .st-averages table.data td b { color: var(--ink); font-weight: 750; }
+.st-averages .short { display: none; }
 
 /* bars grow and lines draw themselves when a card is first seen, and when a player joins */
 @keyframes st-grow { from { transform: var(--from); opacity: 0; } }
@@ -149,5 +150,10 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
   .st-board .flag { display: none; }
   .st-versus tbody th, .st-averages table.data :is(th, td):first-child, .st-board :is(tbody th, thead th:first-child) { position: sticky; left: 0; z-index: 2; background: var(--card); }
   .st-versus tbody th { min-width: 84px; }
+  .st-averages .long { display: none; } .st-averages .short { display: inline; }       /* last names, so that three players fit */
+  .st-averages table.data :is(th, td) { padding-inline: 5px; font-size: 15.5px; }
+  .st-averages table.data td:first-child { white-space: normal; line-height: 1.2; padding-left: 0; }
+  .st-averages:is(.some, .many) .scroll { mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }     /* more players to the right */
+  .st-averages:is(.some, .many) table.data { padding-right: 30px; }
   .st-versus td { font-size: 16px; }
 }

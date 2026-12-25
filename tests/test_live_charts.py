@@ -21,7 +21,7 @@ def get(path):
     return site.server.test_client().get(path)
 
 
-@pytest.mark.parametrize("path", ["race?tour=X", "race?year=1", "map?tour=X", "map?day=1", "network?tour=X", "network?era=zz", "network?foo=1",
+@pytest.mark.parametrize("path", ["race?tour=X", "race?tour=", "race?tour=MW", "race?year=1", "map?tour=X", "map?day=1", "network?tour=X", "network?era=zz", "network?foo=1",
                                   "lines?tour=X", "lines?by=month", "lines?count=few", "lines?other=1", "search?x=1"])
 def test_feeds_refuse_nonsense(path):
     assert get("/feed/" + path).status_code == 400

@@ -25,6 +25,20 @@ def repair(text):
     return text
 
 
+_ENGLISH = {None, "", "USA", "GBR", "IRL", "AUS", "CAN", "NZL", "RSA"}
+_IRISH = """boyle brien bryant callaghan carroll cathain connell connor connors conor daly dea donnell donoghue donohue donovan doyle driscoll dwyer farrell
+flaherty flynn gara gorman grady hagan halloran hanlon hara hare kane keefe keeffe kelly leary loughlin mahoney mahony malley mara meara neal neil neill regan
+reilly riordan rourke ryan shannessy shaughnessy shea sullivan toole"""
+
+
+def proper(name, ioc=None):
+    """The capitals and apostrophes the archive leaves out: "Pat Mcenroe" -> "Pat McEnroe", "Alex Obrien" -> "Alex O'Brien", but Akiko Ohara of Japan stays."""
+    name = re.sub(r"\bMc([a-z])(?=[a-z]{2})", lambda m: "Mc" + m[1].upper(), name)
+    if ioc in _ENGLISH:
+        name = re.sub(rf"(?<= )O({'|'.join(_IRISH.split())})$", lambda m: "O'" + m[1].capitalize(), name)
+    return name
+
+
 def norm(text):
     """Lower case, no accents, single spaces: "Félix Auger-Aliassime" -> "felix auger aliassime"."""
     text = unicodedata.normalize("NFKD", (text or "").translate(_LETTERS))
