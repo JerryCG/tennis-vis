@@ -33,21 +33,10 @@ def used():
 
 
 def post_request(worker, req, environ, resp):
-    """Now and then, give freed memory back to the system: the C library keeps it otherwise. And replace the worker before it gets too large.
-    It answers what it has begun, and the next one takes over within a second."""
-    if worker.nr % 25 == 0 and libc:
-        libc.malloc_trim(0)
+    """Replace the worker before it gets too large. It answers what it has begun, and the next one takes over within a second."""
     if worker.alive and used() > RENEW:
         worker.log.info("renewing the worker at %d MB, after %d requests", used(), worker.nr)
         os.kill(os.getpid(), signal.SIGTERM)
-
-
-try:
-    import ctypes
-    libc = ctypes.CDLL(None)
-    libc.malloc_trim, libc.mallopt      # only glibc has them  # noqa: B018
-except (OSError, AttributeError, TypeError):
-    libc = None
 
 
 def on_starting(server):
@@ -68,10 +57,11 @@ def pre_fork(server, worker):
 
 def post_fork(server, worker):
     # glibc keeps a memory pool per thread, up to 8 per core, and rarely gives them back. Two are enough here.
-    # Once a large block was freed, it also takes the next ones of that size from its pools. A fixed limit keeps them out.
-    if libc:
-        libc.mallopt(-8, 2)             # M_ARENA_MAX
-        libc.mallopt(-3, 256 * 1024)    # M_MMAP_THRESHOLD
+    try:
+        import ctypes
+        ctypes.CDLL(None).mallopt(-8, 2)        # M_ARENA_MAX
+    except (OSError, AttributeError):
+        pass
 
 
 def post_worker_init(worker):
