@@ -1,0 +1,101 @@
+/* Records Search: examples, grouped filters, the answer in large numbers, and the table of matches. */
+.rec-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rec-examples > span { padding-right: 4px; }
+.rec-example { padding: 7px 14px; border: 0; border-radius: 99px; background: var(--raised); color: var(--ink); font-size: 16px; line-height: 1.3; white-space: nowrap; cursor: pointer; transition: background-color .15s; }
+@media (hover: hover) { .rec-example:hover { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); } }
+
+.rec-card { position: relative; }
+#rec-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.1fr); gap: 20px 40px; }
+.rec-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
+.rec-fields .field { min-width: 0; }
+.rec-fields .field.wide { grid-column: 1 / -1; }
+.rec-group:last-child .rec-fields { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
+.rec-fields .dash-datepicker, .rec-fields .dash-datepicker-input-wrapper { width: 100%; }
+#rec-reset { position: absolute; right: clamp(14px, 1.4vw, 22px); top: clamp(10px, 1vw, 16px); min-height: 32px; padding: 3px 14px; }
+
+/* ---- the answer ---- */
+.rec-summary h2 { font-size: clamp(21px, 2vw, 28px); margin-bottom: 14px; }
+.rec-none { margin: 0; font-size: 19px; }
+.rec-answer { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 48px; align-items: start; }
+.rec-answer > :only-child { grid-column: 1 / -1; max-width: 640px; }
+.rec-top { display: flex; flex-wrap: wrap; gap: 10px clamp(26px, 3.4vw, 54px); font-size: 17px; }
+.rec-big { font: 800 clamp(38px, 3.7vw, 54px)/1 var(--display); font-stretch: 108%; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-share { height: 14px; margin: 16px 0 14px; border-radius: 4px; background: var(--lost); overflow: hidden; }
+.rec-share i { display: block; height: 100%; background: var(--won); box-shadow: 3px 0 0 var(--card); transition: width .6s var(--ease); }
+.rec-small { display: flex; flex-wrap: wrap; gap: 8px 34px; margin: 0; }
+.rec-small dt { font-size: 15px; line-height: 1.3; }
+.rec-small dd { margin: 0; font: 700 22px/1.25 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* won up, lost down, one column a year */
+.rec-chart { container-type: inline-size; }
+.rec-caption { font-size: 15px; margin-bottom: 6px; }
+.rec-years { --unit: calc(154px / (var(--up) + var(--down))); display: flex; }
+.rec-year { flex: 1 1 0; min-width: 0; max-width: 62px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer; }
+.rec-year:hover:not(:disabled) { background: var(--raised); }
+.rec-year:disabled { cursor: default; }
+.rec-year .up, .rec-year .down { display: flex; flex-direction: column; align-items: center; }
+.rec-year .up { height: calc(20px + var(--up) * var(--unit)); justify-content: flex-end; border-bottom: 1px solid var(--edge); }
+.rec-year .down { height: calc(20px + var(--down) * var(--unit)); }
+.rec-year i { flex: none; display: block; width: min(72%, 30px); height: calc(var(--n) * var(--unit)); background: var(--won); border-radius: 3px 3px 0 0; transition: height .6s var(--ease); }
+.rec-year .down i { background: var(--lost); border-radius: 0 0 3px 3px; }
+.rec-year b { flex: none; height: 19px; font-size: 14px; line-height: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.rec-year .down b { color: var(--muted); }
+.rec-year .year { height: 20px; font-size: 14px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; display: flex; justify-content: center; }
+.rec-year .year.off { visibility: hidden; }
+.rec-years.many b { display: none; }
+@container (max-width: 560px) { .rec-year .year.off { visibility: visible; } .rec-year .year.tight { visibility: hidden; } .rec-year:nth-last-child(n+16) b, .rec-year:nth-last-child(n+16) ~ .rec-year b { display: none; } }
+
+/* ---- the matches ---- */
+.card.rec-list { scroll-margin-top: -12px; padding-top: 0; }
+.rec-pager { position: sticky; top: var(--bar-height); z-index: 5; margin: 0; padding: 14px 0 10px; background: var(--card); border-radius: var(--radius) var(--radius) 0 0; font-variant-numeric: tabular-nums; }
+.rec-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-left: auto; }
+.rec-wl { display: inline-block; min-width: 50px; padding: 2px 0; border-radius: 6px; text-align: center; font-size: 15px; font-weight: 650; line-height: 1.3; }
+.rec-wl.w { background: color-mix(in srgb, var(--won) 24%, transparent); color: var(--ink); }
+.rec-wl.l { box-shadow: inset 0 0 0 1.5px var(--lost); color: var(--lost); font-weight: 500; }
+.rec-full abbr { text-decoration: none; cursor: help; }
+.rec-full .scroll { max-height: calc(100vh - 190px); overflow: auto; }
+.rec-full td:nth-child(7), .rec-full th:nth-child(7) { position: sticky; left: 0; background: var(--card); }
+.rec-full th:nth-child(7) { z-index: 2; }
+@media (min-width: 1101px) {
+  .rec-lite .scroll { overflow: visible; }
+  .rec-lite table.data th { top: calc(var(--bar-height) + 66px); }
+}
+@media (max-width: 1240px) { #rec-form { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .rec-answer { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 760px) {
+  .rec-examples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * clamp(10px, 1.6vw, 28px)); padding-inline: clamp(10px, 1.6vw, 28px); }
+  .rec-examples::-webkit-scrollbar { display: none; }
+  #rec-form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .rec-pager { gap: 8px; }
+  .rec-pager #rec-where { order: -1; flex: 1 0 100%; }
+  .rec-tools { margin: 0; flex: 1 0 100%; }
+  .rec-tools .switch { flex: 1 0 100%; } .rec-tools .switch label { flex: 1; justify-content: center; }
+  .rec-tools button { flex: 1; }
+  .rec-pager > button { flex: 1; }
+  .rec-pager { position: static; }
+
+  .rec-lite .scroll { overflow: visible; }
+  .rec-lite thead { display: none; }
+  .rec-lite tr { display: grid; grid-template-columns: 58px auto auto minmax(0, 1fr) auto; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .rec-lite table.data td { border: 0; padding: 0; white-space: normal; }
+  .rec-lite table.data tbody tr:hover td { background: none; }
+  .rec-lite td:nth-child(1), .rec-lite td:nth-child(8), .rec-lite td:nth-child(10) { display: none; }
+  .rec-lite td:nth-child(6) { grid-area: 1 / 1; }
+  .rec-lite td:nth-child(7) { grid-area: 1 / 2 / 2 / 5; font-weight: 600; }
+  .rec-lite td:nth-child(9) { grid-area: 2 / 2 / 3 / 6; }
+  .rec-lite td:nth-child(3) { grid-area: 3 / 2; }
+  .rec-lite td:nth-child(5) { grid-area: 3 / 3; }
+  .rec-lite td:nth-child(4) { grid-area: 3 / 4 / 4 / 6; }
+  .rec-lite td:nth-child(2) { grid-area: 1 / 5; }
+  .rec-lite td:nth-child(n+2):nth-child(-n+5) { font-size: 15px; color: var(--muted); }
+  .rec-lite td:nth-child(5)::before, .rec-lite td:nth-child(4)::before { content: ",\00a0"; }
+}
+
+/* ---- About the data ---- */
+.about ul { margin: 10px 0 0; padding-left: 20px; }
+.about li + li { margin-top: 7px; }
+
+/* An empty filter still says what it does ("All opponents"), so it must be easy to read. */
+#rec-form .dash-dropdown-placeholder { color: var(--muted); }
+#rec-form input::placeholder { color: var(--muted); opacity: 1; }

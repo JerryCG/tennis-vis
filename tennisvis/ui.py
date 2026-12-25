@@ -1,13 +1,14 @@
 """Building blocks shared by every page."""
 
 import datetime as dt
+import json
 from urllib.parse import urlencode
 
 import dash
 import pandas as pd
 from dash import ALL, MATCH, Input, Output, State, callback, dcc, html
 
-from . import queries
+from . import feeds, queries
 from .charts import theme
 from .countries import country_name
 
@@ -72,6 +73,27 @@ def graph(id=None, figure=None, **kw):
     return dcc.Graph(figure=figure if figure is not None else theme.empty("Loading…"), config=GRAPH_CONFIG, **extra, **kw)
 
 
+def live(kind, src=None, data=None, *, height, label, id=None, **kw):
+    """A moving chart, drawn in the browser by assets/chart-<kind>.js. `label` says what it shows, for screen readers.
+    Give it an address from feeds.url(), or small data directly. Callbacks change its "data-src" or "data-json" (use ui.pack)."""
+    extra = {"id": id} if id else {}
+    if src:
+        extra["data-src"] = src
+    if data is not None:
+        extra["data-json"] = pack(data)
+    return html.Div(className=f"tv-live tv-{kind}", role="group", style={"minHeight": f"{height}px"}, **{"data-tv": kind, "aria-label": label}, **extra, **kw)
+
+
+def pack(data):
+    """Data for a live chart, as text."""
+    return json.dumps(data, default=feeds.plain, separators=(",", ":"), ensure_ascii=False)
+
+
+def flag(ioc):
+    """A small round flag, named for screen readers."""
+    return html.Img(src=f"/assets/flags/{ioc if ioc and len(ioc) == 3 else 'none'}.svg", alt=flag_name(ioc), title=flag_name(ioc), className="flag", width=20, height=20)
+
+
 def field(label, control, size=""):
     """A labelled control. The label is real text, so the control still makes sense when a value is set."""
     target = getattr(control, "id", None)
@@ -88,7 +110,8 @@ def card(*children, wide=False, **kw):
 
 
 def heading(title, lede=None):
-    return html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="heading")
+    """The band on top of every page."""
+    return html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="court")
 
 
 def tile(label, value, sub=None):

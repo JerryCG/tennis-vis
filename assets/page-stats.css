@@ -1,0 +1,133 @@
+/* Stats Visualization: players and filters stay beside the charts; on phones the names stay on top. */
+.st-page { display: grid; grid-template-columns: 292px minmax(0, 1fr); gap: 18px; align-items: start; }
+.st-main { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); min-width: 0; }
+.st-side { position: sticky; top: calc(var(--bar-height) + 14px); max-height: calc(100dvh - var(--bar-height) - 28px); overflow-y: auto; scrollbar-width: thin; padding-block: 16px; }
+.st-side h2 { font-size: 20px; margin-bottom: 6px; }
+.st-strip { display: none; }
+
+/* players */
+.st-dot { flex: none; display: inline-block; width: 14px; height: 14px; border-radius: 50%; }
+#st-list { list-style: none; margin: 0 0 8px; padding: 0; }
+#st-list li { display: flex; align-items: center; gap: 9px; min-height: 36px; color: var(--ink); font-size: 16.5px; font-weight: 550; line-height: 1.15; }
+#st-list .flag { margin: 0; }
+#st-list .st-name { flex: 1; min-width: 0; }
+#st-list button { flex: none; width: 34px; height: 34px; margin-right: -8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 23px; line-height: 1; cursor: pointer; }
+#st-list button:hover { background: var(--raised); color: var(--ink); }
+#st-list .st-nobody { color: var(--muted); font-weight: 400; }
+
+/* filters */
+.st-filters { margin-top: 16px; }
+@media (min-width: 761px) { .st-filters summary { display: none; } .st-filters::details-content { content-visibility: visible; } }
+.st-fields { display: grid; gap: 12px; }
+.st-fields .field { min-width: 0; }
+.st-fields .switch { display: flex; }
+.st-fields .switch label { padding: 4px 7px; min-height: 34px; }
+
+/* index */
+.st-index { display: grid; grid-template-columns: auto auto; gap: 1px 2px; margin: 14px -8px 0; padding-top: 10px; border-top: 1px solid var(--line); }
+.st-index a { padding: 4px 8px; border-radius: 6px; color: var(--sky); font-size: 15.5px; line-height: 1.35; transition: background-color .2s; }
+.st-index a:hover { background: var(--raised); text-decoration: none; }
+.st-index a[aria-current] { background: var(--picked); color: var(--accent); font-weight: 600; }
+
+/* cards */
+.st-page .switch label { margin: 0; }
+.st-card:has(.many) { grid-column: 1 / -1; }
+.st-card { scroll-margin-top: calc(var(--bar-height) + 14px); display: flex; flex-direction: column; }
+.st-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 18px; margin-bottom: 8px; }
+.st-head h2 { margin: 0; }
+.st-modes { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.st-modes .label { font-size: 15px; }
+.st-modes .switch label { padding-inline: 12px; }
+.st-card:not(.wide) .st-modes .switch label { padding-inline: 9px; }
+.st-finals label { display: inline-flex; align-items: center; gap: 7px; color: var(--ink); font-size: 16px; cursor: pointer; }
+.st-finals label:has(input:disabled) { color: var(--context); cursor: default; }
+.st-finals input { width: 17px; height: 17px; accent-color: var(--sky); }
+.st-about .tv-key { gap: 4px 20px; }
+.st-about .tv-key b { font: 750 17px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.st-graph { margin-top: auto; }
+.st-graph .dash-graph--pending { opacity: 1; }       /* Plotly says "pending" while marks move */
+.st-graph[data-dash-is-loading=true] { animation: st-wait .3s .5s forwards; }       /* the answer is slow */
+@keyframes st-wait { to { opacity: .5; } }
+.st-graph .js-plotly-plot .plotly .cursor-crosshair { cursor: default; }
+.st-card .js-plotly-plot .scatterlayer path.js-line { stroke-linecap: round; stroke-linejoin: round; }
+
+/* scoreboard */
+.st-card > h2 { margin-bottom: 10px; }
+table.st-board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.st-board thead th { padding: 0 10px 6px; text-align: right; font-size: 15px; font-weight: 500; line-height: 1.2; color: var(--muted); }
+.st-board thead th:first-child { text-align: left; padding-left: 0; }
+.st-board tbody th, .st-board td { border-top: 1px solid var(--line); padding: 9px 10px; }
+.st-board tbody th { text-align: left; padding-left: 0; font-size: 18px; font-weight: 600; white-space: nowrap; }
+.st-board tbody th a { color: var(--ink); }
+.st-who { display: flex; align-items: center; gap: 10px; }
+.st-who .flag { margin: 0; }
+.st-board td { text-align: right; font: 600 21px/1.1 var(--display); color: var(--muted); white-space: nowrap; }
+.st-board td.lead { color: var(--ink); font-weight: 850; }
+
+/* against each other */
+#st-versus-table { flex: 1; display: flex; flex-direction: column; }
+#st-versus-table .scroll { flex: 1; display: grid; }
+table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
+.st-versus th { color: var(--ink); font-size: 15px; font-weight: 550; line-height: 1.15; }
+.st-versus thead th { padding: 2px 2px 6px; vertical-align: bottom; }
+.st-versus tbody th { text-align: left; padding: 0 8px 0 0; }
+.st-versus td { height: 50px; padding: 0; text-align: center; border-radius: 7px; background: var(--raised); color: var(--muted); font: 700 18px/1 var(--display); transition: background-color .45s; }
+.st-versus td a { display: grid; place-items: center; height: 100%; min-width: 58px; padding: 0 4px; border-radius: 7px; color: var(--ink); white-space: nowrap; }
+.st-versus:has(tbody tr:nth-child(2):last-child) td { font-size: 28px; }       /* only two players: one big score */
+.st-versus td a:hover { text-decoration: none; box-shadow: inset 0 0 0 2px var(--ink); }
+.st-versus td.same, .st-versus thead td { background: none; }
+.st-versus td.sum { background: none; color: var(--ink); min-width: 62px; white-space: nowrap; }
+
+/* averages */
+.st-averages table.data th { vertical-align: bottom; white-space: normal; }
+.st-averages table.data td { color: var(--muted); }
+.st-averages table.data td:first-child { color: var(--ink); }
+.st-averages table.data td b { color: var(--ink); font-weight: 750; }
+
+/* bars grow and lines draw themselves when a card is first seen, and when a player joins */
+@keyframes st-grow { from { transform: var(--from); opacity: 0; } }
+@keyframes st-show { from { opacity: 0; } }
+.st-card { --from: scaleY(0); --root: 50% 100%; }
+#at-thrill { --from: scaleX(0); --root: 0 50%; }
+.st-card .bars .point path { transform-box: fill-box; transform-origin: var(--root); animation: st-grow .7s .12s var(--ease) backwards; }
+.st-card .bartext, .st-card .textpoint { animation: st-show .3s .55s backwards; }       /* numbers appear when the marks have landed */
+.st-card .scatterlayer .trace { animation: st-show .6s backwards; }
+.st-card .scatterlayer .trace:has(.textpoint):not(:has(.point)):has(~ .trace:not(:has(.point)) .textpoint) { opacity: 0; transition: opacity .12s; }       /* Plotly keeps the old ones until the end */
+.st-page.watched .st-card:not(.seen) :is(.bars .point path, .bartext, .textpoint, .scatterlayer .trace) { animation-play-state: paused; }
+
+@media (max-width: 1099px) {
+  .st-page { grid-template-columns: minmax(0, 1fr); }
+  .st-side { position: static; max-height: none; overflow: visible; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 28px; }
+  .st-filters { margin-top: 0; }
+  .st-index { grid-column: 1 / -1; display: flex; flex-wrap: wrap; }
+  .st-strip { position: sticky; top: var(--bar-height); z-index: 20; display: flex; align-items: center; gap: 10px; margin: -6px calc(-1 * clamp(10px, 1.6vw, 28px)) 0; padding: 0 clamp(10px, 1.6vw, 28px); background: var(--page); border-bottom: 1px solid var(--line); }
+  #st-strip { flex: 1; min-width: 0; display: flex; gap: 16px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 26px), transparent); padding: 10px 26px 10px 0; color: var(--ink); font-size: 15.5px; font-weight: 550; line-height: 1.4; white-space: nowrap; }
+  #st-strip span { display: inline-flex; align-items: center; gap: 7px; }
+  .st-strip a { flex: none; padding: 10px 0 10px 8px; font-weight: 600; }
+  .st-card { scroll-margin-top: calc(var(--bar-height) + 56px); }
+}
+@media (max-width: 760px) {
+  .st-page, .st-main { gap: 12px; }
+  .st-side { display: block; }
+  .st-filters { margin-top: 10px; }
+  .st-filters summary { padding: 8px 0; color: var(--sky); font-size: 16.5px; cursor: pointer; }
+  .st-fields { padding: 4px 0 6px; }
+  #st-list button { width: 42px; height: 42px; }
+  #st-list li { min-height: 42px; }
+  .st-modes, .st-modes .switch { width: 100%; }
+  .st-modes .switch label, .st-card:not(.wide) .st-modes .switch label { flex: 1 1 auto; justify-content: center; padding-inline: 6px; font-size: 15.5px; }
+  #st-thrill { display: grid; grid-template-columns: 1fr 1fr; }
+  .st-about .tv-key { display: grid; grid-template-columns: 1fr 1fr; gap: 5px 8px; font-size: 15px; }
+  .st-about .tv-key i { flex: none; width: 13px; }
+  .st-about .tv-key span { gap: 6px; line-height: 1.25; }
+  .st-about .tv-key b { font-size: 15px; }
+  .st-card { --from: scaleX(0); --root: 0 50%; }
+  .st-board thead th { padding-inline: 5px; font-size: 14px; }
+  .st-board td { font-size: 16.5px; padding-inline: 5px; }
+  .st-board tbody th { font-size: 16px; white-space: normal; line-height: 1.2; padding-right: 0; }
+  .st-who { gap: 8px; min-width: 88px; }
+  .st-board .flag { display: none; }
+  .st-versus tbody th, .st-averages table.data :is(th, td):first-child, .st-board :is(tbody th, thead th:first-child) { position: sticky; left: 0; z-index: 2; background: var(--card); }
+  .st-versus tbody th { min-width: 84px; }
+  .st-versus td { font-size: 16px; }
+}

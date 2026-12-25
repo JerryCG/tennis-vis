@@ -1,0 +1,60 @@
+/* The line race. Drawn by chart-lines.js. --c is the colour of the player. */
+.tv-lines { display: flex; flex-direction: column; }
+.ln-tools { display: flex; align-items: center; gap: 8px 16px; margin-bottom: 10px; }
+.ln-tools .seg { flex: none; }
+.ln-hint { margin: 0; min-width: 0; font-size: 15px; line-height: 1.3; color: var(--muted); }
+.ln-stage { position: relative; flex: 1 1 340px; min-height: 320px; overflow: hidden; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: crosshair; }
+.ln-stage > svg { position: absolute; left: 0; top: 0; display: block; }
+.ln-stage.moving .ln-head, .ln-stage.moving .ln-label { will-change: transform; }
+.ln-empty .ln-axes, .ln-empty .tv-timeline { visibility: hidden; }
+.ln-none { position: absolute; inset: 30% 0 auto; padding: 0 12px; }
+
+.ln-axes line { stroke: var(--line); }
+.ln-axes text { font-size: 14px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.ln-axes .ln-tx text { text-anchor: middle; }
+.ln-axes .ln-ty text { text-anchor: end; }
+.ln-axes .ln-tx line, .ln-axes .ln-top, .ln-axes .base line { stroke: var(--edge); }
+
+.ln-paths path, .ln-ties path { fill: none; stroke: var(--c); stroke-linejoin: round; stroke-linecap: round; }
+.ln-paths .ln-path { stroke-width: var(--thick, 5.5); }
+.ln-paths .ln-halo { stroke-width: calc(var(--thick, 5.5) * 3.8); opacity: .17; }
+.ln-paths .ln-tail { stroke-width: 2.5; opacity: .6; }
+.ln-ties path { stroke-width: 1.5; }
+.ln-ties, .ln-head, .ln-dot, .ln-hair, .ln-now { pointer-events: none; }
+
+.ln-head, .ln-dot { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.ln-ball { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 3.5px var(--card); display: grid; place-items: center; transform: scale(0); transition: transform .28s var(--ease), background-color .16s; }
+.ln-ball img { width: 17px; height: 17px; border-radius: 50%; display: block; transition: opacity .16s; }
+.ln-head.on .ln-ball { transform: none; }
+.ln-head.on.quiet .ln-ball { transform: scale(.8); }
+.ln-small .ln-ball { left: -10px; top: -10px; width: 20px; height: 20px; box-shadow: 0 0 0 3px var(--card); }
+.ln-small .ln-ball img { width: 14px; height: 14px; }
+
+.ln-label { position: absolute; left: 0; top: 0; height: 28px; opacity: 0; pointer-events: none; transition: opacity .2s; contain: layout style; }
+.ln-label.on { opacity: 1; pointer-events: auto; }
+.ln-link { --text-c: var(--c); display: flex; align-items: baseline; gap: 5px; line-height: 28px; white-space: nowrap; font-size: 16.5px; font-weight: 700; color: var(--text-c); transform-origin: 0 50%; transition: transform .28s var(--ease);
+  text-shadow: 2.5px 0 var(--card), -2.5px 0 var(--card), 0 2.5px var(--card), 0 -2.5px var(--card), 1.8px 1.8px var(--card), -1.8px 1.8px var(--card), 1.8px -1.8px var(--card), -1.8px -1.8px var(--card), 1px 0 var(--card), -1px 0 var(--card); }
+.ln-link b { font: 800 16.5px/28px var(--display); font-variant-numeric: tabular-nums; }
+.ln-label.quiet .ln-link { transform: scale(.92); }
+.ln-small .ln-link, .ln-small .ln-link b { font-size: 15.5px; }
+html[data-theme=day] .ln-link { --text-c: color-mix(in srgb, var(--c) 72%, var(--ink)); }
+
+.ln-dot { opacity: 0; }
+.ln-dot::before { content: ""; position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--card); }
+.ln-dot.on { opacity: 1; }
+.ln-hair { position: absolute; left: 0; top: 0; width: 1px; background: var(--muted); opacity: 0; }
+.ln-hair.on { opacity: .8; }
+.ln-now { position: absolute; left: -30px; top: 2px; width: 60px; text-align: center; font: 800 16px/20px var(--display); color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s; }
+.ln-now.on { opacity: 1; }
+.ln-now::after { content: ""; position: absolute; left: 50%; bottom: -10px; width: 3px; height: 10px; margin-left: -1.5px; border-radius: 2px; background: var(--ink); }
+
+/* the line nearest to the pointer stands out */
+.ln-paths path, .ln-line, .ln-ties path { transition: opacity .16s; }
+.pick .ln-line:not(.lit), .pick .ln-dot.on:not(.lit), .pick .ln-head:not(.lit) img { opacity: .3; }
+.pick .ln-head:not(.lit) .ln-ball { background: color-mix(in srgb, var(--c) 30%, var(--card)); }
+.pick .ln-halo:not(.lit) { opacity: .05; } .pick .ln-halo.lit { opacity: .3; }
+.pick .ln-label.on:not(.lit) { opacity: .45; }
+.ln-head.lit, .ln-label.lit, .ln-dot.lit { z-index: 2; }
+.gone { opacity: 0 !important; transition: opacity .28s; pointer-events: none !important; }
+.tv-tip-row.ln-mine span { color: var(--ink); font-weight: 650; }
+.ln-note { color: var(--muted); } .ln-note:empty { display: none; }

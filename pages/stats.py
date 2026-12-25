@@ -1,85 +1,311 @@
+import datetime as dt
+
 import dash
-from dash import Input, Output, callback, dcc, html
+from dash import ALL, Input, Output, State, callback, clientside_callback, ctx, dcc, html
 
 from tennisvis import metrics, queries, ui
 from tennisvis.charts import compare, theme
 
 dash.register_page(__name__, name="Stats Visualization", title="Stats Visualization: compare up to eight players | TennisVis")
 DEFAULT = ["M104925", "M104745", "M103819"]
+GROUPS = {      # offered on top of the player list; choosing one replaces the players on the page
+    "@big3": ("Big Three", "Djokovic, Nadal, Federer", DEFAULT),
+    "@big4": ("Big Four", "Djokovic, Nadal, Federer, Murray", [*DEFAULT, "M104918"]),
+    "@now": ("Men now", "Sinner, Alcaraz, Zverev, Djokovic", ["M206173", "M207989", "M100644", "M104925"]),
+    "@wnow": ("Women now", "Sabalenka, Swiatek, Gauff, Rybakina", ["W214544", "W216347", "W221103", "W214981"]),
+    "@w2000": ("Women since 2000", "Serena, Venus, Sharapova, Henin, Clijsters", ["W200033", "W200748", "W201345", "W200003", "W200079"]),
+    "@w1990": ("Women before 2000", "Graf, Seles, Navratilova, Evert", ["W200414", "W200652", "W200293", "W200259"]),
+    "@m1990": ("Men of the 1990s", "Sampras, Agassi, Becker, Edberg", ["M101948", "M101736", "M101414", "M101222"]),
+    "@m1980": ("Men of the 1980s", "Borg, Connors, McEnroe, Lendl", ["M100437", "M100284", "M100581", "M100656"]),
+}
+SURFACES = {"": "All", "Hard": "Hard", "Clay": "Clay", "Grass": "Grass", "Carpet": "Carpet"}
+LEVELS = {"tour": "Tour level", "all": "All levels"}
+PICK, SLOTS = ui.pick("stats"), "st-slots"
+GRAPH = {"displayModeBar": False, "responsive": True}
+
+# id: (title, tabs or None, first tab, wide)
+CARDS = {
+    "titles": ("Titles", {"all": "Overview", "gs": "Grand Slams", "1000": "1000 events"}, True),
+    "win": ("Win percentage", {"surface": "Surface", "slam": "Slams", "round": "Slam rounds", "level": "Level"}, True),
+    "versus": ("Against each other", None, False),
+    "averages": ("Averages", None, False),
+    "form": ("Moving win percentage", {"10": "10", "25": "25", "50": "50", "100": "100", "200": "200"}, True),
+    "serve": ("Serve", {"ace_pct": "Aces", "df_pct": "Double faults", "first_in_pct": "1st in", "first_won_pct": "1st won", "second_won_pct": "2nd won"}, False),
+    "points": ("Points", {"dominance": "Dominance ratio", "points_won_pct": "All points", "return_won_pct": "Return points"}, False),
+    "breaks": ("Break points", {"saved": "Saved", "won": "Won", "faced": "Faced", "earned": "Earned"}, False),
+    "thrill": ("Thrillers", {"wl": "Wins and losses", "gswl": "At the Slams", "bigheart": "Big Heart", "crystalheart": "Crystal Heart"}, False),
+}
 
 
-def tabs(id, options, value):
-    return dcc.Tabs(id=id, value=value, children=[dcc.Tab(label=v, value=k) for k, v in options.items()])
+# ---- the chosen players ----
+
+def chosen(slots):
+    """{id: player} in the order of the slots."""
+    return queries.players([i for i in (slots or [])[:theme.MAX_PLAYERS] if i])
 
 
-def layout(players=None, **_):
-    ids = [p for p in (players or "").split(",") if queries.player(p)][:theme.MAX_PLAYERS] or DEFAULT
+def names(ids):
+    """{id: name to show}. Namesakes get their country added."""
+    found = queries.players(ids)
+    all_ = [p["name"] for p in found.values()]
+    return {i: p["name"] if all_.count(p["name"]) == 1 else f"{p['name']} ({p['ioc'] or i})" for i, p in found.items()}
+
+
+def colors(slots):
+    """{name: colour}. The colour belongs to the slot, so it stays when others leave."""
+    known = names(chosen(slots))
+    return {known[i]: theme.SERIES[n] for n, i in enumerate(slots or []) if i in known}
+
+
+def dot(n):
+    return html.I(className="st-dot", style={"background": f"var(--s{n + 1})"})
+
+
+def lineup(slots):
+    """The players with their colours: a list with remove buttons, and the short strip that stays on top on phones."""
+    known, found = names(chosen(slots)), chosen(slots)
+    taken = [(n, i) for n, i in enumerate(slots or []) if i in known]
+    rows = [html.Li([dot(n), ui.flag(found[i]["ioc"]), html.Span(known[i], className="st-name"),
+                     html.Button("×", id={"type": "st-drop", "slot": n}, title=f"Remove {known[i]}", **{"aria-label": f"Remove {known[i]}"})]) for n, i in taken]
+    return rows or [html.Li("Nobody yet. Add a player below.", className="st-nobody")], [html.Span([dot(n), known[i]]) for n, i in taken]
+
+
+@callback(Output(SLOTS, "data"), Output(PICK, "value"), Input(PICK, "value"), Input({"type": "st-drop", "slot": ALL}, "n_clicks"), State(SLOTS, "data"), prevent_initial_call=True)
+def change(added, _, slots):
+    slots = [*(slots or []), *[None] * theme.MAX_PLAYERS][:theme.MAX_PLAYERS]
+    if isinstance(ctx.triggered_id, dict) and ctx.triggered_id.get("type") == "st-drop":
+        if not ctx.triggered[0]["value"]:       # the button was only drawn, not pressed
+            raise dash.exceptions.PreventUpdate
+        slots[ctx.triggered_id["slot"]] = None
+        return slots, dash.no_update
+    if not added:
+        raise dash.exceptions.PreventUpdate
+    if added in GROUPS:
+        return GROUPS[added][2], None
+    if added not in slots and None in slots and queries.player(added):
+        slots[slots.index(None)] = added
+    return slots, None
+
+
+@callback(Output("st-list", "children"), Output("st-strip", "children"), Output(PICK, "disabled"), Output(PICK, "placeholder"), Input(SLOTS, "data"))
+def show_lineup(slots):
+    full = len(chosen(slots)) >= theme.MAX_PLAYERS
+    return *lineup(slots), full, "Eight is the most" if full else "Add a player or a group"
+
+
+# ---- the page ----
+
+def switch(id, options, value, **kw):
+    return dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in options.items()], value=value, inline=True, className="switch", **kw)
+
+
+def section(key):
+    title, modes, wide = CARDS[key]
+    head = [html.H2(title, id=f"st-{key}-title")]
+    if modes:
+        head.append(html.Div([html.Span("Matches in the window", className="label") if key == "form" else None,
+                              switch(f"st-{key}", modes, "50" if key == "form" else next(iter(modes))),
+                              dcc.Checklist(id="st-finals", options=[{"label": "Finals only", "value": "F"}], value=[], className="st-finals") if key == "win" else None], className="st-modes"))
+    body = [html.Div(id=f"st-{key}-table")] if key in ("versus", "averages") else [
+        html.Div(id=f"n-{key}", className="st-about"),
+        dcc.Graph(id=f"g-{key}", figure=theme.empty("Loading…", height=430), config=GRAPH, className="st-graph", style={"height": "430px"}), html.Div(id=f"t-{key}")]
+    return html.Section([html.Div(head, className="st-head"), *body], className="card st-card" + (" wide" if wide else ""), id=f"at-{key}")
+
+
+def picker():
+    """The player list with the groups on top. The names in a group are only its tooltip: typing "Alcaraz" should find the man, not the group."""
+    box = ui.player_picker("stats", None, placeholder="Add a player or a group", extra=[(k, v) for k, (v, _, _) in GROUPS.items()])
+    box.options = [o | {"title": GROUPS[o["value"]][1]} if o["value"] in GROUPS else o for o in box.options]
+    return box
+
+
+def valid(day):
+    try:
+        return dt.date.fromisoformat(day).isoformat() if day else None
+    except ValueError:
+        return None
+
+
+def layout(players=None, surface=None, level=None, start=None, end=None, **_):
+    slots = [p if p and queries.player(p) else None for p in (players or "").split(",")][:theme.MAX_PLAYERS]
+    slots = slots if any(slots) else DEFAULT
+    listed, strip = lineup(slots)
     return html.Div([
         ui.heading("Stats Visualization", "Compare up to eight players, men or women, over their careers or any dates."),
-        ui.card(ui.filters(ui.field("Players", ui.player_picker("stats", ids, multi=True), "wide"),
-                           ui.field("Dates", dcc.DatePickerRange(id="st-dates", clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="Start", end_date_placeholder_text="End"), "auto"),
-                           ui.field("Surface", ui.choice("st-surface", ["Hard", "Clay", "Grass", "Carpet"], placeholder="All surfaces")),
-                           ui.field("Level", ui.choice("st-level", {"tour": "Tour level", "all": "All levels"}, "tour", clearable=False), "auto"))),
+        dcc.Store(id=SLOTS, data=slots), dcc.Store(id="st-small"), html.Div(id="st-url", hidden=True),
         html.Div([
-            ui.card(html.H2("Titles"), tabs("st-titles", {"all": "Overview", "gs": "Grand Slams", "1000": "1000 events"}, "all"), ui.graph("g-titles"), html.Div(id="n-titles")),
-            ui.card(html.H2("Against each other"), html.P("Wins and losses of the player on the left against the player above.", className="note top"), ui.graph("g-versus", style={"height": "480px"})),
-            ui.card(html.H2("Moving win percentage"), ui.field("Matches in the window", dcc.Slider(id="st-window", min=10, max=200, step=10, value=50, marks={10: "10", 50: "50", 100: "100", 150: "150", 200: "200"}, allow_direct_input=False)),
-                    ui.graph("g-moving"), wide=True),
-            ui.card(html.H2("Win percentage"), tabs("st-win", {"surface": "By surface", "slam": "At each Slam", "round": "Slam rounds", "level": "By level"}, "surface"),
-                    dcc.Checklist(id="st-finals", options=[{"label": "Finals only", "value": "F"}], value=[], className="check"), ui.graph("g-win"), html.Div(id="n-win")),
-            ui.card(html.H2("Break points"), tabs("st-bp", {"saved": "Saved", "faced": "Faced", "won": "Won", "earned": "Earned"}, "saved"), ui.graph("g-bp"), html.Div(id="n-bp")),
-            ui.card(html.H2("Serve"), tabs("st-serve", {"ace_pct": "Aces", "df_pct": "Double faults", "first_in_pct": "1st in", "first_won_pct": "1st won", "second_won_pct": "2nd won"}, "ace_pct"), ui.graph("g-serve")),
-            ui.card(html.H2("Points"), tabs("st-points", {"dominance": "Dominance ratio", "points_won_pct": "All points won", "return_won_pct": "Return points won"}, "dominance"), ui.graph("g-points"),
-                    html.P("Dominance ratio: share of return points won divided by share of service points lost. Above 1 usually wins.", className="note")),
-            ui.card(html.H2("Thrillers"), tabs("st-thrill", {"wl": "Wins and losses", "gswl": "At the Slams", "bigheart": "Big Heart", "crystalheart": "Crystal Heart"}, "wl"), ui.graph("g-thrill"), html.Div(id="n-thrill"),
-                    html.P("Big Heart counts comebacks and tie-breaks won. Crystal Heart counts leads and tie-breaks lost.", className="note")),
-            ui.card(html.H2("Averages"), html.P("All points added up over the selected matches", className="note top"), html.Div(id="st-averages")),
-        ], className="grid"),
+            html.Aside([
+                html.Section([
+                    html.H2("Players"), html.Ul(listed, id="st-list"),
+                    picker(),
+                ], className="st-players"),
+                html.Details([
+                    html.Summary("Dates, surface and level"),
+                    html.Div([
+                        ui.field("Dates", dcc.DatePickerRange(id="st-dates", clearable=True, display_format="D MMM YYYY", start_date=valid(start), end_date=valid(end), start_date_placeholder_text="Start", end_date_placeholder_text="End")),
+                        html.Div([html.Div("Surface", className="label"), switch("st-surface", SURFACES, surface if surface in SURFACES else "")], className="field"),
+                        html.Div([html.Div("Level", className="label"), switch("st-level", LEVELS, level if level in LEVELS else "tour")], className="field"),
+                    ], className="st-fields"),
+                ], className="st-filters", open=True),
+                html.Nav([html.A(t.replace("percentage", "%") if k == "form" else t, href=f"#at-{k}") for k, (t, *_) in CARDS.items()], className="st-index", **{"aria-label": "Charts on this page"}),
+            ], className="card st-side", id="st-side"),
+            html.Div([html.Div(strip, id="st-strip"), html.A("Change", href="#st-side")], className="st-strip"),
+            html.Div([html.Section([html.H2("Scoreboard"), html.Div(id="st-board")], className="card wide st-card"), *[section(k) for k in CARDS]], className="st-main"),
+        ], className="st-page", id="st-page"),
     ], className="stack")
 
 
-BASE = [Input(ui.pick("stats"), "value"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), Input("st-surface", "value"), Input("st-level", "value")]
+# Is the screen small? Also marks cards as seen, so that bars grow when they come into view, and shows the place in the index.
+clientside_callback(
+    """() => {
+        const page = document.getElementById('st-page'), small = matchMedia('(max-width: 760px)');
+        const links = new Map([...page.querySelectorAll('.st-index a')].map(a => [a.hash.slice(1), a]));
+        page.classList.add('watched');
+        const seen = new IntersectionObserver(list => list.forEach(x => { if (x.isIntersecting) { x.target.classList.add('seen'); seen.unobserve(x.target); } }), { rootMargin: '0px 0px -18% 0px' });
+        const here = new IntersectionObserver(list => list.forEach(x => { const a = links.get(x.target.id); if (a) x.isIntersecting ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }), { rootMargin: '-30% 0px -69% 0px' });
+        page.querySelectorAll('.st-card').forEach(c => { seen.observe(c); here.observe(c); });
+        if (small.matches) page.querySelector('.st-filters').open = false;
+        small.onchange = () => { if (document.getElementById('st-page') === page) dash_clientside.set_props('st-small', { data: small.matches }); };
+        page.media = small;
+        return small.matches;
+    }""", Output("st-small", "data"), Input("st-page", "id"))
+
+# The address follows the choices, so the page can be shared or reloaded.
+clientside_callback(
+    """(slots, surface, level, start, end) => {
+        const q = new URLSearchParams(), ids = (slots || []).map(x => x || '').join(',').replace(/,+$/, '');
+        if (ids) q.set('players', ids);
+        if (surface) q.set('surface', surface);
+        if (level && level !== 'tour') q.set('level', level);
+        if (start) q.set('start', start);
+        if (end) q.set('end', end);
+        if (location.pathname === '/stats') history.replaceState(history.state, '', '/stats' + (String(q) ? '?' + String(q).replaceAll('%2C', ',') : '') + location.hash);
+        return '';
+    }""", Output("st-url", "children"), Input(SLOTS, "data"), Input("st-surface", "value"), Input("st-level", "value"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), prevent_initial_call=True)
+
+
+# ---- charts ----
+
+BASE = [Input(SLOTS, "data"), Input("st-dates", "start_date"), Input("st-dates", "end_date"), Input("st-surface", "value"), Input("st-level", "value")]
 
 
 @queries.cached(keep=8)
 def rows(ids, start, end, surface, level):
-    """{name: match rows, oldest first} in the chosen order. Namesakes get their country added."""
-    found = queries.players((ids or [])[:theme.MAX_PLAYERS])
-    names = [p["name"] for p in found.values()]
-    return {p["name"] if names.count(p["name"]) == 1 else f"{p['name']} ({p['ioc'] or i})": queries.records(i, surface=surface, start=start, end=end, level=level).iloc[::-1] for i, p in found.items()}
+    """{name: match rows, oldest first} in the chosen order."""
+    return {n: queries.records(i, surface=surface or None, start=start, end=end, level=level).iloc[::-1] for i, n in names([i for i in ids or [] if i][:theme.MAX_PLAYERS]).items()}
 
 
-def chart(graph, tab, draw, table=None):
-    """Register one chart: it redraws when the filters or its own tab change."""
-    outputs = [Output(graph, "figure")] + ([Output(table, "children")] if table else [])
-    extra = [Input(*t) for t in (tab if isinstance(tab, list) else [tab])] if tab else []
+def about(info, slots):
+    """What the chart measures, and one number per player beside their colour."""
+    slot = {c: n + 1 for n, c in enumerate(theme.SERIES)}
+    tints = colors(slots)
+    key = [html.Span([html.I(style={"background": f"var(--s{slot[tints[n]]})"}), n, html.B(v)]) for n, v in info["key"].items() if n in tints]
+    return [html.P(info["note"], className="note top"), html.Div(key, className="tv-key") if key else None]
 
-    @callback(*outputs, *BASE, *extra)
+
+def numbers(info):
+    who = {str(i): n for i, n in enumerate(info["table"])}
+    return ui.table_view({"_": ""} | who, [{"_": c} | {i: info["table"][n][k] for i, n in who.items()} for k, c in enumerate(info["cats"])], numeric=set(who)) if info["cats"] else None
+
+
+def chart(key, draw, *more):
+    """Register one chart: it redraws when the players, a filter or its own tab change."""
+    @callback(Output(f"g-{key}", "figure"), Output(f"g-{key}", "style"), Output(f"n-{key}", "children"), Output(f"t-{key}", "children"), *BASE, Input("st-small", "data"), Input(f"st-{key}", "value"), *more)
     @queries.cached
-    def update(ids, start, end, surface, level, *mode):
-        frames = rows(ids, start, end, surface, level)
-        fig = draw(frames, *mode) if frames else theme.empty("Choose at least one player.")
-        return (fig, ui.numbers(fig)) if table else fig
+    def update(slots, start, end, surface, level, small, *mode):
+        if small is None:       # the browser has not said yet
+            raise dash.exceptions.PreventUpdate
+        frames = rows(slots, start, end, surface, level)
+        fig = draw(frames, *mode, colors=colors(slots), small=small) if frames else theme.empty("Choose at least one player.", height=140)
+        info = fig.layout.meta
+        fig.update_layout(meta=None)
+        size = {"height": f"{fig.layout.height}px"}         # on a resize Plotly takes the height of the box
+        return (fig, size, about(info, slots), numbers(info)) if info else (fig, size, None, None)
 
 
-chart("g-titles", ("st-titles", "value"), compare.titles, "n-titles")
-chart("g-moving", ("st-window", "value"), compare.moving_win_rate)
-chart("g-win", [("st-win", "value"), ("st-finals", "value")], lambda f, by, finals: compare.win_rate(f, by, bool(finals) and by != "round"), "n-win")
-chart("g-serve", ("st-serve", "value"), compare.distribution)
-chart("g-points", ("st-points", "value"), compare.distribution)
-chart("g-bp", ("st-bp", "value"), compare.break_points, "n-bp")
-chart("g-thrill", ("st-thrill", "value"), compare.thrill, "n-thrill")
+chart("titles", compare.titles)
+chart("win", lambda f, by, finals, **kw: compare.win_rate(f, by, bool(finals) and by != "round", **kw), Input("st-finals", "value"))
+chart("form", lambda f, window, **kw: compare.moving_win_rate(f, int(window), **kw))
+chart("serve", compare.distribution)
+chart("points", compare.distribution)
+chart("breaks", compare.break_points)
+chart("thrill", compare.thrill)
 
 
-@callback(Output("g-versus", "figure"), Output("st-averages", "children"), *BASE)
+@callback(Output("st-finals", "options"), Input("st-win", "value"))
+def finals(by):
+    return [{"label": "Finals only", "value": "F", "disabled": by == "round"}]
+
+
+def best(values, higher=True):
+    """The leading value, or None when there is nothing to compare."""
+    known = [v for v in values if v is not None and v == v]
+    return (max if higher else min)(known) if len(known) > 1 and len(set(known)) > 1 else None
+
+
+def scoreboard(who, frames, tints):
+    """One row per player, like the board on court. The best number of each column stands out."""
+    lines = []
+    for i, n in who.items():
+        f = frames[n]
+        played = f[f.status != "W/O"]
+        won = f[f.won & (f["round"] == "F") & f.tier.isin(compare.TITLES)]
+        lines.append((i, n, [(100 * played.won.mean() if len(played) else None, "{:.1f}%"), (len(won), "{:,}"), (int((won.tier == "G").sum()), "{:,}"), (int((won.tier == "M").sum()), "{:,}"),
+                             (int((played.won & (played.opp_rank <= 10)).sum()), "{:,}")], ui.record(played.won.sum(), (~played.won).sum())))
+    top = [best([v[k][0] for _, _, v, _ in lines]) for k in range(5)]
+    slot = {c: n for n, c in enumerate(theme.SERIES)}
+    head = html.Tr([html.Th("Player", scope="col"), *[html.Th(t, scope="col") for t in ("Won and lost", "Won", "Titles", "Slams", "1000 events", "Top 10 wins")]])
+    body = [html.Tr([html.Th(html.Div([dot(slot[tints[n]]), ui.flag(queries.player(i)["ioc"]), ui.player_link(i, n)], className="st-who"), scope="row"), html.Td(record),
+                     *[html.Td("–" if v is None else form.format(v), className="lead" if v is not None and v == top[k] else None) for k, (v, form) in enumerate(values)]]) for i, n, values, record in lines]
+    return html.Div(html.Table([html.Thead(head), html.Tbody(body)], className="st-board"), className="scroll", tabIndex=0)
+
+
+def versus(who, frames):
+    """Wins of the player in the row over the player in the column. The stronger the tint, the clearer the lead."""
+    head = html.Tr([html.Td(), *[html.Th(n, scope="col") for n in who.values()], html.Th("All", scope="col")])
+    body = []
+    for i, n in who.items():
+        f = frames[n][frames[n].status != "W/O"]
+        cells, both = [], [0, 0]
+        for j, m in who.items():
+            r = f[f.opp_id == j]
+            w, lost = int(r.won.sum()), int((~r.won).sum())
+            both = [both[0] + w, both[1] + lost]
+            if i == j or not w + lost:
+                cells.append(html.Td("" if i == j else "–", className="same" if i == j else None))
+                continue
+            lean = (w - lost) / (w + lost + 2)       # one win says less than ten
+            tint = {"background": f"color-mix(in oklab, var(--{'won' if lean > 0 else 'lost'}) {14 + 32 * abs(lean):.0f}%, var(--raised))"} if lean else {}
+            cells.append(html.Td(dcc.Link(f"{w}–{lost}", href=ui.url("/h2h", a=i, b=j), title=f"{n} against {m}: every match"), style=tint))
+        body.append(html.Tr([html.Th(n, scope="row"), *cells, html.Td(f"{both[0]}–{both[1]}" if sum(both) else "–", className="sum")]))
+    return html.Div(html.Table([html.Thead(head), html.Tbody(body)], className="st-versus" + (" many" if len(who) > 5 else "")), className="scroll", tabIndex=0)
+
+
+def opponents(i, f):
+    """For one player alone: the rivals met most often."""
+    met = f[f.status != "W/O"].groupby("opp_id").agg(name=("opp_name", "first"), won=("won", "sum"), played=("won", "size")).sort_values(["played", "won"], ascending=False, kind="stable").head(11)
+    lines = [{"name": ui.player_link(j, r.name), "played": r.played, "record": dcc.Link(ui.record(r.won, r.played - r.won), href=ui.url("/h2h", a=i, b=j)), "won": ui.pct(100 * r.won / r.played)}
+             for j, r in zip(met.index, met.itertuples(index=False), strict=True)]
+    return [html.P("The opponents met most often. Add a player to set two against each other.", className="note top"), ui.table({"name": "Opponent", "played": "Matches", "record": "Won and lost", "won": "Won"}, lines, numeric=("played", "record", "won"))]
+
+
+@callback(Output("st-board", "children"), Output("st-versus-title", "children"), Output("st-versus-table", "children"), Output("st-averages-table", "children"), *BASE)
 @queries.cached
-def together(ids, *rest):
-    frames = rows(ids, *rest)
+def together(slots, *rest):
+    frames, who = rows(slots, *rest), names(chosen(slots))
     if not frames:
-        return theme.empty("Choose at least one player."), None
-    order = dict(zip(frames, queries.players(ids[:theme.MAX_PLAYERS]), strict=True))
-    fig = compare.versus_grid(order, frames) if len(frames) > 1 else theme.empty("Choose two or more players.")
+        ask = html.P("Choose at least one player.", className="note top")
+        return ask, CARDS["versus"][0], ask, ask
+    alone = len(frames) == 1
+    grid = opponents(*who, *frames.values()) if alone else [html.P("Wins and losses of the player on the left against the player above. Open a result to see the matches.", className="note top"), versus(who, frames)]
     totals = {n: metrics.total_rates(f) for n, f in frames.items()}
-    body = [{"_": label} | {n: f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k]) for n, t in totals.items()} if any(t[k] == t[k] for t in totals.values()) else None for k, (label, _, _) in metrics.RATES.items()]
-    counts = {"_": "Matches with statistics"} | {n: f"{int((f.svpt.fillna(0) > 0).sum()):,}" for n, f in frames.items()}
-    return fig, ui.table({"_": ""} | {n: ui.player_link(i, n) for n, i in order.items()}, [counts, *[b for b in body if b]], numeric=tuple(frames))
+    body = [{"_": "Matches with statistics"} | {n: f"{int((f.svpt.fillna(0) > 0).sum()):,}" for n, f in frames.items()}]
+    for k, (label, _, high) in metrics.RATES.items():
+        lead = best([round(t[k], 4) for t in totals.values()], high)
+        if any(t[k] == t[k] for t in totals.values()):
+            cell = {n: "–" if t[k] != t[k] else f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k]) for n, t in totals.items()}
+            body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], 4) == lead else v for n, v in cell.items()})
+    rates = [html.P("All points added up over the selected matches." + ("" if alone else " The best of each row is bold."), className="note top"),
+             html.Div(ui.table({"_": ""} | {n: ui.player_link(i, n) for i, n in who.items()}, body, numeric=tuple(frames)), className="st-averages" + (" many" if len(who) > 5 else "")),
+             html.P("Dominance ratio: share of return points won divided by share of service points lost. Above 1 usually wins.", className="note")]
+    return scoreboard(who, frames, colors(slots)), "Main rivals" if alone else CARDS["versus"][0], grid, rates

@@ -1,0 +1,19 @@
+/* Dynamics page. The switch between men and women stands in the band, because it changes the whole page. */
+.dyn-tour { margin-top: 18px; }
+.dyn-tour .switch { background: rgba(255, 255, 255, .13); }
+.dyn-tour .switch label { color: #fff; padding-inline: 20px; font-size: 17px; }
+.dyn-tour .switch label:hover { background: rgba(255, 255, 255, .13); }
+.dyn-tour .switch label:has(input:checked) { background: #fff; color: #12202b; }
+.dyn-tour .switch label:has(input:focus-visible) { outline-color: #fff; }
+@media (min-width: 761px) { .dyn-tour { position: absolute; margin: 0; bottom: clamp(24px, 3vw, 40px); right: max(clamp(10px, 1.6vw, 28px), calc(50vw - 780px + clamp(10px, 1.6vw, 28px))); } }
+.dyn-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 18px; margin-bottom: 10px; }
+.dyn-head .note { margin: 0; }
+/* the list is as high as the card beside it */
+.card:has(> #list-table) { display: flex; flex-direction: column; }
+#list-table { flex: 1 1 0; min-height: 700px; display: flex; flex-direction: column; }
+.tall.dyn-list { flex: 1 1 0; min-height: 0; max-height: none; }
+.dyn-list th:first-child { width: 1%; }
+.dyn-list td:nth-child(2) { white-space: normal; }
+/* A layer of their own: the browser then need not sort their parts again in every frame of the race. */
+#slam-count, #rank-lines, #list-table, #weeks { will-change: transform; }
+@media (max-width: 480px) { #slam-count-by.switch { flex-wrap: nowrap; } #slam-count-by label { padding-inline: 10px; } }

@@ -1,0 +1,96 @@
+/* The map of the Top 100 (assets/chart-map.js). The orange scale runs from rank 1 (deepest) to rank 100, as in the original chart. */
+.tv-map { display: flex; flex-direction: column;
+  --map-sea: #353a42; --map-land: var(--card); --map-border: #4b525b; --map-coast: #56636b; --map-halo: #1a1c1f; --map-rim: rgba(18, 20, 22, .75);
+  --map-panel: var(--raised); --map-rank-1: #e8540a; --map-rank-2: #f4752b; --map-rank-3: #fb9a5c; --map-rank-4: #fdbf95; --map-rank-5: #fde0cc; }
+html[data-theme=day] .tv-map { --map-sea: #d5e4ef; --map-land: var(--card); --map-border: #b9c6d1; --map-coast: #8fa9b5; --map-halo: #ffffff; --map-rim: rgba(255, 255, 255, .9);
+  --map-panel: var(--card); --map-rank-1: #862a04; --map-rank-2: #b8420a; --map-rank-3: #de6620; --map-rank-4: #ef8e50; --map-rank-5: #f5ad7c; }
+.map-stage { position: relative; height: clamp(420px, calc(100svh - 236px), 800px); overflow: hidden; background: var(--map-sea); cursor: grab; }
+.map-stage.over { cursor: pointer; } .map-stage.held { cursor: grabbing; }
+.map-stage:focus-visible { outline-offset: -3px; border-radius: var(--radius) var(--radius) 0 0; }
+.map-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.map-land { pointer-events: none; }
+
+.map-date { position: absolute; left: clamp(14px, 1.6vw, 26px); bottom: clamp(10px, 1.2vw, 18px); display: grid; pointer-events: none; color: var(--ink); -webkit-text-stroke: 5px var(--map-sea); paint-order: stroke fill; }
+.map-date strong { font: 850 clamp(50px, 6.2vw, 90px)/.86 var(--display); font-stretch: 118%; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.map-day { font: 700 clamp(19px, 1.7vw, 25px)/1.25 var(--display); margin-top: 6px; }
+.map-late { font-size: 16px; font-weight: 600; line-height: 1.3; }
+
+.map-zoom { position: absolute; right: 14px; top: 14px; display: grid; border-radius: 9px; overflow: hidden; background: var(--map-panel); box-shadow: 0 2px 10px rgba(0, 0, 0, .28); }
+.map-zoom button { width: 42px; height: 42px; padding: 0; border: 0; display: grid; place-items: center; background: none; color: var(--ink); cursor: pointer; }
+.map-zoom button + button { border-top: 1px solid var(--line); }
+.map-zoom button:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.map-zoom button:focus-visible { outline-offset: -3px; }
+.map-zoom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tv-map .map-regions { position: absolute; left: 14px; top: 14px; background: var(--map-panel); box-shadow: 0 2px 10px rgba(0, 0, 0, .28); flex-wrap: nowrap; }
+.map-regions button { white-space: nowrap; padding: 5px 12px; }
+
+.map-hint { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 12px 20px; border-radius: 10px; background: var(--raised); color: var(--ink); font-size: 18px; font-weight: 600; text-align: center; white-space: nowrap; box-shadow: var(--shade); opacity: 0; transition: opacity .2s; pointer-events: none; }
+.map-hint.on { opacity: 1; }
+
+.map-card { position: absolute; z-index: 2; width: max-content; max-width: min(330px, calc(100% - 16px)); max-height: calc(100% - 16px); overflow-y: auto; padding: 12px 16px 14px; border-radius: 10px; background: var(--raised); color: var(--ink); box-shadow: var(--shade); font-size: 16px; line-height: 1.35; cursor: default; }
+.map-card-title { display: flex; align-items: center; gap: 8px; padding-right: 34px; margin-bottom: 6px; font: 700 17px/1.25 var(--display); }
+.map-card img { border-radius: 50%; }
+.map-card ul { list-style: none; margin: 0; padding: 0 30px 0 0; }
+.map-card li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 9px; align-items: center; padding: 3px 0; }
+.map-card li b { min-width: 2.2em; font-variant-numeric: tabular-nums; }
+.map-card li a { font-weight: 600; }
+.map-card li span { grid-column: 2; color: var(--muted); font-size: 15px; }
+.map-close { position: absolute; right: 6px; top: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px; background: none; color: var(--ink); font-size: 24px; line-height: 1; cursor: pointer; }
+.map-close:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+
+.tv-map .tv-rail { contain: layout; } .tv-map .tv-fill, .tv-map .tv-head { will-change: transform; }
+.map-date { contain: layout; }
+.map-foot { padding: 4px clamp(14px, 1.4vw, 22px) clamp(14px, 1.4vw, 20px); }
+.map-under { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 28px; margin-top: 4px; min-height: 58px; }
+.map-under .note { margin: 0; flex: 1 1 380px; font-size: 16px; color: var(--muted); }
+.map-key { display: flex; align-items: center; gap: 12px; color: var(--ink); font-size: 15px; font-variant-numeric: tabular-nums; }
+.map-key-name { color: var(--muted); }
+.map-dot { display: inline-flex; align-items: center; gap: 6px; }
+.map-dot i { border-radius: 50%; }
+.map-step { min-width: 32px; padding: 3px 0; margin-left: -12px; text-align: center; font-weight: 600; }
+.map-key-name + .map-step { margin-left: 0; border-radius: 6px 0 0 6px; } .map-step:last-child { border-radius: 0 6px 6px 0; padding: 3px 4px; }
+.map-list { margin-top: 6px; } .map-list .tall { max-height: 460px; margin-top: 8px; }
+
+/* countries with most players */
+.map-bars { position: relative; overflow: hidden; list-style: none; margin: 0; padding: 0; }
+.map-bars li { position: absolute; left: 0; right: 0; top: 0; height: 37px; display: flex; align-items: center; will-change: transform; }
+.map-bars-who { flex: none; width: var(--who); height: 100%; display: flex; align-items: center; gap: 9px; padding: 0 8px 0 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 500; text-align: left; cursor: pointer; }
+.map-bars-who img { flex: none; border-radius: 50%; }
+.map-bars-who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-bars-who:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.map-bars-who:focus-visible { outline-offset: -3px; }
+.map-bars-track { position: relative; flex: 1; height: 28px; margin-right: 6px; overflow: hidden; }
+.map-bars-end { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform; }
+.map-bars-bar { position: absolute; right: 0; top: 0; bottom: 0; width: 2000px; background: var(--s1); border-radius: 0 4px 4px 0; }
+.map-bars-n { position: absolute; right: 7px; top: 5px; font: 800 18px/1 var(--display); color: var(--s1); -webkit-text-stroke: 5px var(--card); paint-order: stroke fill; font-variant-numeric: tabular-nums; letter-spacing: .08em; }
+.map-bars-n.out { right: auto; left: 8px; color: var(--ink); }
+.map-bars li:hover .map-bars-bar { filter: brightness(1.1); }
+
+/* the leading countries over time */
+:root { --map-rest: #4a5158; --map-band-1: var(--s1); --map-band-2: var(--s2); --map-band-3: var(--s3); --map-band-4: var(--s4); --map-band-5: var(--s5); --map-band-6: var(--s6); --map-band-7: var(--s7); --map-band-8: var(--s8); }
+html[data-theme=day] { --map-rest: #dbe3ea; --map-soft: 66%, #fff; --map-band-1: color-mix(in srgb, var(--s1) var(--map-soft)); --map-band-2: color-mix(in srgb, var(--s2) var(--map-soft)); --map-band-3: color-mix(in srgb, var(--s3) var(--map-soft));
+  --map-band-4: color-mix(in srgb, var(--s4) var(--map-soft)); --map-band-5: color-mix(in srgb, var(--s5) var(--map-soft)); --map-band-6: color-mix(in srgb, var(--s6) var(--map-soft)); --map-band-7: color-mix(in srgb, var(--s7) var(--map-soft)); --map-band-8: color-mix(in srgb, var(--s8) var(--map-soft)); }
+.map-trend-key { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 16px; color: var(--ink); }
+.map-trend-key > span { display: inline-flex; align-items: center; gap: 7px; }
+.map-trend-key i { width: 14px; height: 14px; border-radius: 4px; }
+.map-trend-key b { min-width: 1.25em; font-variant-numeric: tabular-nums; }
+.map-trend-box { position: relative; margin-top: 12px; } .map-trend-box svg { display: block; max-width: 100%; }
+.map-trend-box path { stroke: var(--card); stroke-width: 1; transition: opacity .2s; } .map-trend-box .dim { opacity: .22; }
+.map-grid line { stroke: var(--ink); opacity: .16; } .map-grid text { font-size: 15px; fill: var(--muted); font-variant-numeric: tabular-nums; }
+.map-names text { font-size: 15px; font-weight: 700; fill: #101417; stroke-width: 6; stroke-linejoin: round; paint-order: stroke fill; pointer-events: none; } .map-names .rest { fill: var(--ink); }
+.map-rule { position: absolute; left: -1px; width: 2px; background: var(--ink); pointer-events: none; will-change: transform; }
+
+@media (max-width: 1080px) { .map-regions button { padding: 5px 9px; font-size: 15px; } }
+@media (max-width: 960px) {
+  .map-foot { order: 2; }
+  .tv-map .map-regions { position: static; order: 1; margin: 10px 14px 4px; box-shadow: none; background: var(--raised); flex-wrap: wrap; justify-content: center; }
+  .map-regions button { flex: 1 1 auto; justify-content: center; font-size: 16px; }
+}
+@media (max-width: 760px) {
+  .map-stage { height: clamp(380px, 60svh, 560px); }
+  .map-date { top: 14px; bottom: auto; }
+  .map-card { left: 8px; right: 8px; bottom: 8px; width: auto; max-width: none; max-height: 66%; }
+  .map-hint { font-size: 16px; }
+  .map-key { gap: 9px; font-size: 14.5px; } .map-dot { gap: 4px; } .map-step { margin-left: -9px; min-width: 28px; }
+  .map-under { min-height: 96px; align-content: flex-start; }
+}

@@ -1,0 +1,116 @@
+/* Tournaments: season buttons, the final as a scoreboard, the bracket, past champions. The bracket's script is in pages/tournaments.py. */
+.tn-pick .filters { margin-bottom: 12px; }
+.field.tn-years { flex: 0 0 auto; }
+.tn-season { display: flex; gap: 8px; align-items: stretch; }
+.tn-season .dash-dropdown { min-width: 118px; }
+.tn-step { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 86px; min-height: 42px; padding: 0 14px; border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color .15s; }
+a.tn-step:hover { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); text-decoration: none; }
+.tn-step[aria-disabled] { color: var(--muted); font-weight: 500; }
+a.tn-step::before, a.tn-step::after { width: 8px; height: 8px; border: solid currentColor; border-width: 2px 2px 0 0; }
+a.tn-step.back::before { content: ""; transform: rotate(-135deg); }
+a.tn-step.on::after { content: ""; transform: rotate(45deg); }
+.tn-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.tn-chip { padding: 6px 14px; border-radius: 99px; background: var(--raised); color: var(--ink); font-size: 16px; line-height: 1.35; white-space: nowrap; transition: background-color .15s; }
+.tn-chip:hover { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); text-decoration: none; }
+.tn-chip.on, .tn-chip.on:hover { background: var(--picked); color: var(--accent); font-weight: 650; }
+
+/* ---- the final ---- */
+.tn-line { display: grid; grid-template-columns: clamp(52px, 6vw, 84px) minmax(0, 1fr) auto; align-items: center; gap: clamp(12px, 1.8vw, 26px); }
+.tn-line img { width: 100%; aspect-ratio: 1; border-radius: 50%; display: block; }
+.tn-line.second { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tn-line.second img { width: 58%; margin-left: 21%; }
+.tn-role { display: block; font-size: 17px; line-height: 1.3; }
+.tn-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
+.tn-who a { color: var(--ink); font: 800 clamp(31px, 4.5vw, 62px)/1.04 var(--display); font-stretch: 112%; letter-spacing: -.015em; text-wrap: balance; }
+.tn-line.second a { font-size: clamp(21px, 2.1vw, 29px); font-weight: 650; font-stretch: 104%; letter-spacing: 0; }
+.tn-seed { font-size: 16px; white-space: nowrap; }
+.tn-sets { display: flex; font: 800 clamp(31px, 4.5vw, 62px)/1 var(--display); font-variant-numeric: tabular-nums; }
+.tn-sets span { position: relative; width: 1.24em; text-align: center; color: var(--muted); font-weight: 500; }
+/* 13-12: both rows get the same wider place */
+.tn-sets span.tens { width: 1.95em; }
+.tn-sets span.win { color: var(--ink); font-weight: 800; }
+.tn-sets sup { position: absolute; left: calc(50% + 1em); top: -.2em; font: 600 max(14px, .36em)/1 var(--text); }
+.tn-sets .tens sup { left: calc(50% + 1.85em); }
+.tn-facts { margin-top: 20px; }
+.tn-facts .tile { background: var(--raised); box-shadow: none !important; }
+.tn-facts .tile:only-child { max-width: 340px; }
+.tn-medal { margin: 14px 0 0; font-size: 17px; }
+.tn-medal .flag { margin-left: .45em; }
+
+/* ---- the bracket ---- */
+.tn-draw h2 { margin-bottom: 12px; }
+.tv-bracket[data-state=ready] { min-height: 0 !important; }
+.tn-strip { --in: 3px; position: sticky; top: calc(var(--bar-height) + 8px); z-index: 6; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: var(--in); border-radius: 9px; background: var(--raised); box-shadow: 0 0 0 8px var(--card); }
+.tn-strip[hidden] { display: none; }
+.tn-thumb { position: absolute; left: var(--in); top: var(--in); bottom: var(--in); width: calc((100% - 2 * var(--in)) * var(--view) / var(--n)); border-radius: 7px; background: var(--picked); }
+.tn-strip button { position: relative; min-height: 38px; padding: 4px 2px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; line-height: 1.1; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.tn-strip button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.tn-strip button[aria-pressed=true] { color: var(--accent); font-weight: 650; }
+.tn-strip .brief, .tn-strip.small .long { display: none; } .tn-strip.small .brief { display: inline; }
+.tn-say { margin: 12px 0 10px; min-height: 1.5em; color: var(--muted); }
+.tn-say strong { color: var(--ink); }
+.tn-scroll { overflow-x: auto; overflow-y: hidden; overflow-anchor: none; scrollbar-width: none; }
+.tn-scroll::-webkit-scrollbar { display: none; }
+.tn-field { position: relative; }
+.tn-wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tn-wires path { fill: none; stroke-width: 1.5; stroke: var(--edge); stroke-linejoin: round; }
+.tn-wires .tn-best { stroke: var(--ink); stroke-width: 2.5; transition: opacity .15s; }
+.tn-wires .tn-glow { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; }
+.following .tn-best { opacity: .12; }
+.tn-round { position: absolute; left: 0; top: 0; width: var(--wide); margin: 0; }
+.tn-match { position: absolute; left: 0; top: 0; width: var(--wide); padding: 2px; border-radius: 9px; background: var(--raised); }
+.tn-side { display: flex; align-items: center; height: 30px; padding: 0 5px 0 8px; border-radius: 7px; color: var(--muted); font-size: 16px; line-height: 1.1; transition: opacity .15s, background-color .1s; }
+.tn-side img { flex: none; width: 20px; height: 20px; margin-right: 9px; border-radius: 50%; }
+.tn-name { color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 0; }
+.tn-side.win .tn-name { color: var(--ink); font-weight: 600; }
+.tn-mark { flex: none; margin-left: 9px; font-size: 14px; color: var(--muted); }
+.tn-why { flex: none; margin-left: auto; padding-left: 8px; font-size: 14px; font-style: italic; }
+.tn-score { flex: none; display: flex; margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.tn-why + .tn-score { margin-left: 0; }
+.tn-score span { width: 18px; text-align: center; }
+.tn-score span.win { color: var(--ink); font-weight: 700; }
+.tn-tick { flex: none; width: 15px; height: 14px; margin-left: 1px; }
+.win > .tn-tick { background: var(--won); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M3 7.5 6.6 11 13.5 3' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.following .tn-match:not(.on) .tn-side { opacity: .38; }
+.tn-side.lit { background: var(--picked); }
+.tn-side.lit .tn-name { color: var(--accent); }
+.tn-side.lit .tn-score span, .tn-side.lit .tn-mark, .tn-side.lit .tn-why { color: var(--ink); }
+
+/* ---- groups, titles, past champions ---- */
+.tn-groups { display: grid; gap: 12px 40px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+.tn-groups table { table-layout: fixed; }
+.tn-groups th:nth-child(2) { width: 22%; } .tn-groups th:nth-child(3) { width: 17%; } .tn-groups th:nth-child(4) { width: 21%; }
+.tn-beside { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 560px), 1fr)); }
+.tn-through { color: var(--won); }
+.tn-two { display: grid; gap: 18px; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; }
+.tn-past tr:has(.here) td { background: var(--picked); }
+.tall.tn-past { max-height: 466px; }
+.tn-past td:nth-child(2), .tn-past td:nth-child(3) { white-space: normal; min-width: 130px; }
+@media (max-width: 1100px) { .tn-two { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 760px) {
+  .field.tn-years { flex: 1 1 100%; }
+  .tn-season .dash-dropdown { min-width: 0; flex: 1 1 auto; }
+  .tn-step { flex: 1 1 0; }
+  .tn-line { grid-template-columns: 48px minmax(0, 1fr); gap: 4px 14px; }
+  .tn-sets { grid-column: 2; }
+  .tn-sets { font-size: 28px; margin-left: -.28em; }
+  .tn-sets span { width: 1.5em; }
+  .tn-sets span.tens { width: 2.2em; }
+  .tn-facts .tile .value { font-size: 27px; white-space: nowrap; }
+}
+@media (max-width: 600px) {
+  .tn-say { min-height: 3em; }
+  .tn-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .tn-chip { padding: 8px 2px; font-size: 14.5px; text-align: center; }
+  .tn-past thead { display: none; }
+  .tn-past tr { display: grid; grid-template-columns: 3.4em auto 1fr; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .tn-past table.data td { border: 0; padding: 1px 6px; white-space: normal; }
+  .tn-past td:nth-child(1) { grid-row: 1 / 4; }
+  .tn-past td:nth-child(n+2) { grid-column: 2 / 4; }
+  .tn-past td:nth-child(4):not(:last-child) { grid-column: 2; }
+  .tn-past td:nth-child(5) { grid-column: 3; color: var(--muted); }
+  .tall.tn-past { max-height: 560px; }
+  .tn-past td:nth-child(2) { font-weight: 600; }
+  .tn-past td:nth-child(3):not(:empty)::before { content: "beat "; color: var(--muted); }
+}

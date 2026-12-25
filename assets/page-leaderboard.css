@@ -1,0 +1,29 @@
+/* Leaderboard. The filters stay in reach on a large screen, so that every board can be seen while it changes. */
+.lb-bar { position: relative; z-index: 20; margin: 0 calc(50% - 50vw); padding: 16px max(clamp(10px, 1.6vw, 28px), calc(50vw - 780px + clamp(10px, 1.6vw, 28px))) 0; background: var(--page); }
+.lb-bar .filters { margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.lb-bar .label b { margin-left: 8px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
+.lb-bar .switch label, .lb-head .switch label { margin-right: 0; }     /* Dash adds 16 px */
+.lb-bar .dash-slider-mark { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lb-head .field { flex: none; min-width: 0; }
+#lb-least-box[hidden] { display: none; }
+.lb-head .dash-dropdown { min-width: 150px; }
+.lb-seasons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.lb-seasons .slider { flex: 1 1 250px; min-width: 0; padding: 0 10px; }
+@media (max-width: 1199px) { .lb-bar .field.wide { flex-basis: 100%; } }
+@media (min-width: 1200px) and (min-height: 760px) { .lb-bar { position: sticky; top: var(--bar-height); } }
+
+.lb-choose { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: clamp(18px, 2.4vw, 40px); }
+.lb-choose > * { min-width: 0; }
+.lb-menu h2 { margin-bottom: 12px; }
+.switch.lb-pick { display: grid; gap: 2px; }
+.switch.lb-pick label { padding: 7px 12px; }
+.lb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; }
+.lb-head p { margin: 0; }
+.lb-board #lb-name { font-size: clamp(25px, 2.7vw, 38px); font-weight: 800; font-stretch: 114%; line-height: 1.05; letter-spacing: -.01em; min-height: 1.05em; margin-bottom: 5px; }
+#lb-about { min-height: 1.5em; }
+@media (max-width: 900px) {
+  .lb-choose { grid-template-columns: minmax(0, 1fr); }
+  .switch.lb-pick { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(-1 * clamp(14px, 1.4vw, 22px)); border-radius: 0; padding-inline: clamp(14px, 1.4vw, 22px); }
+  .switch.lb-pick label { position: relative; flex: none; white-space: nowrap; min-height: 40px; }     /* relative: keeps the hidden inputs inside the strip */
+}
+@media (max-width: 600px) { .lb-head .grow { flex: 1 1 0; } #lb-least-box { order: 3; flex-basis: 100%; } .lb-choose { row-gap: 16px; } }

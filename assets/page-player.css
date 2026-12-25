@@ -1,0 +1,102 @@
+/* The player profile (/player/ID) and /players. Everything here starts with pl-. */
+
+/* ---- title band: flag, name, facts, next steps ---- */
+.court.pl-band::before { opacity: .16; mask-image: linear-gradient(90deg, transparent 62%, #000 92%); -webkit-mask-image: linear-gradient(90deg, transparent 62%, #000 92%); }
+.pl-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: clamp(20px, 3vw, 52px); align-items: center; }
+.pl-flag { grid-row: 1 / span 3; align-self: start; width: clamp(104px, 13vw, 196px); height: auto; aspect-ratio: 1; margin: 5px; border-radius: 50%; box-shadow: 0 0 0 5px rgba(255, 255, 255, .16); animation: pl-in .7s var(--ease) both; }
+/* as large as fits: --len is the number of letters in the longest word of the name */
+.pl-name h1 { font-size: min(clamp(42px, 7.2vw, 112px), calc((100vw - 40px) / (var(--len) * .74))); font-stretch: 122%; font-weight: 850; line-height: .92; letter-spacing: -.03em; overflow-wrap: break-word; animation: pl-in .6s .05s var(--ease) both; }
+.pl-who { margin: 12px 0 0; font-size: clamp(18px, 1.7vw, 23px); color: #fff; }
+.pl-facts { display: flex; flex-wrap: wrap; gap: 10px clamp(22px, 2.6vw, 44px); margin: clamp(16px, 1.8vw, 26px) 0 0; }
+.pl-facts dt { font-size: 15px; line-height: 1.3; color: #d8e3eb; }
+.pl-facts dd { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.3; color: #fff; }
+.pl-links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: clamp(18px, 2vw, 28px); }
+.court .pl-go { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 6px 20px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, .15); color: #fff; font: 600 17px/1.15 var(--text); text-decoration: none; text-align: center; cursor: pointer; transition: background-color .15s, filter .15s; }
+.court .pl-go:hover { background: rgba(255, 255, 255, .27); }
+.court .pl-go.first { background: var(--gold); color: #14171a; font-weight: 700; }
+.court .pl-go.first:hover { background: var(--gold); filter: brightness(1.08); }
+.pl-go.find::before { content: ""; width: 19px; height: 19px; flex: none; background: currentColor; -webkit-mask: var(--pl-lens) center / contain no-repeat; mask: var(--pl-lens) center / contain no-repeat;
+  --pl-lens: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E"); }
+.court :focus-visible { outline-color: #fff; }
+@keyframes pl-in { from { opacity: 0; transform: translateY(14px); } }
+
+/* ---- key numbers ---- */
+.tiles.pl-tiles { display: flex; flex-wrap: wrap; }
+.pl-tiles .tile { flex: 1 1 168px; container-type: inline-size; padding: 16px 18px; }
+.pl-tiles .tile .value { height: 48px; display: flex; align-items: center; margin: 2px 0 5px; line-height: 1; white-space: nowrap; }
+.pl-tiles .value span { font-size: min(44px, calc(98cqi / (var(--n) * .66))); font-weight: 800; }      /* --n: number of characters */
+
+/* ---- Grand Slam results: a table that starts at the newest season when it does not fit ---- */
+.pl-slams { display: flex; flex-direction: row-reverse; overflow-x: auto; margin: 10px -4px 0; scrollbar-width: thin; }
+.pl-slams table { flex: 1 0 auto; border-collapse: separate; border-spacing: 4px; font-variant-numeric: tabular-nums; }
+.pl-slams th { font-size: 15px; font-weight: 500; color: var(--muted); padding: 0 2px 2px; }
+.pl-slams th:first-child { position: sticky; left: 0; z-index: 1; background: var(--card); }
+.pl-slams tbody th { width: 1%; padding: 0 12px 0 4px; text-align: left; white-space: nowrap; font-size: 16px; color: var(--ink); }
+.pl-slams td { min-width: 42px; height: 46px; padding: 0; border-radius: 6px; text-align: center; font-size: 15px; font-weight: 650; color: var(--ink); transition: filter .15s; }
+.pl-slams td a { display: grid; place-items: center; height: 100%; color: inherit; border-radius: 6px; }
+.pl-slams td a:hover { text-decoration: none; }
+.pl-slams td:not(.sum):hover { filter: brightness(1.18); }
+.pl-slams .off { background: color-mix(in srgb, var(--line) 34%, transparent); }
+.pl-slams .d1 { background: var(--q1); } .pl-slams .d2 { background: var(--q1); } .pl-slams .d3 { background: var(--q2); } .pl-slams .d4 { background: var(--q3); }
+.pl-slams .d5 { background: var(--q4); } .pl-slams .d6 { background: var(--q6); color: #14171a; } .pl-slams .d7 { background: var(--q7); color: #14171a; }
+html[data-theme=day] .pl-slams .d7 { background: var(--q8); color: #fff; }
+.pl-slams .win { font: 850 22px/1 var(--display); color: #14171a; }
+html[data-theme=day] .pl-slams .win { color: #fff; }
+.pl-slams .ao { background: var(--slam-ao); } .pl-slams .rg { background: var(--slam-rg); } .pl-slams .wc { background: var(--slam-wc); } .pl-slams .us { background: var(--slam-us); }
+.pl-slams .sum { width: 1%; min-width: 66px; font-size: 16px; padding: 0 4px; text-align: right; white-space: nowrap; }
+.pl-slams td.first { font: 800 20px/1 var(--display); }
+.pl-slams .first { padding-left: 14px; }
+
+/* the picture button of the charts, readable in both sessions */
+
+/* ---- share of matches won ---- */
+.pl-fill { display: flex; flex-direction: column; height: 100%; }
+.pl-rates { list-style: none; margin: 0; padding: 0; flex: 1; display: grid; grid-auto-rows: minmax(42px, 1fr); }
+.pl-rates li { display: grid; grid-template-columns: 138px minmax(0, 1fr) 78px; gap: 12px; align-items: center; font-size: 16px; font-weight: 500; color: var(--ink); }
+.pl-rates li > span:last-child { text-align: right; font-weight: 400; font-variant-numeric: tabular-nums; }
+.pl-rates div { position: relative; height: 31px; border-radius: 0 4px 4px 0; background: color-mix(in srgb, var(--line) 40%, transparent); }
+.pl-rates b { display: flex; align-items: center; justify-content: flex-end; height: 100%; padding-right: 9px; border-radius: 0 4px 4px 0; background: var(--c); color: #14171a; font: 800 19px/1 var(--display); font-variant-numeric: tabular-nums; transition: clip-path .9s var(--ease); clip-path: inset(0); }
+html[data-theme=day] .pl-rates b:not([style*="--context"]) { color: #fff; }
+.pl-rates b.out { justify-content: flex-start; padding: 0; text-indent: calc(100% + 8px); color: var(--ink); clip-path: none; white-space: nowrap; }
+.pl-rates.wait b { clip-path: inset(0 100% 0 0); transition: none; }
+.pl-rates li:hover b { filter: brightness(1.1); }
+
+/* ---- matches, two lines each ---- */
+.pl-matches, .pl-top { list-style: none; margin: 6px 0 0; padding: 0; }
+.pl-matches li { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; column-gap: 12px; align-items: center; padding: 8px 4px; border-bottom: 1px solid var(--line); line-height: 1.3; }
+.pl-matches li:last-child, .pl-top li:last-child { border-bottom: 0; }
+.pl-matches .flag { grid-row: span 2; width: 26px; height: 26px; margin: 0; }
+.pl-opp { font-weight: 600; } .pl-opp .hint { font-weight: 400; margin-left: 8px; white-space: nowrap; }
+.pl-where { grid-column: 2; font-size: 15px; } .pl-where span { white-space: nowrap; }
+.pl-result { grid-column: 3; grid-row: 1 / span 2; display: grid; justify-items: end; font-variant-numeric: tabular-nums; }
+.pl-result .won, .pl-result .lost { font-weight: 650; }
+.pl-score { color: var(--ink); }
+
+.tall.pl-seasons { max-height: 640px; }
+.pl-seasons table.data td:last-child { white-space: normal; min-width: 300px; color: var(--muted); }
+.pl-seasons table.data td:first-child { font-weight: 650; }
+
+/* ---- /players ---- */
+.pl-find { margin-top: 24px; }
+.pl-top li { display: grid; grid-template-columns: 38px 26px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 46px; border-bottom: 1px solid var(--line); font-size: 18px; font-weight: 600; }
+.pl-top b { font: 800 22px/1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.pl-top .flag { width: 26px; height: 26px; margin: 0; }
+.pl-top .hint { font-size: 15.5px; font-weight: 400; font-variant-numeric: tabular-nums; }
+
+@media (max-width: 760px) {
+  .pl-card { column-gap: 14px; }
+  .pl-flag { width: 68px; grid-row: 1; align-self: center; box-shadow: 0 0 0 3px rgba(255, 255, 255, .16); }
+  .pl-name h1 { font-size: min(44px, calc((100vw - 104px) / (var(--len) * .74))); }
+  .pl-who { margin-top: 8px; font-size: 17px; line-height: 1.3; }
+  .pl-facts, .pl-links { grid-column: 1 / -1; }
+  .pl-links { display: grid; grid-template-columns: 1fr 1fr; }
+  .court .pl-go { padding: 6px 8px; font-size: 16.5px; } .pl-go.find::before { display: none; }
+  .pl-rates li { grid-template-columns: 124px minmax(0, 1fr) 62px; gap: 8px; font-size: 15px; }
+  .pl-seasons table.data td:last-child { white-space: nowrap; }
+  .pl-tiles .tile { flex-basis: calc(50% - 6px); padding: 12px 14px; }
+  .pl-slams tbody th { white-space: normal; width: 84px; min-width: 84px; padding-right: 8px; font-size: 15px; line-height: 1.15; }
+  .pl-slams td { min-width: 40px; height: 44px; } .pl-slams .sum:last-child { display: none; } .pl-slams .sum { min-width: 44px; }
+  .pl-opp .hint { display: none; }
+  .tall.pl-seasons { max-height: 560px; }
+  .pl-surface, .pl-find kbd { display: none; }
+}

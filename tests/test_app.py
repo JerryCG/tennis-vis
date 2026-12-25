@@ -1,6 +1,8 @@
 """The site itself: every page renders, and every callback copes with ordinary and awkward input."""
 
+import json
 import os
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
@@ -26,7 +28,11 @@ def page(name):
     ("player", {"pid": MEN[0]}), ("player", {"pid": WOMEN[0]}), ("player", {"pid": LAVER}), ("player", {"pid": NOBODY}), ("player", {}),
     ("h2h", {}), ("h2h", {"a": WOMEN[0], "b": WOMEN[1]}), ("h2h", {"a": MEN[0], "b": MEN[0]}), ("h2h", {"a": NOBODY, "b": MEN[0]}),
     ("tournaments", {}), ("tournaments", {"tour": "W", "name": "Wimbledon", "season": "1999"}), ("tournaments", {"tour": "M", "name": "No such event"}),
-    ("tournaments", {"tour": "X", "season": "abc"}),
+    ("tournaments", {"tour": "X", "season": "abc"}), ("tournaments", {"name": "ATP Finals"}), ("tournaments", {"name": "Wimbledon", "season": "1880"}),
+    ("tournaments", {"tour": "W", "name": "Australian Open", "season": "1977-01-03"}), ("records", {"player": WOMEN[0], "streak": "Longest Wins"}),
+    ("leaderboard", {"tour": "W", "surface": "Clay", "years": "2000-2010", "board": "aces", "show": "20"}), ("leaderboard", {"tour": "X", "surface": "Ice", "years": "abc", "board": "nope", "show": "7"}),
+    ("leaderboard", {"years": "1-2-3"}), ("elo", {"tour": "W", "surface": "Clay"}), ("elo", {"tour": "X", "surface": "Ice"}), ("dynamics", {"tour": "W"}), ("dynamics", {"tour": "?"}),
+    ("h2h", {"a": LAVER}), ("h2h", {"a": MEN[0], "b": WOMEN[0]}), ("h2h", {"a": MEN[0], "b": "M206909"}), ("stats", {"players": "M104925,nobody", "surface": "Mud", "start": "bad"}),
 ])
 def test_page_renders(name, args):
     with site.server.test_request_context("/"):
@@ -47,40 +53,106 @@ def test_database_is_opened_late():
     subprocess.run([sys.executable, "-c", code], check=True, timeout=120)
 
 
-@pytest.mark.parametrize("ids", [MEN, WOMEN, [LAVER], [NOBODY]], ids=["men", "women", "laver", "nobody"])
-def test_stats_charts(ids):
-    f = page("stats").rows(ids, None, None, None, "tour")
-    for kind in ("all", "gs", "1000"):
-        compare.titles(f, kind)
-    for kind in ("surface", "slam", "round", "level"):
-        compare.win_rate(f, kind, False)
-    for kind in ("ace_pct", "second_won_pct", "dominance"):
-        compare.distribution(f, kind)
-    for kind in compare.BREAKS:
-        compare.break_points(f, kind)
-    for kind in ("wl", "gswl", "bigheart", "crystalheart"):
-        compare.thrill(f, kind)
-    compare.moving_win_rate(f, 50)
+EIGHT = ["M104925", "M104745", "M103819", "M104918", "M206173", "M207989", "M101736", "M101948"]
+
+
+@pytest.mark.parametrize("small", [False, True], ids=["wide", "phone"])
+@pytest.mark.parametrize("ids", [MEN[:1], WOMEN, EIGHT, ["M100437", LAVER], [NOBODY]], ids=["one", "women", "eight", "old", "nobody"])
+def test_comparisons(ids, small):
+    stats = page("stats")
+    f, tints = stats.rows(ids, None, None, "", "tour"), stats.colors(ids)
+    for draw, kinds in [(compare.titles, ("all", "gs", "1000")), (compare.win_rate, ("surface", "slam", "round", "level")), (compare.distribution, metrics.RATES),
+                        (compare.break_points, compare.BREAKS), (compare.thrill, ("wl", "gswl", "bigheart", "crystalheart")), (compare.moving_win_rate, (10, 200))]:
+        for kind in kinds:
+            fig = draw(f, kind, colors=tints, small=small)
+            assert fig.layout.height and all(re.fullmatch(r"t[A-Za-z0-9-]+", t.uid or "t0") for t in fig.data)      # the id ends up in a CSS selector
+
+
+def test_stats_keeps_colours():
+    stats = page("stats")
+    slots = stats.layout(players="M104925,,W200033").children[1].data
+    assert slots == ["M104925", None, "W200033"]
+    assert stats.colors(slots)["Serena Williams"] == compare.theme.SERIES[2]      # the colour belongs to the place
+    for ids in ([], [None], ["M104925"], ["M104925", "M104745"]):
+        assert len(stats.together(ids, None, None, "", "tour")) == 4
+
+
+@pytest.mark.parametrize("tour,star", [("M", "M104925"), ("W", "W200033")])
+def test_ds(tour, star):
+    ds = page("ds")
+    for x in ds.MEASURES:
+        for y in ("win_pct", "log_rank", "titles"):
+            assert len(ds.one(tour, 100, y, x, [star], True)) == 5 == len(ds.one(tour, 300, y, x))
+    for xs in ([], ["ace"], ["ace", "df", "height", "log_rank"]):
+        assert len(ds.many(tour, 100, "win_pct", xs)) == 5 == len(ds.many(tour, 100, "titles", xs, True))
+
+
+def test_leaderboard_bars():
+    leaders = page("leaderboard")
+    big, slams, _ = map(json.loads, leaders.titles("M", [1968, 2026], "All"))
+    first = big["rows"][0]
+    assert first["name"] == "Novak Djokovic" and first["ioc"] == "SRB" and sum(first["parts"]) == first["value"]
+    assert all(sum(int(t[1]) for t in r["tip"]) == r["value"] for r in slams["rows"])
+    rows, least, what = leaders.leaders("win_pct", "M", [2025, 2025], "All", "auto", 10)
+    assert len(rows) == 10 and least < 300 and what == "matches"      # the automatic minimum fits a short period
+    assert json.loads(leaders.win_rate("M", [1877, 1880], None, 500)[0])["rows"] == []
+
+
+def test_elo_shows_real_ranks():
+    now = json.loads(page("elo").lists("M", "All")[0])["rows"]
+    assert any(r["note"] in ("ranked 1", "ranked 2", "ranked 3") for r in now)
+
+
+def test_players_page_is_a_way_in():
+    with site.server.test_request_context("/players"):
+        text = str(page("player").index())
+    assert "find hero-find" in text and "/player/W" in text and "/player/M" in text
+
+
+def test_h2h_fills_in_the_opponent():
+    h2h = page("h2h")
+    assert h2h.pair() == ("M104925", "M104745") == h2h.pair(b="M104745")
+    assert h2h.pair("W200033") == ("W200033", "W200748")
+    assert h2h.pair(NOBODY, MEN[0]) == (NOBODY, MEN[0])
+
+
+def test_career_charts():
+    from tennisvis.charts import career
+    f = queries.career("M104925")
+    assert sum(r["name"] == "W" for r in career.slam_results(f).values()) >= 24
+    rates = {name: share for name, share, *_ in career.win_rates(f[f.tier.isin(queries.TOUR)])}
+    assert 80 < rates["Hard"] < 90 and "Deciding sets" in rates
+    met = f[f.opp_id == "M104745"]
+    real = met[met.status != "W/O"]
+    assert career.lead(met, "Djokovic", "Nadal").data[2].y[-1] == real.won.sum() - (~real.won).sum()
+    rows = career.rivals(f, "M104925")["rows"]
+    assert rows[0]["id"] == "M104745" and rows[0]["href"] == "/h2h?a=M104925&b=M104745" and sum(rows[0]["parts"]) == rows[0]["value"]
+
+
+@pytest.mark.parametrize("tour", ["M", "W"])
+def test_bracket_holds_every_match(tour):
+    event = next(e for e in queries.editions(tour, "Wimbledon") if str(e["season"]) == "2019")
+    matches = queries.bracket(event["event_id"])
+    drawn = page("tournaments").tree(matches)
+    assert len(matches) == len(drawn["matches"]) == 127
+    assert [r[0] for r in drawn["rounds"]] == ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
 
 
 @pytest.mark.parametrize("tour,ids", [("M", MEN), ("W", WOMEN)])
 def test_tour_callbacks(tour, ids):
-    dynamics, geo, leaders, ds, elo = (page(n) for n in ("dynamics", "geotennis", "leaderboard", "ds", "elo"))
+    dynamics, geo, leaders, elo = (page(n) for n in ("dynamics", "geotennis", "leaderboard", "elo"))
     dynamics.start(tour)
     dynamics.slam_lines([ids], "age", tour)
     dynamics.ranking(tour, "1999-05-05")
     dynamics.ranking(tour, None)
-    geo.start(tour, "place")
-    geo.draw(None, "place", tour)
-    geo.draw(3, "country", tour)
+    src, options, view = geo.start(tour, "place")
+    assert src.startswith(f"/feed/map?tour={tour}&v=") and view == ("place" if tour == "M" else "country") and options[0]["disabled"] is (tour == "W")
     for surface in (None, "Clay", "Carpet"):
         leaders.titles(tour, [1877, 2026], surface)
         leaders.win_rate(tour, [1968, 2026], surface, 100)
     leaders.win_rate(tour, [1877, 1880], None, 500)
     for kind in queries.BOARDS:
         leaders.any_board(kind, 20, tour, [1968, 2026], None, 100)
-    ds.one(tour, 100, "win_pct", "ace")
-    ds.many(tour, 100, "win_pct", [])
     elo.lists(tour, "Grass")
     elo.lines([ids], "age")
 

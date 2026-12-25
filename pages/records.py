@@ -1,5 +1,5 @@
 import dash
-from dash import Input, Output, State, callback, dcc, html
+from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import metrics, queries, ui
 
@@ -8,32 +8,56 @@ PAGE = 50
 ROUNDS = {"F": "Final", "SF": "Semifinal", "QF": "Quarterfinal", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "RR": "Round robin", "BR": "Bronze medal"}
 EVENTS = {**queries.EVENT_GROUPS, **{s: s for s in queries.SLAMS}}
 OPPONENTS = [(k, {"Big2": "Big 2 (Djokovic, Nadal)", "Big3": "Big 3 (with Federer)", "Big4": "Big 4 (with Murray)"}[k]) for k in queries.GROUPS] + [(k, f"Top {n} opponents") for k, n in queries.TOPS.items()]
+RESULTS = {"Win": "Won", "Lose": "Lost", "Tie-break Win": "Won a deciding tie-break", "Tie-break Lose": "Lost a deciding tie-break"}
+STREAKS = {"Longest Wins": "Winning", "Longest Losses": "Losing"}
 LITE = {"i": "#", "day": "Date", "event": "Tournament", "surface": "Surface", "round": "Round", "wl": "", "opp": "Opponent", "opp_rank": "Rank", "score": "Score", "time": "Time"}
-FULL = LITE | {"rank": "Own rank"} | {k: v[1] for k, v in metrics.RATES.items()}
+FULL = LITE | {"rank": "Own rank"} | {k: html.Abbr(v[1], title=v[0]) for k, v in metrics.RATES.items()}
 NUMBERS = ("i", "opp_rank", "rank", "time", *metrics.RATES)
+EXAMPLES = [
+    ("Djokovic v Nadal at Roland Garros", {"player": "M104925", "opponent": "M104745", "event": "Roland Garros"}),
+    ("Longest winning streak of Serena Williams", {"player": "W200033", "streak": "Longest Wins"}),
+    ("Federer in Wimbledon finals", {"player": "M103819", "event": "Wimbledon", "round": "F"}),
+    ("Nadal on clay against the Top 10", {"player": "M104745", "opponent": "Top10", "surface": "Clay"}),
+    ("Graf in Grand Slam finals", {"player": "W200414", "event": "GS", "round": "F"}),
+]
 
 
-def layout(player="M104925", opponent=None, event=None, surface=None, round=None, result=None, start=None, end=None, level="tour", **_):
+# ---- the filters ----
+
+def group(title, *fields):
+    return html.Div([html.H3(title), html.Div(fields, className="rec-fields")], className="rec-group", role="group", **{"aria-label": title})
+
+
+def form(player="M104925", opponent=None, event=None, surface=None, round=None, result=None, streak=None, start=None, end=None, level="tour"):
+    named = EVENTS | ({event: event} if event and event not in EVENTS else {})
+    return [
+        group("Players", ui.field("Player", ui.player_picker("rec", player), "wide"), ui.field("Opponent", ui.player_picker("rec-opp", opponent, placeholder="All opponents", extra=OPPONENTS), "wide")),
+        group("Tournament", ui.field("Tournament", dcc.Dropdown(id="rec-event", options=[{"label": v, "value": k} for k, v in named.items()], value=event, placeholder="All tournaments")),
+              ui.field("Level", ui.choice("rec-level", {"tour": "Tour level", "all": "All, with ITF and qualifying"}, level, clearable=False)),
+              ui.field("Surface", ui.choice("rec-surface", ["Hard", "Clay", "Grass", "Carpet"], surface, "All surfaces")),
+              ui.field("Round", ui.choice("rec-round", ROUNDS, round, "All rounds"))),
+        group("Matches", ui.field("Result", ui.choice("rec-result", RESULTS, result, "All results")), ui.field("Longest streak", ui.choice("rec-streak", STREAKS, streak, "None")),
+              ui.field("Dates", dcc.DatePickerRange(id="rec-dates", start_date=start, end_date=end, clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="Start", end_date_placeholder_text="End"), "wide")),
+    ]
+
+
+def layout(player="M104925", opponent=None, event=None, surface=None, round=None, result=None, start=None, end=None, level="tour", streak=None, **_):
     player = player if queries.player(player) else "M104925"
     opponent = opponent if opponent in queries.GROUPS or opponent in queries.TOPS or queries.player(opponent) else None
+    chosen = {"player": player, "opponent": opponent, "event": event, "surface": surface, "round": round if round in ROUNDS else None, "result": result if result in RESULTS else None,
+              "streak": streak if streak in STREAKS else None, "start": start, "end": end, "level": level if level in ("tour", "all") else "tour"}
     return html.Div([
         ui.heading("Records Search", "Every match of a player, filtered any way you like."),
-        ui.card(
-            ui.filters(ui.field("Player", ui.player_picker("rec", player), "wide"), ui.field("Opponent", ui.player_picker("rec-opp", opponent, placeholder="All opponents", extra=OPPONENTS), "wide"),
-                       ui.field("Dates", dcc.DatePickerRange(id="rec-dates", start_date=start, end_date=end, clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="Start", end_date_placeholder_text="End"), "auto")),
-            ui.filters(ui.field("Tournament", dcc.Dropdown(id="rec-event", options=[{"label": v, "value": k} for k, v in EVENTS.items()], value=event, placeholder="All tournaments")),
-                       ui.field("Surface", ui.choice("rec-surface", ["Hard", "Clay", "Grass", "Carpet"], surface, "All surfaces")),
-                       ui.field("Round", ui.choice("rec-round", ROUNDS, round, "All rounds")),
-                       ui.field("Result", ui.choice("rec-result", {"Win": "Won", "Lose": "Lost", "Tie-break Win": "Won in a deciding tie-break", "Tie-break Lose": "Lost in a deciding tie-break"}, result, "All results")),
-                       ui.field("Streak", ui.choice("rec-streak", {"Longest Wins": "Longest winning streak", "Longest Losses": "Longest losing streak"}, None, "No streak")),
-                       ui.field("Level", ui.choice("rec-level", {"tour": "Tour level", "all": "All levels, with ITF and qualifying"}, level, clearable=False)),
-                       ui.field("Columns", ui.choice("rec-columns", {"lite": "Main", "all": "All statistics"}, "lite", clearable=False), "auto")),
-        ),
-        html.Div(id="rec-summary", className="tiles"),
-        ui.card(html.Div([html.Button("Newer", id="rec-prev", className="plain", n_clicks=0), html.Span(id="rec-where"), html.Button("Older", id="rec-next", className="plain", n_clicks=0),
-                          html.Button("Download CSV", id="rec-csv", className="plain push", n_clicks=0)], className="pager"),
-                dcc.Store(id="rec-page", data=0), dcc.Download(id="rec-file"), html.Div(id="rec-table"),
-                html.P("Older matches show the first day of the tournament, because their own date is not known.", className="note")),
+        html.Div([html.Span("Try"), *[html.Button(label, id={"type": "rec-example", "i": i}, className="rec-example", n_clicks=0) for i, (label, _) in enumerate(EXAMPLES)]], className="rec-examples"),
+        html.Section([html.Div(form(**chosen), id="rec-form"), html.Button("Reset filters", id="rec-reset", className="plain", n_clicks=0)], className="card rec-card"),
+        html.Section(id="rec-summary", className="card rec-summary"),
+        html.Section([
+            html.Div([html.Button("Newer", id="rec-prev", className="plain", n_clicks=0), html.Span(id="rec-where", role="status"), html.Button("Older", id="rec-next", className="plain", n_clicks=0),
+                      html.Div([dcc.RadioItems(id="rec-columns", options=[{"label": "Main columns", "value": "lite"}, {"label": "All statistics", "value": "all"}], value="lite", inline=True, className="switch"),
+                                html.Button("Copy link", id="rec-copy", className="plain", n_clicks=0, title="Copy the address of this search"), html.Button("Download CSV", id="rec-csv", className="plain", n_clicks=0)], className="rec-tools")], className="pager rec-pager"),
+            dcc.Store(id="rec-page", data=0), dcc.Store(id="rec-url"), dcc.Download(id="rec-file"), html.Div(id="rec-table"),
+            html.P("Scores are written from the winner's side. Older matches show the first day of the tournament, because their own date is not known. Walkovers are listed but not counted.", className="note"),
+        ], className="card rec-list"),
     ], className="stack")
 
 
@@ -46,14 +70,31 @@ def events(pid):
 
 FILTERS = [State(ui.pick("rec"), "value"), State(ui.pick("rec-opp"), "value"), State("rec-surface", "value"), State("rec-event", "value"), State("rec-round", "value"),
            State("rec-result", "value"), State("rec-streak", "value"), State("rec-dates", "start_date"), State("rec-dates", "end_date"), State("rec-level", "value")]
+WATCHED = [Input(s.component_id, s.component_property) for s in FILTERS]
 
 
-@callback(Output("rec-page", "data"), Input("rec-prev", "n_clicks"), Input("rec-next", "n_clicks"), *[Input(s.component_id, s.component_property) for s in FILTERS], State("rec-page", "data"),
-          prevent_initial_call=True)
+@callback([Output(p.component_id, prop, allow_duplicate=True) for p in FILTERS[:2] for prop in ("value", "options")] + [Output(f.component_id, f.component_property) for f in FILTERS[2:]],
+          Input({"type": "rec-example", "i": ALL}, "n_clicks"), Input("rec-reset", "n_clicks"), FILTERS[0], prevent_initial_call=True)
+def fill(_examples, _reset, player):
+    """An example search, or only the player."""
+    by = dash.ctx.triggered_id
+    if not by or not dash.ctx.triggered[0]["value"]:
+        raise dash.exceptions.PreventUpdate
+    new = EXAMPLES[by["i"]][1] if isinstance(by, dict) else {"player": player or "M104925"}
+
+    def picker(name, value, **kw):
+        return [value, ui.player_picker(name, value, **kw).options]
+    who = [dash.no_update, dash.no_update] if new["player"] == player else picker("rec", new["player"])
+    return [*who, *picker("rec-opp", new.get("opponent"), extra=OPPONENTS), *(new.get(k) for k in ("surface", "event", "round", "result", "streak", "start", "end")), "tour"]
+
+
+@callback(Output("rec-page", "data"), Input("rec-prev", "n_clicks"), Input("rec-next", "n_clicks"), *WATCHED, State("rec-page", "data"), prevent_initial_call=True)
 def turn(_a, _b, *rest):
     page = rest[-1] or 0
     return max(0, page - 1) if dash.ctx.triggered_id == "rec-prev" else page + 1 if dash.ctx.triggered_id == "rec-next" else 0
 
+
+# ---- the answer ----
 
 def show(value, key):
     if value is None or value != value:
@@ -61,11 +102,76 @@ def show(value, key):
     return f"{value:.2f}" if key == "dominance" else f"{value:.1f}" if key in metrics.RATES else f"{int(value)}"
 
 
+def clock(minutes):
+    return f"{int(minutes) // 60}:{int(minutes) % 60:02d}" if minutes == minutes and minutes else ""
+
+
+def sentence(pid, opponent, surface, event, round_, result, streak, start, end, level):
+    """The search in words."""
+    name = queries.player(pid)["name"]
+    parts = [f"Longest {STREAKS[streak].lower()} streak of {name}" if streak in STREAKS else name]
+    if opponent:
+        parts.append({"Big2": "against Djokovic and Nadal", "Big3": "against the Big 3", "Big4": "against the Big 4"}.get(opponent) or (f"against the Top {queries.TOPS[opponent]}" if opponent in queries.TOPS else f"v {(queries.player(opponent) or {'name': 'Unknown'})['name']}"))
+    if round_:
+        parts.append({"F": "in finals", "SF": "in semifinals", "QF": "in quarterfinals", "RR": "in round robin", "BR": "for the bronze medal"}.get(round_) or f"in the {ROUNDS.get(round_, round_).lower()}")
+    if event:
+        parts.append({"GS": "at Grand Slams", "1000": "at 1000 events", "Finals": "at the Tour Finals", "500": "at 500 events", "250": "at 250 events", "Team": "in team events"}.get(event) or (f"at the {event}" if event in ("Olympics", "US Open", "Australian Open") else f"at {event}"))
+    if surface:
+        parts.append("on hard court" if surface == "Hard" else f"on {surface.lower()}")
+    if result in RESULTS:
+        parts.append({"Win": "only wins", "Lose": "only losses", "Tie-break Win": "won in a deciding tie-break", "Tie-break Lose": "lost in a deciding tie-break"}[result])
+        parts[-2] += ","
+    if start and end and str(start)[5:10] == "01-01" and str(end)[:10] == f"{str(start)[:4]}-12-31":
+        parts.append(f"in {str(start)[:4]}")
+    elif start or end:
+        parts.append(f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}")
+    return " ".join(parts) + (", all levels" if level == "all" else "")
+
+
+def by_year(f):
+    """Won (up) and lost (down) in every year, as columns that also choose the year."""
+    count = f.groupby([f.day.dt.year, "won"]).size().unstack(fill_value=0)
+    if len(count) < 2:
+        return None
+    first, last = int(count.index.min()), int(count.index.max())
+    won, lost = ({int(y): int(n) for y, n in count[k].items()} if k in count else {} for k in (True, False))
+    up, down, years = max(won.values(), default=0), max(lost.values(), default=0), range(first, last + 1)
+
+    def step(room):
+        return next(s for s in (1, 2, 5, 10) if len(years) / s <= room)
+    wide, narrow = step(20), step(8)
+    out = []
+    for y in years:
+        w, x = won.get(y, 0), lost.get(y, 0)
+        out.append(html.Button([html.Span([html.B(w or ""), html.I(style={"--n": w})], className="up"), html.Span([html.I(style={"--n": x}), html.B(x or "")], className="down"),
+                                html.Span(y, className="year" + ("" if (y - first) % wide == 0 else " off") + ("" if (y - first) % narrow == 0 else " tight"))],
+                               className="rec-year", disabled=not w + x, **{"data-year": y, "data-won": w, "data-lost": x, "aria-label": f"{y}: {w} won, {x} lost. Show only this year"}))
+    return html.Div([html.Div("Won and lost by year. Choose a year to see only its matches.", className="rec-caption"),
+                     html.Div(out, className="rec-years" + (" many" if len(years) > 26 else ""), style={"--up": up, "--down": down})], className="rec-chart")
+
+
+def summary(f, chosen):
+    real = f[f.status != "W/O"]
+    head = html.H2(sentence(*chosen))
+    if real.empty:
+        return [head, html.P("No matches fit these filters. Remove one, or reset them all." if f.empty else "Only walkovers fit these filters.", className="rec-none")]
+    won, lost = int(real.won.sum()), int((~real.won).sum())
+    walk, share = len(f) - len(real), 100 * won / (won + lost)
+    small = [("Titles", int((f.won & (f["round"] == "F") & (f.tier != "D")).sum())), ("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
+             ("Average time", f"{int(real.minutes.mean()) // 60}h {int(real.minutes.mean()) % 60:02d}m" if real.minutes.notna().any() else "–")]
+    numbers = html.Div([
+        html.Div([html.Div([html.Div(f"{len(real):,}", className="rec-big"), html.Div("match" if len(real) == 1 else "matches")]), html.Div([html.Div(ui.record(won, lost), className="rec-big"), html.Div(f"won-lost, {ui.pct(share)} won")])], className="rec-top"),
+        html.Div(html.I(style={"width": f"{share:.2f}%"}), className="rec-share", role="img", **{"aria-label": f"{won} won, {lost} lost"}),
+        html.Dl([html.Div([html.Dt(k), html.Dd(v)]) for k, v in small + ([("Walkovers", walk)] if walk else [])], className="rec-small"),
+    ], className="rec-numbers")
+    return [head, html.Div([numbers, by_year(real)], className="rec-answer")]
+
+
 @callback(Output("rec-table", "children"), Output("rec-summary", "children"), Output("rec-where", "children"), Output("rec-prev", "disabled"), Output("rec-next", "disabled"),
-          Input("rec-page", "data"), Input("rec-columns", "value"), *[Input(s.component_id, s.component_property) for s in FILTERS])
+          Input("rec-page", "data"), Input("rec-columns", "value"), *WATCHED)
 def search(page, columns, *chosen):
     if not chosen[0]:
-        return html.P("Choose a player to start."), [], "", True, True
+        return None, html.P("Choose a player to start.", className="rec-none"), "", True, True
     f = queries.records(*chosen)
     n = len(f)
     page = min(page or 0, max(0, (n - 1) // PAGE))
@@ -75,16 +181,14 @@ def search(page, columns, *chosen):
     rows = []
     for i, r in enumerate(part.to_dict("records"), page * PAGE + 1):
         rows.append({"i": i, "day": ui.day(r["day"]), "event": dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"],
-                     "surface": r["surface"], "round": r["round"], "wl": html.Span("Won" if r["won"] else "Lost", className="won" if r["won"] else "lost"), "opp": ui.player_link(r["opp_id"], r["opp_name"]),
-                     "opp_rank": show(r["opp_rank"], ""), "rank": show(r["rank"], ""), "score": r["score"], "time": f"{int(r['minutes']) // 60}:{int(r['minutes']) % 60:02d}" if r["minutes"] == r["minutes"] and r["minutes"] else ""}
+                     "surface": r["surface"], "round": r["round"], "wl": html.Span("Won" if r["won"] else "Lost", className="rec-wl w" if r["won"] else "rec-wl l"), "opp": html.Span([ui.flag(r["opp_ioc"]), ui.player_link(r["opp_id"], r["opp_name"])]),
+                     "opp_rank": show(r["opp_rank"], ""), "rank": show(r["rank"], ""), "score": r["score"], "time": clock(r["minutes"])}
                     | ({k: show(r[k], k) for k in metrics.RATES} if columns == "all" else {}))
-    real = f[f.status != "W/O"]
-    won, lost = int(real.won.sum()), int((~real.won).sum())
-    tiles = [ui.tile("Matches", f"{len(real):,}"), ui.tile("Won-lost", ui.record(won, lost), ui.pct(100 * won / (won + lost)) if won + lost else None), ui.tile("Titles", int((f.won & (f["round"] == "F") & (f.tier != "D")).sum())),
-             ui.tile("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
-             ui.tile("Average time", f"{int(real.minutes.mean()) // 60}h {int(real.minutes.mean()) % 60:02d}m" if real.minutes.notna().any() else "–")]
-    where = f"{page * PAGE + 1:,} to {page * PAGE + len(part):,} of {n:,}, newest first" if n else "No matches fit these filters"
-    return ui.table(FULL if columns == "all" else LITE, rows, numeric=NUMBERS) if n else None, tiles, where, page == 0, (page + 1) * PAGE >= n
+    where = f"{page * PAGE + 1:,} to {page * PAGE + len(part):,} of {n:,}, newest first" if n else "No matches"
+    table = html.Div(ui.table(FULL if columns == "all" else LITE, rows, numeric=NUMBERS), className="rec-full" if columns == "all" else "rec-lite") if n else None
+    if n and columns == "all" and part[list(metrics.RATES)].isna().all(axis=None):
+        table = [html.P("These matches have no serve and return statistics. They start in 1991 for men and in 2003 for women.", className="note top"), table]
+    return table, summary(f, chosen), where, page == 0, (page + 1) * PAGE >= n
 
 
 @callback(Output("rec-file", "data"), Input("rec-csv", "n_clicks"), *FILTERS, prevent_initial_call=True)
@@ -95,3 +199,47 @@ def download(clicks, *chosen):
     name = queries.player(chosen[0])["name"]
     keep = ["day", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES]
     return dcc.send_data_frame(f[keep].rename(columns={"day": "date", "opp_name": "opponent"}).to_csv, f"tennisvis {name}.csv", index=False, float_format="%.4g", date_format="%Y-%m-%d")
+
+
+# The address follows the filters, so a search can be shared, reloaded, and found again with the back button.
+clientside_callback("""function (...chosen) {
+    const names = ['player', 'opponent', 'surface', 'event', 'round', 'result', 'streak', 'start', 'end', 'level'], q = new URLSearchParams();
+    names.forEach((n, i) => { const v = chosen[i]; if (v && !(n === 'level' && v === 'tour')) q.set(n, String(v).slice(0, n === 'start' || n === 'end' ? 10 : 99)); });
+    if (location.pathname.endsWith('/records')) history.replaceState(history.state, '', location.pathname + '?' + q);
+    if (!window.TV.recYears) {
+        window.TV.recYears = true;
+        const at = e => e.target.closest && e.target.closest('.rec-year');
+        document.addEventListener('pointermove', e => {
+            const c = at(e), d = c && c.dataset;
+            if (d && e.pointerType === 'mouse') window.TV.tip.show(e, {title: d.year, rows: [['won', d.won, 'var(--won)'], ['lost', d.lost, 'var(--lost)']]}); else if (window.TV.recTip) window.TV.tip.hide();
+            window.TV.recTip = !!d;
+        });
+        document.addEventListener('click', e => {
+            const c = at(e); if (!c) return; window.TV.tip.hide();
+            window.dash_clientside.set_props('rec-dates', {start_date: c.dataset.year + '-01-01', end_date: c.dataset.year + '-12-31'});
+        });
+    }
+    return window.dash_clientside.no_update;
+}""", Output("rec-url", "data"), *WATCHED)
+
+clientside_callback("""clicks => {
+    if (!clicks) return window.dash_clientside.no_update;
+    navigator.clipboard.writeText(location.href).catch(() => {});
+    setTimeout(() => window.dash_clientside.set_props('rec-copy', {children: 'Copy link'}), 1600);
+    return 'Copied';
+}""", Output("rec-copy", "children"), Input("rec-copy", "n_clicks"), prevent_initial_call=True)
+
+# After turning a page, start at its top. The old height stays until the new rows are there, so nothing jumps.
+clientside_callback("""() => {
+    const list = document.querySelector('.rec-list'), rows = document.getElementById('rec-table');
+    if (list && list.getBoundingClientRect().top < 0) { list.dataset.turned = 1; rows.style.minHeight = rows.offsetHeight + 'px'; }
+    return window.dash_clientside.no_update;
+}""", Output("rec-url", "data", allow_duplicate=True), Input("rec-prev", "n_clicks"), Input("rec-next", "n_clicks"), prevent_initial_call=True)
+
+clientside_callback("""() => {
+    const list = document.querySelector('.rec-list');
+    if (list && list.dataset.turned) requestAnimationFrame(() => {
+        delete list.dataset.turned; list.scrollIntoView({behavior: 'instant', block: 'start'}); document.getElementById('rec-table').style.minHeight = '';
+    });
+    return window.dash_clientside.no_update;
+}""", Output("rec-url", "data", allow_duplicate=True), Input("rec-table", "children"), prevent_initial_call=True)

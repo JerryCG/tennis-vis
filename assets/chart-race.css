@@ -1,0 +1,45 @@
+/* The ranking race. The height of a row follows the window, so ten bars and the timeline fit on one screen (rounded in chart-race.js). */
+.tv-race { --row: clamp(38px, calc((100vh - 466px) / 10), 58px); --axis: 30px; --names: 170px; --year: 170px; min-height: calc(var(--row) * 10 + 110px) !important; }
+.race-plot { position: relative; }
+.race-axis { position: absolute; left: var(--names); right: 0; top: 0; bottom: 0; pointer-events: none; }
+.race-tick { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform, opacity; }
+.race-tick::after { content: ""; position: absolute; left: -.5px; top: 24px; bottom: 0; width: 1px; background: var(--edge); opacity: .75; }
+.race-tick span { position: absolute; left: 0; top: 0; transform: translateX(-50%); font-size: 16px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.race-rows { position: relative; height: calc(var(--row) * 10); overflow: hidden; contain: strict; }
+.race-chart { position: relative; padding-top: var(--axis); }
+.race-row { position: absolute; left: 0; right: 0; top: 0; height: var(--row); will-change: transform, opacity; z-index: 1; }
+.race-row.bye { opacity: 0 !important; transition: opacity .2s; pointer-events: none; }
+.race-name { position: absolute; left: 0; top: 0; width: calc(var(--names) - 11px); line-height: var(--row); text-align: right; font-size: 17px; font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.race-name:focus-visible { outline-offset: -3px; }
+.race-track { position: absolute; left: var(--names); right: 0; top: calc(var(--row) * .09); bottom: calc(var(--row) * .09); overflow: hidden; }
+.race-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--room); transform: translate3d(-100%, 0, 0); will-change: transform; }
+.race-fill { position: absolute; inset: 0; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--c) 86%, transparent); }
+.race-row.on .race-fill { background: var(--c); }
+.race-bar img { position: absolute; right: 5px; top: 50%; width: calc(var(--row) * .64); height: calc(var(--row) * .64); margin-top: calc(var(--row) * -.32); border-radius: 50%; }
+.race-points { position: absolute; left: calc(100% + 9px); top: 0; width: 90px; height: 100%; contain: strict; display: flex; align-items: center; font: 800 19px/1 var(--display); color: var(--ink); -webkit-text-stroke: 5px var(--card); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
+
+/* the date, behind the short bars */
+.race-when { position: absolute; right: 0; bottom: 0; text-align: right; color: color-mix(in srgb, var(--muted) 58%, var(--card)); font-family: var(--display); font-weight: 850; font-variant-numeric: tabular-nums; pointer-events: none; }
+html[data-theme=day] .race-when { color: color-mix(in srgb, var(--muted) 70%, var(--card)); }
+.race-day { display: flex; justify-content: flex-end; gap: .28em; font-size: calc(var(--year) * .35); line-height: 1; font-stretch: 112%; }
+.race-month { display: grid; justify-items: start; }        /* as wide as the widest month, so nothing jumps */
+.race-month span { grid-area: 1 / 1; visibility: hidden; }
+.race-month .on { visibility: visible; }
+.race-year { font-size: var(--year); line-height: .86; font-stretch: 116%; letter-spacing: -.03em; font-weight: 900; }
+.race-note { height: 24px; font: 600 17px/24px var(--text); color: var(--ink); opacity: 0; transition: opacity .3s; }
+.race-note.on { opacity: 1; }
+
+.tv-race .tv-timeline { margin-top: 16px; }
+.tv-race .tv-ticks span { font-size: 15px; }
+
+/* narrow: the date stands above the bars */
+.tv-race.small { --row: 38px; --axis: 26px; min-height: 560px !important; }
+.small .race-when { position: static; display: flex; align-items: center; height: 46px; margin-bottom: 4px; color: var(--ink) !important; font-size: 29px; line-height: 1; }
+.small .race-day { font-size: inherit; font-stretch: 108%; }
+.small .race-year { font-size: inherit; line-height: 1; font-stretch: 108%; font-weight: 850; letter-spacing: 0; margin-left: .2em; }
+.small .race-note { flex: 1; height: auto; margin-left: 12px; font-size: 14px; line-height: 17px; color: var(--muted); }
+.small .race-name { font-size: 15px; width: calc(var(--names) - 8px); }
+.small .race-points { font-size: 16px; left: calc(100% + 6px); }
+.small .race-tick::after { top: 21px; }
+.small .race-tick span { font-size: 14px; }
+.small .tv-ticks .half { font-size: 0; }

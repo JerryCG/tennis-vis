@@ -40,9 +40,26 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 8. Look at a page after you change it, at desktop width and at 390 px.
 9. Leave `_all_sessions_transcript.txt` alone. It belongs to the owner. Stage files by name, never with `git add -A`.
 
+## Live charts
+
+The moving charts are drawn in the browser, not by Plotly: `network` (Home), `race` and `lines` (Dynamics), `map` with its followers `map-bars` and `map-trend` (GeoTennis), `bracket` (Tournaments), `bars` (many pages, data from `moving.bars`).
+
+- One chart is `assets/chart-<kind>.js` plus `assets/chart-<kind>.css`. It calls `TV.chart("<kind>", el => ({update(data, first), resize(w, h), session(name), destroy()}))`. Only `update` is required, and it must animate from the old data to the new.
+- A page shows it with `ui.live("<kind>", src=feeds.url("<feed>", tour="M"), height=520, label="what it shows")`, or `data=` for small data. Callbacks change `data-src` or `data-json` (with `ui.pack`).
+- A feed is a function with `@feed("<name>")` in `tennisvis/charts/<kind>.py`, answered at `/feed/<name>`. Its arguments are strings from visitors: check each one and raise `ValueError` for anything unknown. Keep answers small (ids as positions in a list, no repeated names).
+- `assets/10-core.js` has the shared parts: `TV.timeline` (play, scrub, speed), `TV.tip`, `TV.flag(ioc)`, `TV.link` (navigates without a reload), `TV.css("ink")`, `TV.tint`, `TV.num`, `TV.date`, `TV.reduced()`, `TV.session()`, `TV.store`. D3 7 is the global `d3`.
+- Start motion only when the chart is on screen, stop it in `destroy()`, and show the finished state at once when `TV.reduced()`.
+- Text from data goes in with `textContent`, never `innerHTML`.
+- Any element can have the site's tooltip: `data-tip='{"title": ..., "rows": [[label, value]]}'`.
+- Dash lists `assets/` when it starts: restart the server after adding or removing a file there.
+
 ## Style
 
-- Dark page, gold title and active link, sky-blue links. Gold is never a data colour.
-- Series colours come from `charts/theme.py` in fixed order, at most eight, checked for colour blindness. A player keeps their colour when others are added or removed.
+- Two sessions: night (near-black, floodlit) and day (white cards, court-blue bar). Every colour is a token in `charts/theme.py`, with a night and a day value, and a CSS variable of the same name. Python and Plotly always use the night value; the browser swaps it. Never write a colour that has a token.
+- The brand is the gold TennisVis on a dark bar. Gold fills the active page and the main button. In charts gold only marks champions in the network, where red marks 20 or more Slams.
+- Archivo (wide, heavy) for titles and big numbers, Source Sans 3 for everything else. No text below 14 px.
+- Series colours are the pastels of the original Flourish charts (`--s1` to `--s8`), in fixed order, at most eight, checked for colour blindness. A player keeps their colour when others are added or removed. Titles have the same colours everywhere: Grand Slams 2, 1000 events 3, Tour Finals 4, Olympics 5, all titles 1.
+- The map has its own land, sea and rank colours, with a day and a night value, at the top of `assets/chart-map.css`.
+- CSS files load in alphabetical order, so `chart-*.css` and `page-*.css` come before `style.css`. To override a shared rule, use a more specific selector.
 - One axis per chart. Two or more series need a legend. Every chart shows its numbers on hover, and important ones also in a table.
 - Page text is short and plain.
