@@ -1,7 +1,7 @@
 /* DSTennis: two questions, each with one sentence that says what the numbers answer. */
 .ds-least { display: flex; align-items: center; gap: 11px; min-width: 0; }
 .field.ds-least > label { margin: 0; font-size: 16px; white-space: nowrap; }
-.ds-least .dash-dropdown { width: 170px; }
+.ds-least .dash-dropdown { width: 268px; }
 
 /* questions to try */
 .ds-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -58,7 +58,7 @@
 .ds-pills input { position: absolute; opacity: 0; pointer-events: none; }
 
 @media (min-width: 761px) { .ds-gaps .cut .rest { display: table-row; } .ds-gaps .show-all { display: none; } }        /* the short lists are for phones */
-@media (max-width: 1000px) { .field.ds-least { flex: none; width: 170px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1000px) { .field.ds-least { flex: none; width: 268px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 1180px) { .ds-try { gap: 8px 6px; } .ds-try > span { margin-right: 4px; } .ds-try button { padding-inline: 10px; font-size: 15px; } }
 @media (max-width: 1099px) {
   .ds-two { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 32px; }

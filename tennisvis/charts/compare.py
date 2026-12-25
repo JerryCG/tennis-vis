@@ -235,9 +235,9 @@ def _counts(cats, series, colors, small, what, half=False, height=430):
 # ---- the charts ----
 
 def titles(frames, mode="all", colors=None, small=False):
-    """Finals won, by level or by tournament."""
+    """Titles, by level or by tournament."""
     colors = colors or theme.player_colors(list(frames))
-    won = {n: f[["tier", "event"]][f.won & (f["round"] == "F")] for n, f in frames.items()}
+    won = {n: f[["tier", "event"]][title_won(f)] for n, f in frames.items()}
     if mode == "gs":
         note, cats, series = "Grand Slam titles by tournament.", [SHORT[s] if small else s for s in SLAMS], {n: [int((f[f.tier == "G"].event == s).sum()) for s in SLAMS] for n, f in won.items()}
     elif mode == "1000":
@@ -257,6 +257,11 @@ def titles(frames, mode="all", colors=None, small=False):
     total = {n: sum(v or 0 for v in s) for n, s in series.items()}
     fig = _counts(cats, series, colors, small, lambda n, c: f"{'title' if n == 1 else 'titles'}, {c}")
     return _about(fig, note, {n: f"{v:,}" for n, v in total.items()}, [*[c.replace("<br>", " ") for c in cats], "All"], {n: ["–" if v is None else str(v) for v in [*s, total[n]]] for n, s in series.items()})
+
+
+def title_won(f):
+    """Which rows of a career won a title, as counted on every page: a round called F can have several matches, and some events do not count."""
+    return f.won & (f["round"] == "F") & f.counts & f.tier.isin(TITLES)
 
 
 def before_1000(f):
@@ -440,7 +445,7 @@ def thrill(frames, kind="bigheart", colors=None, small=False):
     if kind in ("wl", "gswl"):
         if kind == "gswl":
             frames = {n: f[f.tier == "G"] for n, f in frames.items()}
-        cats, note = ["Wins", "Losses"], "Matches won and lost" + (" at the Slams." if kind == "gswl" else ".")
+        cats, note = ["Wins", "Losses"], "Wins and losses" + (" at the Slams." if kind == "gswl" else ".")
         series = {n: [int(f.won.sum()), int((~f.won).sum())] for n, f in frames.items()}
         key, what = {n: f"{100 * w / (w + x):.0f}%" if w + x else "–" for n, (w, x) in series.items()}, lambda n, c: c.lower() if n != 1 else {"Wins": "win", "Losses": "loss"}[c]
         note += " The number beside each name is the share won."

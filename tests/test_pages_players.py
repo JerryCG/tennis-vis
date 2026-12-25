@@ -1,6 +1,7 @@
 """All Players and the profiles."""
 
 import os
+import re
 import sys
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
@@ -11,6 +12,8 @@ import app as site
 from tennisvis import db, queries
 
 DJOKOVIC, SWIATEK, SERENA, LAVER, BORG = "M104925", "W216347", "W200033", "M100029", "M100437"
+NAVRATILOVA, EVERT, GRAF, VENUS, NADAL = "W200293", "W200259", "W200414", "W200748", "M104745"
+LONG = {"Serena Williams": SERENA, "Venus Williams": VENUS, "Federer": "M103819", "Nadal": NADAL, "Connors": "M100284", "Rosewall": "M100016", "King": "W200190", "Navratilova": NAVRATILOVA}
 KANTER, PAYN = "WL-anita-kanter", "M114323"      # without a country or a birth date; from 1896 to 1904
 
 
@@ -37,6 +40,12 @@ def heads(root):
 def tiles(root):
     box = next(x for x in root._traverse() if "pl-tiles" in str(getattr(x, "className", "")))
     return {t.children[0].children: t.children[1].children.children for t in box.children}
+
+
+def below(root):
+    """{label of a tile at the top: the line below its number}"""
+    box = next(x for x in root._traverse() if "pl-tiles" in str(getattr(x, "className", "")))
+    return {t.children[0].children: t.children[2].children if len(t.children) > 2 else None for t in box.children}
 
 
 def few():
@@ -68,7 +77,47 @@ def test_the_numbers_of_the_head():
 
 def test_a_ranking_says_its_day():
     text = words(pages().page(SWIATEK))
-    assert "Official list, 8 Jun 2026" in text and "The official lists end on 8 June 2026." in text
+    assert "Official list, 8 Jun 2026" in text and "The official lists end on 8 Jun 2026." in text
+
+
+def test_what_the_lists_do_not_hold():
+    """Women were ranked from 1975, our lists begin in 1987: whoever led then has a number that is too small, and the page says so. The men's first list is from 1973."""
+    page = pages().page
+    said = below(page(NAVRATILOVA))
+    assert said["Weeks at No. 1 since 1987"] == "Older lists are missing" and "older lists are missing" in said["Best ranking since 1987"]
+    assert "older lists are missing" in below(page(EVERT))["Best ranking since 1987"] and "Women have been ranked since 1975, but our lists begin in 1987." in words(page(EVERT))
+    assert below(page(GRAF))["Weeks at No. 1"].startswith("Most since 1987") and "missing" not in str(below(page(GRAF)))        # she led for the first time after the first list
+    assert below(page(LAVER))["Best ranking"] == "12 Aug 1974, rankings began in 1973"
+    assert below(page(SERENA))["Best ranking"] == "8 Jul 2002" and not any("since" in label for label in below(page(SERENA)))
+    assert "There is no ranking to show, because our lists begin in 1987." in words(page(LONG["King"]))
+
+
+def test_a_share_needs_five_matches():
+    pid = db.rows("select player_id from players where wins=1 and losses=0 and all_wins=1 and all_losses=0 and tour='W' order by player_id limit 1")[0]["player_id"]
+    assert below(pages().page(pid))["Won-lost"] == "At tour level"
+
+
+# ---- the Grand Slam table ----
+
+def test_empty_years_become_one_gap():
+    columns = pages().slam_seasons
+    assert columns([1990, 1991, 1993, 1991]) == [1990, 1991, 1992, 1993] and columns([1990]) == [1990]
+    assert columns([1991, 1994, 2004]) == [1991, (1992, 1993), 1994, (1995, 2003), 2004]
+
+
+@pytest.mark.parametrize("name", LONG)
+def test_every_season_of_a_long_career_fits_on_a_laptop(name):
+    """The narrowest season and what stands beside the seasons are written in the style sheet. At 1366 pixels, with a scroll bar, the card has 1233."""
+    body = pages().page(LONG[name])
+    table = next(x for x in body._traverse() if getattr(x, "className", "") == "pl-slams")
+    head = every(table, "Tr")[0]
+    played = {y for _, y in pages().charts.slam_results(queries.career(LONG[name]))}
+    seasons, gaps = {int(t) for t in map(words, head.children) if t.isdigit()}, sum(t.className == "gap" for t in head.children if getattr(t, "className", None))
+    assert played <= seasons and (table.style["--years"], table.style["--gaps"]) == (len(seasons), gaps)
+    with open("assets/page-player.css", encoding="utf-8") as f:
+        style = f.read()
+    least, rest, gap = (float(re.search(rf"--{k}: ([\d.]+)px", style)[1]) for k in ("least", "rest", "gap"))
+    assert rest + gaps * gap + len(seasons) * least <= 1233
 
 
 @pytest.mark.parametrize("pid", ["M209259", DJOKOVIC])
@@ -103,7 +152,7 @@ def test_long_lists_wait_behind_a_button():
 
 def test_links_carry_the_player():
     links = {a.href for a in every(pages().page(SWIATEK), "Link")}
-    assert {f"/h2h?a={SWIATEK}", f"/records?player={SWIATEK}", f"/stats?players={SWIATEK}", "/players?tour=W&country=POL", f"/?tour=W&who={SWIATEK}", "/elo#how"} <= links
+    assert {f"/h2h?a={SWIATEK}", f"/records?player={SWIATEK}", f"/stats?players={SWIATEK}", "/players?tour=W&country=POL", f"/?tour=W&who={SWIATEK}", "/elo?tour=W#how"} <= links
     assert any(a.startswith(f"/dynamics?tour=W&players={SWIATEK},W") and a.endswith("#careers") for a in links)
 
 
@@ -117,6 +166,19 @@ def test_below_the_tour_all_levels_count():
 def test_an_unknown_player():
     with site.server.test_request_context("/"):
         assert "Player not found" in words(pages().layout("M999999999"))
+    assert pages().title("M999999999") == "Player not found | TennisVis" and pages().title(DJOKOVIC) == "Novak Djokovic | TennisVis"
+
+
+def test_one_name_for_the_way_to_all_matches():
+    ways = {words(a) for a in every(pages().page(NADAL), "Link") if a.href == f"/records?player={NADAL}"}
+    assert ways == {"All matches"}
+
+
+@pytest.mark.parametrize("pid", [NADAL, SERENA, EVERT, DJOKOVIC])
+def test_the_two_plots_both_have_a_note(pid):
+    """Then they end at the same height."""
+    cards = [x for x in every(pages().page(pid), "Section") if heads(x) in (["Ranking"], ["Elo rating"])]
+    assert len(cards) == 2 and all(getattr(c.children[-1], "className", "") == "note" for c in cards)
 
 
 # ---- All Players ----
@@ -167,7 +229,18 @@ def test_the_top_100_of_the_list_is_marked_as_estimated():
 def test_best_places_before_the_lists_have_a_star():
     table, _, _, note, _ = listed(tour="W", active="all")
     assert "2 *" in words(table) or "2*" in words(table)       # Chris Evert led before the first women's list
-    assert "Began before the lists" in note
+    assert "Began before 1987, so a better place may be missing." in note
+
+
+def test_estimates_hang_outside_the_column():
+    cell = pages().rank_cell("~23")
+    assert words(cell).split() == ["~", "23"] and [type(x).__name__ for x in cell.children][0] == "I" and words(pages().rank_cell("61-70")).strip() == "61-70"
+
+
+def test_the_way_on_keeps_the_tour():
+    with site.server.test_request_context("/players"):
+        links = {a.id: a.href for a in every(pages().index(tour="W"), "Link") if isinstance(getattr(a, "id", None), str)}
+    assert links == {"pl-to-board": "/leaderboard?tour=W", "pl-to-map": "/geotennis?tour=W"}
 
 
 @pytest.mark.parametrize("given,wanted", [
@@ -185,7 +258,7 @@ def test_awkward_names(text):
     listed(q=text)
 
 
-@pytest.mark.parametrize("address", ["/players?tour=W&tour=M&q=a&q=b", "/players?show=&country=&order=", f"/player/{DJOKOVIC}?tour=W"])
+@pytest.mark.parametrize("address", ["/players?tour=W&tour=M&q=a&q=b", "/players?show=&country=&order=", "/players?show=²", "/players?show=³&tour=W", f"/player/{DJOKOVIC}?tour=W"])
 def test_addresses_answer(address):
     path, search = address.split("?")
     outputs = [{"id": "_pages_content", "property": "children"}, {"id": "_pages_store", "property": "data"}]

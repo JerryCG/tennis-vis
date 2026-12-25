@@ -90,7 +90,7 @@ def find_events(text, limit=4):
     return [{"tour": tour, "name": r["name"], "first": r["first"], "last": r["last"]} for _, tour, r in sorted(found, key=lambda f: f[:2])[:limit]]
 
 
-@cached
+@cached(keep=24)       # up to 150 KB each, and every typed text is one
 def people(tour, country=None, active=True, order="rank", text="", limit=25):
     """The list of all players, or of those with a match in the year before the newest result. Typed words work as in search().
     order: rank, elo, titles or slams. Those who play now are ordered by today's ranking and Elo, everyone by their best. In each row `found` counts all who fit."""
@@ -380,7 +380,8 @@ def finals(f):
 
 @cached
 def features(tour, minimum=100):
-    """One row per player: career rates at tour level plus body data."""
+    """One row per player: rates at tour level since 1991, titles, best ranking and Elo of the whole career, and body data.
+    `minimum`: matches with statistics. Serve and return come only from those, matches won, tie-breaks and deciding sets from all tour matches."""
     return db.frame(f"""select p.name, p.height, p.hand, p.backhand, p.best_rank, p.slams, p.titles, p.elo_peak, s.* exclude(player_id), s.player_id from (
           select player_id, sum(wins+losses)::int matches, 100.0*sum(wins)/sum(wins+losses) win_pct, 100.0*sum(ace)/sum(svpt) ace, 100.0*sum(df)/sum(svpt) df,
             100.0*sum(first_in)/sum(svpt) first_in, 100.0*sum(first_won)/sum(first_in) first_won, 100.0*sum(second_won)/sum(svpt-first_in) second_won,
