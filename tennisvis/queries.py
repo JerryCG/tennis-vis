@@ -71,7 +71,7 @@ def search(text="", tour=None, limit=40):
     has = ["contains(n, strip_accents(lower(?)))" for _ in words]
     return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season, dob from (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players)
         where {" and ".join([*has, "(?::text is null or tour=?)"])}
-        order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name limit ?""",
+        order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name, player_id limit ?""",
                    *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
 
 
@@ -101,7 +101,7 @@ def people(tour, country=None, active=True, order="rank", text="", limit=25):
           named as (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=?))
         select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
         from named left join newest using(player_id) where {" and ".join(["true", *has])}
-        order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name limit ?""",
+        order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name, player_id limit ?""",
                    tour, country, country, active, year_before(tour), *words, *[f" {w}" for w in words], limit)
 
 
@@ -146,7 +146,7 @@ def career(pid):
     """Every match of one player with opponent and event, oldest first."""
     f = db.frame("""select a.*, e.name event, e.full_name, e.label, e.indoor, coalesce(e.counts and (a.round<>'F' or a.player_id in (champion_id, finalist_id) and a.opp_id in (champion_id, finalist_id)), false) counts, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand
         from apps a left join events e using(event_id) left join players o on o.player_id=a.opp_id
-        where a.player_id=? order by a.start, a.round_no, a.match_num""", pid)
+        where a.player_id=? order by a.start, a.round_no, a.match_num, a.event_id, a.opp_id""", pid)
     f["day"] = f.played.fillna(f.start)
     return f
 
@@ -155,7 +155,7 @@ def career(pid):
 def titles_of(pid):
     """Titles won, oldest first."""
     return db.rows("""select e.event_id, e.season, e.name, e.tier, e.label, e.surface, e.start, e.final_score, p.name finalist, e.finalist_id
-        from events e left join players p on p.player_id=e.finalist_id where e.champion_id=? and e.counts order by e.start""", pid)
+        from events e left join players p on p.player_id=e.finalist_id where e.champion_id=? and e.counts order by e.start, e.event_id""", pid)
 
 
 # ---- rankings ----
@@ -451,7 +451,7 @@ def leaders(kind, tour, first, last, surface=None, minimum=100, limit=10, open_e
     source = _SERVES if kind in ("hold", "break") else _OPEN if open_era else "seasons"
     return db.rows(f"""with s as (select player_id, {value} as value, sum(wins)::int as wins, sum(losses)::int as losses from {source}
             where player_id like ? and tier in ({_marks(tiers)}) and season between ? and ? and (?::text is null or surface=?) group by 1 having {base or 0}>=?)
-        select s.*, p.name, p.ioc from s join players p using(player_id) where value is not null order by value desc, s.wins desc limit ?""",
+        select s.*, p.name, p.ioc from s join players p using(player_id) where value is not null order by value desc, s.wins desc, s.losses, p.name, player_id limit ?""",
                    tour + "%", *tiers, first, last, surface, surface, minimum if base else 0, limit)
 
 
