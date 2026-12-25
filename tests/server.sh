@@ -14,31 +14,36 @@ sudo systemd-run --unit tennisvis-test ${CPU:+-p CPUQuota=$CPU} -p OOMPolicy=con
   -E TENNISVIS_EVERY="${TENNISVIS_EVERY:-43200}" -E TENNISVIS_QUIET="${TENNISVIS_QUIET:-300}" \
   "$(command -v gunicorn)" --preload app:server
 
-fail() { echo "FAILED: $1"; sudo journalctl -u tennisvis-test --no-pager | tail -60; exit 1; }
+log() { sudo journalctl -u tennisvis-test --no-pager; }
+fail() { echo "FAILED: $1"; log | grep -v '"GET ' | tail -60; exit 1; }
 memory() { echo "memory: now $(( $(systemctl show -P MemoryCurrent tennisvis-test) >> 20 )) MB, peak $(( $(systemctl show -P MemoryPeak tennisvis-test) >> 20 )) MB of 512"; }
 
 for i in $(seq 240); do curl -fsS -m 5 "localhost:$PORT/healthz" -o /tmp/health.json 2>/dev/null && break; sleep 1; done
 [ -s /tmp/health.json ] || fail "the server did not start"
 cat /tmp/health.json; memory
 
-log() { sudo journalctl -u tennisvis-test --no-pager; }
 if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   built() { curl -fsS -m 20 "localhost:$PORT/healthz" | python -c "import json, sys; print(json.load(sys.stdin)['built'])"; }
   grep -q '"estimated ranking":"2' /tmp/health.json || fail "the server opened without the newest data"
   log | grep "prepare:" || true
 
-  rm -f data/raw/tml/2024_wta.csv         # so that the next update finds something new
+  rm -f data/live/built-from              # as if the last build had been stopped, so the next update has something to do
   before=$(built)
-  echo "visitors while an update becomes due: $(python tests/visit.py "http://localhost:$PORT" --many 250)" || fail "a page did not answer while an update was due"
-  memory
+  start=$SECONDS
+  while [ $((SECONDS - start)) -lt $((TENNISVIS_EVERY + 20)) ]; do
+    python tests/visit.py "http://localhost:$PORT" --many 100 > /tmp/due.txt || { cat /tmp/due.txt; fail "a page did not answer while an update was due"; }
+  done
+  echo "visitors while an update becomes due, at the end: $(cat /tmp/due.txt)"; memory
+  [ "$(log | grep -c "refresh: building" || true)" = 0 ] || fail "the update did not wait for the visitors"
   for i in $(seq 60); do now=$(built); [ "$now" != "$before" ] && break; sleep 5; done
   [ "$now" != "$before" ] || fail "no update in a quiet moment"
   echo "updated in a quiet moment: $before -> $now"; memory
 
-  rm -f data/raw/tml/2024_wta.csv
+  rm -f data/live/built-from
   seen=$(log | grep -c "refresh: building" || true)
   for i in $(seq 90); do [ "$(log | grep -c "refresh: building" || true)" -gt "$seen" ] && break; sleep 2; done
-  echo "visitors during an update: $(python tests/visit.py "http://localhost:$PORT" --many 250)" || fail "a page did not answer during an update"
+  python tests/visit.py "http://localhost:$PORT" --many 250 > /tmp/during.txt || { cat /tmp/during.txt; fail "a page did not answer during an update"; }
+  echo "visitors during an update: $(cat /tmp/during.txt)"
   memory
   log | grep "refresh" || true
 fi

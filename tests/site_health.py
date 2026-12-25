@@ -16,8 +16,8 @@ def main(url, minutes=10, days=3):
         try:
             with urllib.request.urlopen(f"{url}/healthz", timeout=90) as answer:
                 health = json.load(answer)
-            age = dt.datetime.now(dt.UTC) - dt.datetime.fromisoformat(health["built"])
-            last = f"status {health['status']}, data built {health['built']}, {health['matches']:,} matches"
+            last = f"status {health['status']}, data built {health['built']}, compared with the sources {health['checked']}, {health['matches']:,} matches, {health['memory']} MB"
+            age = dt.datetime.now(dt.UTC) - dt.datetime.fromisoformat(health["checked"] or "2000-01-01T00:00:00+00:00")
             if health["status"] == "ok" and age < dt.timedelta(days=days):
                 print("OK:", last)
                 return 0

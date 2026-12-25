@@ -73,6 +73,12 @@ def fetch_live(year: int | None = None, folder: Path = RAW_TML) -> dict:
     return status
 
 
+def state(folder: Path = RAW_TML) -> str:
+    """The downloaded files with their sizes and dates, to see whether a build has used them all."""
+    files = {p.relative_to(folder).as_posix(): p.stat() for p in folder.rglob("*.csv")}
+    return "\n".join(f"{name} {s.st_size} {int(s.st_mtime)}" for name, s in sorted(files.items()))
+
+
 def fetch_archive(folder: Path = RAW_ARCHIVE) -> dict:
     """The pinned archive (about 465 MB). Files already present at the right size are skipped."""
     api = f"https://huggingface.co/api/datasets/{ARCHIVE_REPO}/tree/{ARCHIVE_REVISION}?recursive=true&limit=1000"

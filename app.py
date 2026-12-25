@@ -1,5 +1,6 @@
 """TennisVis. Run `python app.py` and open http://127.0.0.1:8050/ in your browser."""
 
+import os
 from functools import wraps
 from urllib.parse import quote
 
@@ -116,9 +117,10 @@ def visited():
 
 @server.get("/healthz")
 def health():
-    """For uptime checks: which data is being served."""
+    """For uptime checks: which data is being served, when it was last compared with the sources, and the memory in use (MB)."""
     meta = live.meta()
-    return jsonify(status="ok", version=__version__, built=meta["built"], through=meta["through"], matches=meta["matches"])
+    return jsonify(status="ok", version=__version__, built=meta["built"], through=meta["through"], matches=meta["matches"],
+                   checked=live.checked(), memory=live.memory(os.getpid(), os.getppid()))
 
 
 if __name__ == "__main__":

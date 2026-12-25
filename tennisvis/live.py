@@ -10,6 +10,7 @@ visitors come and memory gets short.
 """
 
 import contextlib
+import datetime as dt
 import json
 import logging
 import os
@@ -31,9 +32,10 @@ log = logging.getLogger("tennisvis.live")
 EVERY = int(os.environ.get("TENNISVIS_EVERY", 12 * 3600))       # seconds between updates
 QUIET = int(os.environ.get("TENNISVIS_QUIET", 300))             # seconds without a visitor before one starts
 RETRY = 3600
-FULL = 475      # MB of 512. A build beside a worker is stopped at this point
+FULL = 450      # MB of 512, see memory(). A build beside a worker is stopped at this point
 UPDATE = [sys.executable, "-m", "tennisvis", "update", "--quiet"]
 STAMP = re.compile(r"^\d{8}-\d{6}$")
+BUILT_FROM = "built-from"       # in data/live: the downloads that the last finished build used. A build that was stopped leaves the old list, so it is made up for
 READY = "ready"         # written last and naming the base it was built from, so a half-written folder is never used
 
 
@@ -88,11 +90,12 @@ def visit():
 
 
 def memory(*pids):
-    """MB used by some processes together, with shared parts counted once. 0 where the system does not say (it is Linux only)."""
+    """MB that some processes hold together, with shared parts counted once. Program files are left out, because the system
+    can drop them when memory gets short. 0 where the system does not say (it is Linux only)."""
     total = 0
     for pid in pids:
         with contextlib.suppress(OSError, TypeError):
-            total += int(re.search(r"^Pss:\s+(\d+)", Path(f"/proc/{pid}/smaps_rollup").read_text(), re.M)[1])
+            total += sum(map(int, re.findall(r"^Pss_(?:Anon|Shmem):\s+(\d+)", Path(f"/proc/{pid}/smaps_rollup").read_text(), re.M)))
     return total >> 10
 
 
@@ -124,10 +127,15 @@ def build(limit=1800, full=None):
         busy.clear()
 
 
-def age():
-    """Seconds since the newest build was made or confirmed. Without one, an update is due."""
+def checked():
+    """When the newest build was made or confirmed, in UTC. None without one: then the site runs on the base."""
     newest = next(iter(builds()), None)
-    return time.time() - (newest / READY).stat().st_mtime if newest else EVERY
+    return dt.datetime.fromtimestamp((newest / READY).stat().st_mtime, dt.UTC).isoformat(timespec="seconds") if newest else None
+
+
+def age():
+    """Seconds since then. Without a build, an update is due."""
+    return time.time() - dt.datetime.fromisoformat(when).timestamp() if (when := checked()) else EVERY
 
 
 def prepare(limit=180):

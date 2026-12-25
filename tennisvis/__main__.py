@@ -27,7 +27,7 @@ def visitors_first():
 def update(args):
     visitors_first()
     from . import live
-    from .config import BASE
+    from .config import BASE, LIVE
     from .pipeline import build, check, fetch
     say = (lambda *a: None) if args.quiet else print
     t = time.time()
@@ -35,14 +35,17 @@ def update(args):
         status = fetch.fetch_live()
         changed = sum(s == "updated" for s in status.values())
         say(f"Downloaded {changed} changed files of {len(status)}.")
-        if not changed and live.builds() and not args.force:
+        used = LIVE / live.BUILT_FROM
+        if live.builds() and used.exists() and used.read_text(encoding="utf-8") == fetch.state() and not args.force:
             (live.builds()[0] / live.READY).touch()
             say("Nothing new. The current data stays.")
             return 0
+    sources = fetch.state()
     out, meta = build.build_live()
     store = live.open_store(out)
     bad = check.problems(store, base_matches=json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"])
     store.con.close()
+    (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")
     if bad:
         shutil.rmtree(out, ignore_errors=True)
         print("REJECTED, the old data stays:\n- " + "\n- ".join(bad), file=sys.stderr)
