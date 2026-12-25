@@ -35,7 +35,7 @@ def pair(a=None, b=None):
     return a, b
 
 
-dash.register_page(__name__, path="/h2h", name="Head to Head", title="Head to Head | TennisVis")
+dash.register_page(__name__, path="/h2h", name="Head to Head", title="Head to Head | 果子狸のTennisVis")
 
 
 # ---- parts: side A is always --s1 and on the left, side B --s2 and on the right ----

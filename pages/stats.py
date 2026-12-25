@@ -8,7 +8,7 @@ from tennisvis import metrics, queries, ui
 from tennisvis.charts import compare, theme
 from tennisvis.charts.lines import short_names
 
-dash.register_page(__name__, name="Stats Visualization", title="Stats Visualization: compare up to eight players | TennisVis")
+dash.register_page(__name__, name="Stats Visualization", title="Stats Visualization: compare up to eight players | 果子狸のTennisVis")
 DEFAULT = ["M104925", "M104745", "M103819"]
 GROUPS = {      # choosing one replaces the players on the page
     "@big3": ("Big Three", "Djokovic, Nadal, Federer", DEFAULT),

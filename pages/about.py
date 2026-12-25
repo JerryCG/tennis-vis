@@ -4,7 +4,7 @@ from dash import html
 from tennisvis import live, ui
 from tennisvis.config import ESTIMATES, OFFICIAL_END
 
-dash.register_page(__name__, path="/about", name="About the data", title="About the data | TennisVis")
+dash.register_page(__name__, path="/about", name="About the data", title="About the data | 果子狸のTennisVis")
 SECTIONS = {"new": "How new it is", "coverage": "What it covers", "estimated": "What is estimated", "sources": "Sources and licences", "made": "Who made it"}
 
 

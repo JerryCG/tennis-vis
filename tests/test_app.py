@@ -9,6 +9,7 @@ from pathlib import Path
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
 
+import dash
 import pytest
 
 import app as site
@@ -370,6 +371,13 @@ def test_draws_of_every_group_stage():
     with ThreadPoolExecutor(2) as pool:
         for _ in pool.map(lambda e: page("tournaments").draw(e["name"], "", queries.bracket(e["event_id"])), odd[::max(1, len(odd) // 150)]):
             pass
+
+
+def test_every_tab_carries_the_whole_name():
+    assert site.app.title == "果子狸のTennisVis"
+    for p in dash.page_registry.values():
+        title = p["title"](**{"pid": MEN[0]}) if callable(p["title"]) else p["title"]
+        assert title == "果子狸のTennisVis" if p["path"] == "/" else title.endswith(" | 果子狸のTennisVis"), p["module"]
 
 
 def test_the_name_has_its_own_characters():

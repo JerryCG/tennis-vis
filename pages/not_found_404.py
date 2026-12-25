@@ -3,7 +3,7 @@ from dash import html
 
 from tennisvis import ui
 
-dash.register_page(__name__, title="Page not found | TennisVis")
+dash.register_page(__name__, title="Page not found | 果子狸のTennisVis")
 
 
 def layout(**_):

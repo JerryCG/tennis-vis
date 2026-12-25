@@ -4,7 +4,7 @@ from dash import dcc, html
 from tennisvis import live, queries, ui
 from tennisvis.charts import moving
 
-dash.register_page(__name__, path="/latest", name="Latest", title="Latest: Top 10, champions and upsets | TennisVis")
+dash.register_page(__name__, path="/latest", name="Latest", title="Latest: Top 10, champions and upsets | 果子狸のTennisVis")
 
 ROUNDS = {"F": "final", "SF": "semi-final", "QF": "quarter-final", "RR": "group stage", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "BR": "third-place match"}
 SHORT = 3       # rows of a list on phones, until a button shows all

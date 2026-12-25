@@ -4,7 +4,7 @@ from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, 
 from tennisvis import live, queries, ui
 from tennisvis.charts import compare, moving, theme
 
-dash.register_page(__name__, path="/elo", name="Elo", title="Elo ratings: who is really the strongest | TennisVis")
+dash.register_page(__name__, path="/elo", name="Elo", title="Elo ratings: who is really the strongest | 果子狸のTennisVis")
 START = {"M": ("M104925", "M104745", "M103819", "M206173", "M207989"), "W": None}      # none: the five with the best ratings ever
 SURFACES = ("All", "Hard", "Clay", "Grass")
 ROWS = 10       # of each board at first

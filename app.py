@@ -12,7 +12,7 @@ from tennisvis import __version__, feeds, live, menu, ui
 from tennisvis.charts import theme
 from tennisvis.config import ATTRIBUTION, OFFICIAL_END
 
-app = Dash(__name__, use_pages=True, title="TennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
+app = Dash(__name__, use_pages=True, title="果子狸のTennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},
     {"name": "description", "content": "Tennis careers, rankings, records and ratings of the men's and women's tours since 1877, in interactive charts."},
 ])

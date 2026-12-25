@@ -4,7 +4,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 from tennisvis import feeds, ui
 from tennisvis.charts import map as maps  # noqa: F401  (registers the data of the map)
 
-dash.register_page(__name__, name="GeoTennis", title="GeoTennis: where the Top 100 come from | TennisVis")
+dash.register_page(__name__, name="GeoTennis", title="GeoTennis: where the Top 100 come from | 果子狸のTennisVis")
 
 
 def layout(tour="M", view="place", region=None, date=None, **_):

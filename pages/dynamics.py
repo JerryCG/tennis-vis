@@ -9,7 +9,7 @@ from tennisvis import feeds, queries, ui
 from tennisvis.charts import compare, lines, moving, race, theme  # noqa: F401  (lines and race register their feeds)
 from tennisvis.config import OFFICIAL_END
 
-dash.register_page(__name__, name="Dynamics", title="Dynamics: how the top of tennis changed | TennisVis")
+dash.register_page(__name__, name="Dynamics", title="Dynamics: how the top of tennis changed | 果子狸のTennisVis")
 
 # "Careers compared" shows titles over time or the ranking week by week. Titles have three switches of their own.
 VIEWS = {"titles": "Titles", "ranking": "Ranking"}

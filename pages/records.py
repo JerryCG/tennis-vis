@@ -5,7 +5,7 @@ from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, 
 
 from tennisvis import metrics, queries, ui
 
-dash.register_page(__name__, name="Records Search", title="Records Search: any match of any player | TennisVis")
+dash.register_page(__name__, name="Records Search", title="Records Search: any match of any player | 果子狸のTennisVis")
 PAGE = 50
 SHORT = 20      # so many of them on a phone at first
 START = "M104925"

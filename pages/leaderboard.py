@@ -8,7 +8,7 @@ from tennisvis import queries, ui
 from tennisvis.charts import moving
 from tennisvis.config import OFFICIAL_END
 
-dash.register_page(__name__, name="Leaderboard", title="Leaderboard: the best at everything | TennisVis")
+dash.register_page(__name__, name="Leaderboard", title="Leaderboard: the best at everything | 果子狸のTennisVis")
 FIRST = 1877
 SURFACES = ("Hard", "Clay", "Grass", "Carpet")
 SLAMS = (("ao", "Australian Open"), ("rg", "Roland Garros"), ("wc", "Wimbledon"), ("us", "US Open"))

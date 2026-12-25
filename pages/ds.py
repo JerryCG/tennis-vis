@@ -12,7 +12,7 @@ from tennisvis.charts import theme
 from tennisvis.charts.compare import Scale, finish, trace_id
 from tennisvis.charts.lines import short_names
 
-dash.register_page(__name__, name="DSTennis", title="DSTennis: what goes with winning | TennisVis")
+dash.register_page(__name__, name="DSTennis", title="DSTennis: what goes with winning | 果子狸のTennisVis")
 
 # key: (label, words for "more of it", size of a natural step). A percentage is the default kind.
 MEASURES = {

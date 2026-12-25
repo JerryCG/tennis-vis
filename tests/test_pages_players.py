@@ -166,7 +166,7 @@ def test_below_the_tour_all_levels_count():
 def test_an_unknown_player():
     with site.server.test_request_context("/"):
         assert "Player not found" in words(pages().layout("M999999999"))
-    assert pages().title("M999999999") == "Player not found | TennisVis" and pages().title(DJOKOVIC) == "Novak Djokovic | TennisVis"
+    assert pages().title("M999999999") == "Player not found | 果子狸のTennisVis" and pages().title(DJOKOVIC) == "Novak Djokovic | 果子狸のTennisVis"
 
 
 def test_one_name_for_the_way_to_all_matches():

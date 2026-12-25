@@ -7,7 +7,7 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 from tennisvis import queries, ui
 from tennisvis.charts import moving
 
-dash.register_page(__name__, path="/tournaments", name="Tournaments", title="Tournaments: every draw and its champion | TennisVis")
+dash.register_page(__name__, path="/tournaments", name="Tournaments", title="Tournaments: every draw and its champion | 果子狸のTennisVis")
 ROUNDS = {"R128": "Round of 128", "R64": "Round of 64", "R32": "Round of 32", "R16": "Round of 16", "QF": "Quarterfinals", "SF": "Semifinals", "AF": "All-comers final", "F": "Final"}
 BIG = (*queries.SLAMS, "ATP Finals", "WTA Finals", "Olympics")
 # The leaderboard for the level of an event. All other events: all titles.
@@ -382,5 +382,5 @@ def go(tour, other, season, at):
 
 
 # The name of the tab and of the bookmark, a moment after Dash has written its own.
-clientside_callback("at => { setTimeout(() => { const h = document.querySelector('h1'); if (h && location.pathname === '/tournaments') document.title = h.textContent + ' | TennisVis'; }, 60); return dash_clientside.no_update; }",
+clientside_callback("at => { setTimeout(() => { const h = document.querySelector('h1'); if (h && location.pathname === '/tournaments') document.title = h.textContent + ' | 果子狸のTennisVis'; }, 60); return dash_clientside.no_update; }",
                     Output("tn-at", "modified_timestamp"), Input("tn-at", "data"))

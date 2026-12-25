@@ -14,7 +14,7 @@ from tennisvis.config import OFFICIAL_END
 
 def title(pid=None, **_):
     p = queries.player(pid) if pid else None
-    return f"{p['name'] if p else 'Player not found'} | TennisVis"
+    return f"{p['name'] if p else 'Player not found'} | 果子狸のTennisVis"
 
 
 HANDS = {"R": "Right-handed", "L": "Left-handed", "A": "With both hands"}
@@ -516,7 +516,7 @@ clientside_callback("""(id, q) => {
 }""", Output("pl-first", "storage_type"), Input("pl-q", "id"), State("pl-q", "value"))
 
 dash.register_page(__name__, path_template="/player/<pid>", name="Player", title=title, layout=layout)
-dash.register_page("players", path="/players", name="All Players", title="All Players | TennisVis", layout=index)
+dash.register_page("players", path="/players", name="All Players", title="All Players | 果子狸のTennisVis", layout=index)
 
 # For the plain HTML of a profile: bars of .pl-grow grow when they come on screen, and the finder remembers who was opened.
 clientside_callback("""seen => {
