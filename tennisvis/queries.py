@@ -91,6 +91,32 @@ def find_events(text, limit=4):
 
 
 @cached
+def people(tour, country=None, active=True, order="rank", text="", limit=25):
+    """The list of all players, or of those with a match in the year before the newest result. Typed words work as in search().
+    order: rank, elo, titles or slams. Those who play now are ordered by today's ranking and Elo, everyone by their best. In each row `found` counts all who fit."""
+    words, rank, elo = text.translate(_TYPED).split(), *(("rank_now", "elo") if active else ("best_rank", "elo_peak"))
+    by = {"rank": f"{rank} nulls last", "elo": f"{elo} desc nulls last", "titles": "titles desc, slams desc", "slams": "slams desc, titles desc"}[order]
+    has = ["contains(n, strip_accents(lower(?)))"] * len(words)
+    return db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates)),
+          named as (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=?))
+        select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
+        from named left join newest using(player_id) where {" and ".join(["true", *has])}
+        order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name limit ?""",
+                   tour, country, country, active, year_before(tour), *words, *[f" {w}" for w in words], limit)
+
+
+def year_before(tour):
+    """One year before the newest result: who had a match since then is playing now."""
+    return dt.date.fromisoformat(live.newest(tour)) - dt.timedelta(days=365)
+
+
+@cached
+def countries():
+    """The codes of all countries that players come from."""
+    return [r["ioc"] for r in db.rows("select distinct ioc from players where ioc is not null")]
+
+
+@cached
 def player(pid):
     found = db.rows("select * from players where player_id=?", pid)
     return found[0] if found else None
