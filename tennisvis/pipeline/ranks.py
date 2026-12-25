@@ -3,6 +3,16 @@
 official()  the published lists: from the archive, plus men's weeks only the old scrape has
 estimate()  men's top 100 after the last published list we hold, rebuilt from match results.
             These are estimates and are stored apart from the official lists.
+
+How the tour counts (checked against the official lists of 2023 to 2026, not only read in its rules):
+- A result counts for 52 weeks. The points of the Tour Finals end after the last regular tournament of the next season.
+- 18 results count (19 before 29 December 2025), and the Tour Finals come on top. The four Slams and eight of the
+  nine 1000 events (not Monte Carlo) take a place even with few points, but up to three of those 1000 events
+  can be replaced by better results elsewhere.
+- A player whose rank gave a place at one of these events and who did not play there gets a 0 that also takes a place.
+- Whoever loses the first match gets the points of the first round, also after a bye.
+- No list comes out in the second week of a Slam or of a long 1000 event. Results of the week before enter with the next
+  list, and what match files print in such a week is the list before.
 """
 
 import numpy as np
@@ -36,78 +46,222 @@ def official(con, tour):
         where player_id not like '_N%' qualify row_number() over(partition by date, player_id order by rank, points desc)=1""")
 
 
-# Ranking points by the round a player lost in ("W" = won the title).
+# Ranking points since 2024 by the round a player lost in ("W" = won the title).
 POINTS = {
     "G": {"W": 2000, "F": 1300, "SF": 800, "QF": 400, "R16": 200, "R32": 100, "R64": 50, "R128": 10},
     "M": {"W": 1000, "F": 650, "SF": 400, "QF": 200, "R16": 100, "R32": 50, "R64": 30, "R128": 10},
-    "500": {"W": 500, "F": 330, "SF": 200, "QF": 100, "R16": 50},
-    "250": {"W": 250, "F": 165, "SF": 100, "QF": 50, "R16": 25},
-    "C": {"W": 100, "F": 50, "SF": 25, "QF": 14, "R16": 7},
+    "500": {"W": 500, "F": 330, "SF": 200, "QF": 100, "R16": 50, "R32": 25},
+    "250": {"W": 250, "F": 165, "SF": 100, "QF": 50, "R16": 25, "R32": 13},
+    "I25": {"W": 25, "F": 16, "SF": 8, "QF": 3, "R16": 1},
+    "I15": {"W": 15, "F": 8, "SF": 4, "QF": 2, "R16": 1},
 }
-QUALIFIED = {"G": 30, "M": 20, "500": 25, "250": 13}
+# Challengers come in five sizes ("Q" = came through qualifying). No source gives the size, see _sizes().
+CHALLENGERS = {
+    50: {"W": 50, "F": 25, "SF": 14, "QF": 8, "R16": 4, "Q": 3},
+    75: {"W": 75, "F": 44, "SF": 22, "QF": 12, "R16": 6, "Q": 4},
+    100: {"W": 100, "F": 50, "SF": 25, "QF": 14, "R16": 7, "Q": 4},
+    125: {"W": 125, "F": 64, "SF": 35, "QF": 16, "R16": 8, "Q": 5},
+    175: {"W": 175, "F": 90, "SF": 50, "QF": 25, "R16": 13, "Q": 6},
+}
+USUAL = 75
+# Qualifying: points for coming through, for losing in the last round, and in the round before.
+# SMALL: 1000 events with 56 players, 500 and 250 events with 48.
+QUALIFYING = {"G": (30, 16, 8), "M": (20, 10, 0), "500": (25, 13, 0), "250": (13, 7, 0)}
+SMALL = {"M": (30, 16, 0), "500": (16, 8, 0), "250": (8, 4, 0)}
+PLACES = {"G": 104, "M": 79, "small M": 45}          # places in the draw that go by rank
 ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
-YEAR = pd.Timedelta(days=364)
+YEAR = 364
+DEPTH = 600                                          # so far down the official lists we look
+REPLACED = 3                                         # so many 1000 events can be replaced
 # The two weeks of Canada and Cincinnati 2025 were counted on these Mondays.
 COUNTED = {"M2025-421": "2025-08-04", "M2025-422": "2025-08-18"}
 
 
-def _earned(tier, players, won, lost):
-    """Points one player earned at one event. won/lost: rounds they won or lost."""
+def _day(dates):
+    """Dates as plain day numbers, which are quick to compare."""
+    return pd.to_datetime(dates).values.astype("M8[D]").astype(int).tolist()
+
+
+NEW_YEAR_2026 = _day(["2025-12-29"])[0]
+
+
+def counted(day):
+    """How many results count on a list."""
+    return 18 if day >= NEW_YEAR_2026 else 19
+
+
+def _worth(tier, won, lost, table):
+    """Points of one main draw. won/lost: rounds the player won or lost."""
     if tier == "F":
         return 200 * won.count("RR") + 400 * ("SF" in won) + 500 * ("F" in won)
-    if tier not in POINTS:
-        return 0
     if "F" in won:
-        return POINTS[tier]["W"]
+        return table["W"]
     out = [r for r in ROUNDS if r in lost]
     if not out:
         return 0
-    if tier == "M" and players <= 64 and out[-1] == "R64":      # first round of the smaller draws
-        return 10
-    return POINTS[tier].get(out[-1], 0)
+    if not any(r in won for r in ROUNDS):
+        return 10 if tier in ("G", "M") else 0
+    return table.get(out[-1], 0)
 
 
-def _ledger(con, since):
-    """Every points gain and the day it expires, plus each sighting of a player's official rank."""
-    con.execute("""create or replace temp table ref as
-        select event_id, tier, date_trunc('week', start + case when tier='D' or name='Laver Cup' then 0 else 3 end)::date ref, start from events where tier<>'Q' and tour='M'
-        union all select q.event_id, 'Q'||coalesce(m.tier,''), coalesce(date_trunc('week', m.start+3), date_trunc('week', q.start+2))::date, q.start
-          from events q left join events m on m.event_id=left(q.event_id,length(q.event_id)-1) where q.tier='Q' and q.tour='M'""")
-    rows = con.execute(f"""select a.player_id, a.event_id, r.tier, r.ref, count(*) n, coalesce(string_agg(a.round,',') filter(a.won),'') won, coalesce(string_agg(a.round,',') filter(not a.won),'') lost,
-            any_value(e.players) players, any_value(e.last) last_day
-        from apps a join ref r using(event_id) join (select event_id, count(distinct player_id) players, max(played) last from apps group by 1) e using(event_id)
-        where a.start>=date '{since}'-400 and r.tier in ('G','M','500','250','C','F','QG','QM','Q500','Q250') and a.status<>'W/O' or a.won and r.tier='F' and a.start>=date '{since}'-400
-        group by 1,2,3,4""").df()
-    rows["ref"] = pd.to_datetime(rows.ref)
-    rows["last_day"] = pd.to_datetime(rows.last_day)
-    won, lost = [x.split(",") for x in rows.won], [x.split(",") for x in rows.lost]
-    final_q = {"QG": "Q3"}
-    rows["p"] = [QUALIFIED[t[1:]] * (final_q.get(t, "Q2") in w) if t[0] == "Q" else _earned(t, n, w, x)
-                 for t, n, w, x in zip(rows.tier, rows.players, won, lost, strict=True)]
-    long = rows.tier.eq("G") | (rows.tier.eq("M") & (rows.players > 64))
+def _results(con, since, quiet=()):
+    """One row per player and event since a year before `since`: the points, how they count, and the Mondays when they came and went.
+    quiet: Mondays without a new list.
+
+    kind: G Slam, M 1000 event that takes a place, F Tour Finals, O any other result. `got` is the round reached at a Challenger.
+    """
+    rows = con.execute(f"""with e as (select event_id, tier, name, draw_size, left(full_name,3) grade, date_trunc('week',start+3)::date ref from events
+              where tour='M' and (tier in ('G','M','500','250','C','I','F') or name='United Cup')),
+            known as (select player_id from ranks where tour='M' and date>=date '{since}'-400 and rank<={DEPTH}
+              union select winner_id from recent where winner_points>0 union select loser_id from recent where loser_points>0),
+            x as (select a.player_id, case when q.tier='Q' then left(a.event_id,length(a.event_id)-1) else a.event_id end event_id, a.round, a.won, a.entry
+              from apps a join events q using(event_id) where q.tour='M' and a.start>=date '{since}'-400 and a.player_id in (select player_id from known)),
+            o as (select event_id, max(played) last_day from apps group by 1 having bool_or(round='F'))
+        select x.player_id, x.event_id, any_value(e.tier) tier, any_value(e.name) as name, any_value(e.grade) grade, any_value(e.draw_size) draw,
+          any_value(e.ref) ref, any_value(o.last_day) last_day, coalesce(string_agg(x.round,',') filter(x.won),'') won,
+          coalesce(string_agg(x.round,',') filter(not x.won),'') lost, coalesce(bool_or(x.entry='Q'),false) qualifier
+        from x join e using(event_id) left join o using(event_id) group by 1,2""").df()
+    rows["ref"], rows["last_day"] = pd.to_datetime(rows.ref), pd.to_datetime(rows.last_day)
+    kind, points, got = [], [], []
+    for r in rows.itertuples():
+        won, lost = r.won.split(","), r.lost.split(",")
+        main = any(x in ROUNDS or x == "RR" for x in won + lost)
+        kind.append(r.tier if main and r.tier in ("G", "M", "F") and r.name != "Monte Carlo Masters" else "O")
+        table = CHALLENGERS[USUAL] if r.tier == "C" else POINTS.get(f"I{r.grade[1:]}" if r.tier == "I" else r.tier, {})
+        p = _worth(r.tier, won, lost, table) if main and r.tier != "D" else 0
+        if r.tier in QUALIFYING:
+            small = r.tier != "G" and r.draw in (56 if r.tier == "M" else 48, 64)
+            through, last, before = (SMALL if small else QUALIFYING)[r.tier]
+            final = "Q3" if r.tier == "G" else "Q2"
+            p += through if r.qualifier or final in won else last if final in lost else before if r.tier == "G" and "Q2" in lost else 0
+        points.append(p)
+        got.append("W" if "F" in won else next((x for x in reversed(ROUNDS) if x in lost and any(y in won for y in ROUNDS)), ""))
+    rows["kind"], rows["p"], rows["got"] = kind, points, got
+    # Points count from the Monday after the event. ITF points come a week later.
+    long = rows.tier.isin(["G", "I"]) | rows.tier.eq("M") & (rows.draw.fillna(96) > 64)
     rows["add"] = rows.ref + pd.to_timedelta(np.where(long, 14, 7), unit="D")
-    rows.loc[rows.tier.eq("QG"), "add"] += pd.Timedelta(days=7)
-    # With real match days, points count from the Monday of the final's week, or the Monday after a weekend final.
-    dated = rows.last_day.notna() & (rows.last_day > rows.ref) & ~rows.tier.str.startswith("Q")
-    monday = rows.last_day - pd.to_timedelta(rows.last_day.dt.dayofweek, unit="D")
-    rows.loc[dated, "add"] = np.where(rows.last_day[dated].dt.dayofweek < 5, monday[dated], monday[dated] + pd.Timedelta(days=7))
+    # With real match days, they count from the Monday of the final's week, or the Monday after a weekend final.
+    dated = rows.last_day.notna() & (rows.last_day > rows.ref)
+    monday = rows.last_day - pd.to_timedelta(rows.last_day.dt.day_of_week, unit="D")
+    rows.loc[dated, "add"] = np.where(rows.last_day[dated].dt.day_of_week < 5, monday[dated], monday[dated] + pd.Timedelta(days=7))
     for event, day in COUNTED.items():
         rows.loc[rows.event_id == event, "add"] = pd.Timestamp(day)
-    finals = sorted(rows[rows.tier == "F"].ref.unique())
-    ends = {f: n for f, n in zip(finals, finals[1:], strict=False)}
-    rows["exp"] = [ends.get(r, a + YEAR) if t == "F" else a + YEAR for a, r, t in zip(rows["add"], rows.ref, rows.tier, strict=True)]
-    # A player's rank and points as printed on their matches. At the tour finals only the first
-    # match counts, because later rows carry points won during the event.
-    seen = con.execute(f"""with w as (
-            select event_id, match_num, winner_id player_id, winner_rank rank, winner_points points from recent where tour='M'
-            union all select event_id, match_num, loser_id, loser_rank, loser_points from recent where tour='M'),
-          n as (select r.ref date, w.player_id, w.rank, w.points, count(*) n from w join ref r using(event_id)
-            where r.start>date '{since}' and r.ref>date '{since}' and w.rank is not null and w.points is not null
-              and (r.tier<>'F' or (w.player_id,w.event_id,w.match_num) in (select player_id,event_id,min(match_num) from w group by 1,2))
-            group by all)
+    while (wait := rows["add"].isin(quiet)).any():
+        rows.loc[wait, "add"] += pd.Timedelta(days=7)
+    rows["exp"] = rows["add"] + pd.Timedelta(days=YEAR)
+    # The Tour Finals: until the Monday after the last regular tournament of the next season, when the new Finals begin.
+    regular = rows[rows.tier.isin(["G", "M", "500", "250"])]["add"]
+    finals = rows[rows.tier == "F"].drop_duplicates("event_id").sort_values("ref")
+    for event, came, following in zip(finals.event_id, finals["add"], [*finals.ref[1:], pd.Timestamp.max], strict=True):
+        last = regular[regular.between(came + pd.Timedelta(days=YEAR - 14), min(following, came + pd.Timedelta(days=YEAR + 14)))]
+        if len(last):
+            rows.loc[rows.event_id == event, "exp"] = last.max()
+    return rows
+
+
+def _missed(rows, known):
+    """The Slams and 1000 events that players missed although their rank a month before gave them a place: 0 points that count (kind Z)."""
+    big = rows[rows.tier.isin(["G", "M"]) & (rows.name != "Monte Carlo Masters")].drop_duplicates("event_id")
+    here = rows[rows.kind.isin(["G", "M"])]
+    played = set(zip(here.player_id, here.event_id, strict=True))
+    known, out = known.sort_values("date"), []
+    for e in big.itertuples():
+        rank = known[known.date <= e.ref - pd.Timedelta(days=28)].groupby("player_id")["rank"].last()
+        places = PLACES["small M" if e.tier == "M" and (e.draw or 96) <= 64 else e.tier]
+        out += [(p, e.event_id, "Z", 0, e.add, e.exp) for p in rank[rank <= places].index if (p, e.event_id) not in played]
+    return pd.DataFrame(out, columns=["player_id", "event_id", "kind", "p", "add", "exp"])
+
+
+class Book:
+    """What every player earned, and what it adds up to on a given Monday."""
+
+    def __init__(self, rows):
+        self.of = {}
+        for player, *line in zip(rows.player_id, _day(rows["add"]), _day(rows["exp"]), rows.kind, rows.p, rows.event_id, strict=True):
+            self.of.setdefault(player, []).append(line)
+
+    def now(self, player, day):
+        out = {k: [] for k in "GMFOZ"}
+        for add, exp, kind, p, _ in self.of.get(player, ()):
+            if add <= day < exp:
+                out[kind].append(p)
+        return out
+
+    def total(self, player, day):
+        """The sum of the results that count, see the top of this file."""
+        r = self.now(player, day)
+        big, rest = sorted(r["M"], reverse=True), sorted(r["O"], reverse=True)
+        room = counted(day) - len(r["G"]) - len(r["Z"])
+        return sum(r["G"]) + sum(r["F"]) + max(sum(big[:n]) + sum(rest[:max(room - n, 0)]) for n in range(max(len(big) - REPLACED, 0), len(big) + 1))
+
+    def tie(self, player, day):
+        """Between equal points, the one with more from Slams, 1000 events and the Tour Finals stands higher."""
+        r = self.now(player, day)
+        return sum(r["G"]) + sum(r["M"]) + sum(r["F"])
+
+
+def _sizes(book, rows, known):
+    """Fill in the points that no source gives, from the points that players had before and after.
+
+    A Challenger gets the size that explains most of its players exactly. The United Cup, which pays by
+    round and by the opponent's rank, gets what is left over after everything else.
+    """
+    track = {}
+    for player, day, points in zip(known.player_id, _day(known.date), known.points, strict=True):
+        track.setdefault(player, {})[day] = points
+    track = {player: sorted(t.items()) for player, t in track.items()}
+
+    def around(player, day):
+        """The last known points before a day and the first since: (day before, day after, change). None if they are far apart."""
+        t = track.get(player, [])
+        i = next((i for i, (d, _) in enumerate(t) if d >= day), 0)
+        return (t[i - 1][0], t[i][0], t[i][1] - t[i - 1][1]) if i and t[i][0] - t[i - 1][0] <= 70 else None
+
+    def fill(crowd, size):
+        for _, got, qualifier, line in crowd:
+            line[3] = CHALLENGERS[size].get(got, 0) + CHALLENGERS[size]["Q"] * qualifier
+
+    lines = {(player, line[4]): line for player, own in book.of.items() for line in own}
+    events = {}
+    for r in rows[(rows.tier == "C") & ((rows.got != "") | rows.qualifier)].itertuples():
+        line = lines[r.player_id, r.event_id]
+        events.setdefault((line[0], r.event_id), []).append((r.player_id, r.got, r.qualifier, line))
+    size = {}
+    for _ in range(2):          # twice, because a player's other Challengers matter too
+        for (day, event), crowd in sorted(events.items(), key=lambda x: x[0]):
+            year, _, number = event[1:].partition("-")
+            guess = size.get(event) or size.get(f"M{int(year) - 1}-{number}") or USUAL
+            deep = [(player, around(player, day)) for player, got, *_ in crowd if got not in ("", "R16")]
+            deep = [(player, a[1], a[2] + book.total(player, a[0])) for player, a in deep if a]
+            score = {}
+            for s in CHALLENGERS if deep else ():
+                fill(crowd, s)
+                off = [abs(book.total(player, after) - points) for player, after, points in deep]
+                score[s] = sum(o == 0 for o in off), -sum(min(o, 50) for o in off), s == guess
+            size[event] = max(score, key=score.get) if score else guess
+            fill(crowd, size[event])
+    for r in rows[(rows.tier == "D") & (rows.won != "")].itertuples():
+        line = lines[r.player_id, r.event_id]
+        if a := around(r.player_id, line[0]):
+            line[3] = min(max(a[2] - book.total(r.player_id, a[1]) + book.total(r.player_id, a[0]), 0), 500)
+    return size
+
+
+def _seen(con, since):
+    """A player's rank and points as printed on their matches. At the tour finals only the first match counts,
+    because later rows carry points won during the event."""
+    seen = con.execute(f"""with r as (select event_id, tier, start,
+              date_trunc('week', start + case when tier='D' and name<>'United Cup' then 0 when tier='Q' then 2 else 3 end)::date monday from events where tour='M'),
+            main as (select r.event_id, r.tier, r.start, coalesce(m.monday,r.monday) monday from r left join r m on r.tier='Q' and m.event_id=left(r.event_id,length(r.event_id)-1)),
+            w as (select event_id, match_num, winner_id player_id, winner_rank rank, winner_points points from recent where tour='M'
+              union all select event_id, match_num, loser_id, loser_rank, loser_points from recent where tour='M'),
+            n as (select main.monday date, w.player_id, w.rank, w.points, count(*) n from w join main using(event_id)
+              where main.start>date '{since}' and main.monday>date '{since}' and w.rank is not null and w.points is not null
+                and (main.tier<>'F' or (w.player_id,w.event_id,w.match_num) in (select player_id,event_id,min(match_num) from w group by 1,2))
+              group by all)
         select date, player_id, rank, points from n qualify row_number() over(partition by date,player_id order by n desc, rank)=1""").df()
     seen["date"] = pd.to_datetime(seen.date)
-    return rows[rows.p > 0], seen
+    return seen
 
 
 def _published(seen):
@@ -121,66 +275,73 @@ def _published(seen):
     return out
 
 
+def _on_lists(seen, mondays, official):
+    """Put what was printed in a week without a new list on the list before. Returns the sights and the Mondays without a list."""
+    at = np.searchsorted(mondays, seen.date.values, side="right") - 1
+    early = at < 0                                    # before the first Monday that counts as a new list
+    moved = seen.assign(date=np.where(early, seen.date.values, np.array(mondays, dtype="M8[ns]")[np.maximum(at, 0)]), late=seen.date.values)
+    moved = moved.sort_values("late").drop_duplicates(["player_id", "date"]).drop(columns="late")
+    before = pd.date_range(official.min(), official.max(), freq="7D")
+    return moved, [*before.difference(official), *(d for d in seen.date.unique() if d not in set(mondays))]
+
+
 def estimate(con, top=100, since=None):
     """Rebuild men's lists after the last official one. Returns an Arrow table or None.
 
     `since` pretends an earlier list was the last one, which is how the tests measure accuracy.
 
-    A player's points are the last official figure seen, plus points earned since, minus points that
-    expired. A player who appeared in a tournament that week has the exact rank printed in the match
-    file ("observed"); everyone else fills the gaps in order of points ("estimated").
+    A player who appeared in a tournament that week has the exact rank printed in the match file
+    ("observed"). Everyone else fills the gaps in order of points ("estimated"): the last points
+    seen, and what the player's results add up to now compared with then.
     """
-    last = since or con.execute("select max(date) from ranks where tour='M'").fetchone()[0]
-    gains, seen = _ledger(con, last)
+    since = since or con.execute("select max(date) from ranks where tour='M'").fetchone()[0]
+    seen = _seen(con, since)
     if seen.empty:
         return None
-    seed = con.execute("select date, player_id, rank, points from ranks where tour='M' and date=? and rank<=400", [last]).df()
-    seed["date"] = pd.to_datetime(seed.date)
-    strong = pd.concat([seed, seen]).groupby("player_id").points.max()
-    strong = set(strong[strong >= 300].index)
-    seen, seed = seen[seen.player_id.isin(strong)], seed[seed.player_id.isin(strong)]
-    book = {k: (g["add"].values.astype("M8[ns]"), g.p.values, g["exp"].values.astype("M8[ns]")) for k, g in gains.groupby("player_id")}
+    lists = con.execute("select date, player_id, rank, points from ranks where tour='M' and date between ?::date-400 and ? and rank<=? and points is not null",
+                        [since, since, DEPTH]).df()
+    lists["date"] = pd.to_datetime(lists.date)
+    strong = pd.concat([lists, seen]).groupby("player_id").points.max()
+    strong = strong[strong >= 300].index
+    mondays = _published(seen[seen.player_id.isin(strong)])
+    if not mondays:
+        return None
+    seen, quiet = _on_lists(seen, mondays, lists.date)
+    known = pd.concat([lists, seen])
+    rows = _results(con, since, quiet)
+    book = Book(pd.concat([rows, _missed(rows, known)]))
+    _sizes(book, rows, known)
 
-    def change(player, start, end):
-        if player not in book:
-            return 0
-        add, p, exp = book[player]
-        s, e = np.datetime64(start, "ns"), np.datetime64(end, "ns")
-        return p[(add > s) & (add <= e)].sum() - p[(exp > s) & (exp <= e)].sum()
-
-    sights = pd.concat([seed, seen]).sort_values("date")
+    sights = pd.concat([lists[lists.date == pd.Timestamp(since)], seen]).sort_values("date")
+    sights = sights[sights.player_id.isin(strong)]
     out = []
-    for day in _published(seen):
-        before = sights[sights.date <= day].groupby("player_id").tail(1).set_index("player_id")
-        after = sights[sights.date > day].groupby("player_id").head(1).set_index("player_id")
+    for monday in mondays:
+        day = _day([monday])[0]
+        before = sights[sights.date <= monday].groupby("player_id").tail(1).set_index("player_id")
+        after = sights[sights.date > monday].groupby("player_id").head(1).set_index("player_id")
         fixed, loose = {}, []
         for pid in before.index.union(after.index):
-            b = before.loc[pid] if pid in before.index else None
-            a = after.loc[pid] if pid in after.index else None
-            if b is not None and b.date == day:
-                if b["rank"] not in fixed:
-                    fixed[int(b["rank"])] = (pid, float(b.points))
-                    continue
-                loose.append((float(b.points), int(b["rank"]), pid))
+            # Counting on from the last match goes wrong less often than counting back from the next.
+            s = before.loc[pid] if pid in before.index else after.loc[pid]
+            if s.date == monday and s["rank"] not in fixed:
+                fixed[int(s["rank"])] = (pid, float(s.points))
                 continue
-            closer = a is None or (b is not None and (day - b.date) <= (a.date - day))
-            pts = b.points + change(pid, b.date, day) if closer else a.points - change(pid, day, a.date)
-            loose.append((max(float(pts), 0.0), int((b if b is not None else a)["rank"]), pid))
-        loose = iter(sorted(loose, key=lambda x: (-x[0], x[1])))
+            points = s.points + book.total(pid, day) - book.total(pid, _day([s.date])[0])
+            loose.append((-max(float(points), 0.0), -book.tie(pid, day), int(s["rank"]), pid))
+        loose = iter(sorted(loose))
         ceiling = float("inf")
         for rank in range(1, top + 1):
             if rank in fixed:
-                pid, pts = fixed[rank]
+                pid, points = fixed[rank]
                 kind = "observed"
             else:
-                pts, _, pid = next(loose, (None, None, None))
+                points, _, _, pid = next(loose, (None, None, None, None))
                 kind = "estimated"
                 if pid is None:
                     continue
-                pts = min(pts, ceiling)         # estimated points never exceed the player above
-            ceiling = pts
-            out.append(("M", pid, pd.Timestamp(day).date(), rank, round(pts), kind))
+                points = min(-points, ceiling)         # estimated points never exceed the player above
+            ceiling = points
+            out.append(("M", pid, monday.date(), rank, round(points), kind))
     cols = list(zip(*out, strict=True))
     return pa.table({"tour": cols[0], "player_id": cols[1], "date": pa.array(cols[2], pa.date32()), "rank": pa.array(cols[3], pa.int16()),
                      "points": pa.array(cols[4], pa.int32()), "kind": cols[5]})
-
