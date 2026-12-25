@@ -1,5 +1,5 @@
-/* The draw of a tournament. Columns scroll sideways natively. The first round in view sets the rows: later matches
-   sit between the two they came from, and earlier rounds fold into them. Data: tree() in pages/tournaments.py. */
+/* The draw of a tournament. Columns scroll sideways natively; a phone shows one round at a time, and a swipe or a tap on a round goes on.
+   The first round in view sets the rows: later matches sit between the two they came from, and earlier rounds fold into them. Data: tree() in pages/tournaments.py. */
 (function () {
   'use strict';
   const TV = window.TV;
@@ -69,15 +69,15 @@
     }
 
     const last = () => Math.max(0, R - view);
-    const jump = i => box.scrollTo({ left: Math.min(i, last()) * col, behavior: TV.reduced() ? 'auto' : 'smooth' });
+    const jump = i => box.scrollTo({ left: Math.max(0, Math.min(i, last())) * col, behavior: TV.reduced() ? 'auto' : 'smooth' });
 
     function measure(from) {
       width = box.clientWidth; if (!width) return;
       const fit = width >= 1060 ? 4 : width >= 760 ? 3 : width >= 520 ? 2 : 1;
-      view = Math.min(fit, R); gap = view === 1 ? 26 : 38;
+      view = Math.min(fit, R); gap = view === 1 ? 22 : 38; box.classList.toggle('single', view === 1);
       const digit = view === 1 ? 16 : 18; field.style.setProperty('--digit', digit + 'px');
-      col = view === 1 && R > 1 ? Math.round(width * .91) : Math.min(480, Math.floor((width + gap) / view)); wide = col - gap;
-      field.style.width = view === 1 ? `${(R - 1) * col + width}px` : `${R * col - gap}px`;
+      col = view === 1 ? width : Math.min(480, Math.floor((width + gap) / view)); wide = col - gap;       // on a phone the lines leave the screen towards the next round
+      field.style.width = `${view === 1 ? R * col : R * col - gap}px`;
       field.style.setProperty('--wide', wide + 'px');
       heads.forEach((h, i) => { h.style.transform = `translateX(${i * col}px)`; });
       pen.font = FONT;
@@ -86,7 +86,7 @@
       M.forEach(m => m.sides.forEach(({ name, who }) => { if (name.textContent !== who.text) name.textContent = who.text; name.style.fontSize = who.size; }));
       strip.hidden = R <= view; strip.classList.toggle('small', width / R < 118); strip.style.setProperty('--view', view);
       high = M.length ? M[0].el.offsetHeight || 64 : 64;
-      box.scrollLeft = Math.min(from, last()) * col; at = Math.min(from, last()); paint(at); settle();
+      at = Math.max(0, Math.min(from, last())); box.scrollLeft = at * col; paint(at); settle();
     }
 
     function paint(f) {
@@ -157,6 +157,13 @@
       const r = Math.round(at); if (pinned >= 0 && !P[pinned].all.some(i => M[i].r >= r && M[i].r < r + view)) light(pinned = -1);       // not in these rounds any more
     };
     box.addEventListener('scrollend', done);
+    let touch = null;
+    box.addEventListener('touchstart', e => { touch = view === 1 && e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+    box.addEventListener('touchend', e => {
+      if (!touch) return;
+      const to = e.changedTouches[0], x = to.clientX - touch.clientX, y = to.clientY - touch.clientY; touch = null;
+      if (Math.abs(x) > 48 && Math.abs(x) > 2 * Math.abs(y)) jump(Math.round(at) - Math.sign(x));
+    }, { passive: true });
 
     /* one player's way through the draw */
     const hint = () => { say.textContent = mouse.matches ? 'Point at a player to follow them through the draw.' : 'Tap a score to follow that player. Swipe, or tap a round, to move through the draw.'; };
@@ -202,17 +209,21 @@
     field.addEventListener('focusout', () => light(pinned));
 
     const eye = new IntersectionObserver(([x]) => { if (x.isIntersecting && !drawn) { drawn = true; run(best, 900); } }, { rootMargin: '0px 0px -25% 0px' });
+    let kept = 0;
+    const back = () => { box.style.width = ''; measure(kept); };
+    addEventListener('afterprint', back);
     return {
       update(d, first) {
         clearTimeout(wait); light(-1); key = d.rounds.map(r => r[0]); full = d.rounds.map(r => r[1]);
         build(d);
         if (!first && !TV.reduced()) box.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' });
-        const w = box.clientWidth; measure(w >= 760 ? R : Math.max(0, R - 3));
+        const w = box.clientWidth; measure(w >= 760 ? R : R - 3);
         if (first) document.fonts.load(FONT).then(() => measure(at), () => {});
         eye.disconnect(); eye.observe(box);
       },
-      resize() { if (box.clientWidth !== width) measure(Math.round(at)); },
-      destroy() { cancelAnimationFrame(raf); clearTimeout(idle); clearTimeout(wait); eye.disconnect(); if (trace) trace.cancel(); document.documentElement.style.overflowAnchor = ''; },
+      resize() { if (box.clientWidth !== width && !TV.printing) measure(Math.round(at)); },
+      print() { if (trace) trace.cancel(); light(pinned = -1); kept = Math.round(at); const from = kept + Math.max(0, view - 3); box.style.width = '980px'; measure(from); },       // three rounds, which chart-bracket.css makes as small as the paper
+      destroy() { cancelAnimationFrame(raf); clearTimeout(idle); clearTimeout(wait); eye.disconnect(); removeEventListener('afterprint', back); if (trace) trace.cancel(); document.documentElement.style.overflowAnchor = ''; },
     };
   });
 })();

@@ -181,19 +181,20 @@ def ranking(tour, day, top=100):
 
 
 @cached
-def weeks_at_top(tour):
-    """Weeks at No. 1, from 1973 (men) or 1987 (women): `official` ones, and those `guess`ed from estimated lists. Early lists were not weekly, so a list
-    counts until the next one. The rankings were frozen from 23 March to 9 August (women) or 23 August (men) 2020."""
+def weeks_at_top(tour, first=1900, last=2100):
+    """Weeks at No. 1 in these years, from 1973 (men) or 1987 (women): `official` ones, and those `guess`ed from estimated lists. Early lists were not weekly,
+    so a list counts until the next one. The rankings were frozen from 23 March to 9 August (women) or 23 August (men) 2020."""
     thaw = dt.date(2020, 8, 24) if tour == "M" else dt.date(2020, 8, 10)
     return db.rows("""with lists as (select date, false est from top where tour=? group by 1 union all select date, true from estimates where tour=? group by 1),
-            spans as (select date, est, coalesce(lead(date) over(order by date), date+7) until from lists),
-            leaders as (select player_id, date from top where tour=? and rank=1 union all select player_id, date from estimates where tour=? and rank=1),
+            every as (select date, est, coalesce(lead(date) over(order by date), date+7) until from lists),
+            spans as (select date as listed, greatest(date, make_date(?, 1, 1)) date, est, least(until, make_date(?, 1, 1)) until from every),
+            leaders as (select player_id, date as listed from top where tour=? and rank=1 union all select player_id, date from estimates where tour=? and rank=1),
             led as (select player_id, date, est, (until-date)/7.0
               - case when date<=date '2020-03-23' and until>date '2020-03-23' then (least(until, ?)-date '2020-03-23')/7.0
-                     when date>date '2020-03-23' and date<? then (least(until, ?)-date)/7.0 else 0 end n from leaders join spans using(date))
+                     when date>date '2020-03-23' and date<? then (least(until, ?)-date)/7.0 else 0 end n from leaders join spans using(listed) where until>date)
         select player_id, p.name, p.ioc, coalesce(round(sum(n) filter(not est)), 0)::int official, coalesce(round(sum(n) filter(est)), 0)::int guess,
           official + guess n, min(date) since, max(date) until from led join players p using(player_id) group by 1,2,3 having round(sum(led.n))>0 order by sum(led.n) desc""",
-                   tour, tour, tour, tour, thaw, thaw, thaw)
+                   tour, tour, first, last + 1, tour, tour, thaw, thaw, thaw)
 
 
 # ---- titles and leaderboards ----
@@ -209,7 +210,6 @@ BOARDS = {
     "wins": ("Match wins", "sum(wins)", "{:,.0f}", None),
     "win_pct": ("Win percentage", "100.0*sum(wins)/sum(wins+losses)", "{:.1f}%", "sum(wins+losses)"),
     "top10": ("Wins over Top 10 players", "sum(top10_wins)", "{:,.0f}", None),
-    "slam_wins": ("Grand Slam match wins", "sum(wins) filter(tier='G')", "{:,.0f}", None),
     "titles": ("Titles", "sum(titles)", "{:,.0f}", None),
     "finals": ("Finals played", "sum(finals)", "{:,.0f}", None),
     "deciders": ("Deciding sets won", "100.0*sum(deciders_won)/sum(deciders)", "{:.1f}%", "sum(deciders)"),
@@ -288,6 +288,25 @@ def editions(tour, name):
     return db.rows("""select e.event_id, e.season, e.start, e.surface, e.label, e.final_score, e.draw_size, e.champion_id, p.name champion, p.ioc,
           e.finalist_id, q.name finalist from events e left join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
         where e.tour=? and e.name=? and e.counts order by e.start desc""", tour, name)
+
+
+@cached
+def newest_slam(tour):
+    """The Grand Slam that ended last: {name, season}."""
+    return db.rows("select name, season from events where tour=? and tier='G' and counts and champion_id is not null order by start desc limit 1", tour)[0]
+
+
+@cached
+def events_near(tour, day, surface, limit=4):
+    """The tournaments within six weeks of a day, the closest first. Another surface counts like one week more."""
+    return db.rows("""select e.name, e.season, e.start, e.surface, e.label, e.champion_id, p.name champion, p.ioc from events e join players p on p.player_id=e.champion_id
+        where e.tour=? and e.counts and abs(e.start-?::date)<=42 order by abs(e.start-?::date) + case when e.surface=? then 0 else 7 end, e.draw_size desc, e.name limit ?""", tour, day, day, surface, limit)
+
+
+@cached
+def meetings(a, b):
+    """How often a player beat another, and lost. Walkovers do not count, as on Head to Head."""
+    return db.rows("select count(*) filter(won) won, count(*) filter(not won) lost from apps where player_id=? and opp_id=? and status<>'W/O'", a, b)[0]
 
 
 @cached
@@ -425,14 +444,15 @@ _OPEN = f"""(select * from seasons where season<>1968 union all by name
 
 
 @cached
-def leaders(kind, tour, first, last, surface=None, minimum=100, limit=10, open_era=False):
-    """Leaders in one statistic at tour level, with their countries. Rates need `minimum` matches (or sets, for the set statistics)."""
+def leaders(kind, tour, first, last, surface=None, minimum=100, limit=10, open_era=False, level=None):
+    """Leaders in one statistic at tour level, or at one level of EVENT_GROUPS, with their countries. Rates need `minimum` matches (or sets, for the set statistics)."""
     _, value, _, base = BOARDS[kind]
+    tiers = (_GROUP_TIER[level],) if level else TOUR
     source = _SERVES if kind in ("hold", "break") else _OPEN if open_era else "seasons"
     return db.rows(f"""with s as (select player_id, {value} as value, sum(wins)::int as wins, sum(losses)::int as losses from {source}
-            where player_id like ? and tier in {TOUR} and season between ? and ? and (?::text is null or surface=?) group by 1 having {base or 0}>=?)
+            where player_id like ? and tier in ({_marks(tiers)}) and season between ? and ? and (?::text is null or surface=?) group by 1 having {base or 0}>=?)
         select s.*, p.name, p.ioc from s join players p using(player_id) where value is not null order by value desc, s.wins desc limit ?""",
-                   tour + "%", first, last, surface, surface, minimum if base else 0, limit)
+                   tour + "%", *tiers, first, last, surface, surface, minimum if base else 0, limit)
 
 
 @cached

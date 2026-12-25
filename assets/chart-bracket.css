@@ -1,0 +1,42 @@
+/* The draw: a strip with the rounds, and the matches with the lines between them. See chart-bracket.js. */
+.tv-bracket[data-state=ready] { min-height: 0 !important; }
+.tn-strip { --in: 3px; position: sticky; top: calc(var(--bar-height) + 8px); z-index: 6; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); padding: var(--in); border-radius: 22px; background: var(--raised); box-shadow: 0 0 0 8px var(--card); }
+.tn-strip[hidden] { display: none; }
+.tn-thumb { position: absolute; left: var(--in); top: var(--in); bottom: var(--in); width: calc((100% - 2 * var(--in)) * var(--view) / var(--n)); border-radius: 19px; background: var(--picked); }
+.tn-strip button { position: relative; min-height: 38px; padding: 4px 2px; border: 0; border-radius: 7px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; line-height: 1.1; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.tn-strip button:hover { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.tn-strip button[aria-pressed=true] { color: var(--accent); font-weight: 650; }
+.tn-strip .brief, .tn-strip.small .long { display: none; } .tn-strip.small .brief { display: inline; }
+.tn-say { margin: 12px 0 10px; min-height: 1.5em; color: var(--muted); }
+.tn-say strong { color: var(--ink); }
+.tn-scroll { overflow-x: auto; overflow-y: hidden; overflow-anchor: none; scrollbar-width: none; }
+.tn-scroll::-webkit-scrollbar { display: none; }
+.tn-scroll.single { overflow: hidden; touch-action: pan-y pinch-zoom; }       /* one round at a time: the script answers a swipe, the browser must not take it for "back" */
+.tn-field { position: relative; }
+.tn-wires { position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.tn-wires path { fill: none; stroke-width: 1.5; stroke: var(--edge); stroke-linejoin: round; }
+.tn-wires .tn-best { stroke: var(--ink); stroke-width: 2.5; transition: opacity .15s; }
+.tn-wires .tn-glow { stroke: var(--accent); stroke-width: 3.5; stroke-linecap: round; }
+.following .tn-best { opacity: .12; }
+.tn-round { position: absolute; left: 0; top: 0; width: var(--wide); margin: 0; }
+.tn-match { position: absolute; left: 0; top: 0; width: var(--wide); padding: 2px; border-radius: 9px; background: var(--raised); }
+.tn-side { display: flex; align-items: center; height: 30px; padding: 0 5px 0 8px; border-radius: 7px; color: var(--muted); font-size: 16px; line-height: 1.1; transition: opacity .25s, background-color .1s; }
+.tn-side img { flex: none; width: 20px; height: 20px; margin-right: 9px; border-radius: 50%; }
+.tn-name { color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 4px 0; }
+.tn-side.win .tn-name { color: var(--ink); font-weight: 600; }
+.tn-mark { flex: none; margin-left: 9px; font-size: 14px; color: var(--muted); }
+.tn-why { flex: none; margin-left: auto; padding-left: 8px; font-size: 14px; font-style: italic; }
+.tn-score { flex: none; display: flex; margin-left: auto; padding-left: 8px; font-variant-numeric: tabular-nums; }
+.tn-why + .tn-score { margin-left: 0; }
+.tn-score span { width: var(--digit, 18px); text-align: center; }
+.tn-score span.win { color: var(--ink); font-weight: 700; }
+.tn-tick { flex: none; width: 15px; height: 14px; margin-left: 1px; }
+.win > .tn-tick { background: var(--won); mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14'%3E%3Cpath d='M3 7.5 6.6 11 13.5 3' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; }
+.following .tn-match:not(.on) .tn-side { opacity: .6; }
+.tn-side.lit { background: var(--picked); }
+.tn-side.lit .tn-name { color: var(--accent); }
+.tn-side.lit .tn-score span, .tn-side.lit .tn-mark, .tn-side.lit .tn-why { color: var(--ink); }
+
+@media (max-width: 760px) { .tn-strip button { min-height: 42px; } }
+@media (max-width: 600px) { .tn-say { min-height: 3em; } }
+@media print { .tn-strip, .tn-say { display: none; } .tn-scroll { zoom: .7; } }

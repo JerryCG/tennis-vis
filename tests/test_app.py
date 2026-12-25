@@ -92,13 +92,13 @@ def test_ds(tour, star):
 
 def test_leaderboard_bars():
     leaders = page("leaderboard")
-    big, slams, _ = map(json.loads, leaders.titles("M", [1968, 2026], "All"))
+    big, slams = (json.loads(leaders.board(kind, "M", [1968, 2026], "All", None, "auto", 10)[0]) for kind in ("big", "slams"))
     first = big["rows"][0]
     assert first["name"] == "Novak Djokovic" and first["ioc"] == "SRB" and sum(first["parts"]) == first["value"]
     assert all(sum(int(t[1]) for t in r["tip"]) == r["value"] for r in slams["rows"])
-    rows, least, what = leaders.leaders("win_pct", "M", [2025, 2025], "All", "auto", 10)
-    assert len(rows) == 10 and least < 300 and what == "matches"      # the automatic minimum fits a short period
-    assert json.loads(leaders.win_rate("M", [1877, 1880], None, 500)[0])["rows"] == []
+    rows, least = leaders.leaders("win_pct", "M", [2025, 2025])
+    assert len(rows) >= 30 and least < 300      # the automatic minimum fits a short period
+    assert json.loads(leaders.board("win_pct", "M", [1877, 1880], None, None, "500", 10)[0])["rows"] == []
 
 
 def test_elo_shows_real_ranks():
@@ -144,12 +144,9 @@ def test_tour_callbacks(tour, ids):
     dynamics.ranking(tour, None)
     src, options, view = geo.start(tour, "place")
     assert src.startswith(f"/feed/map?tour={tour}&v=") and view == ("place" if tour == "M" else "country") and options[0]["disabled"] is (tour == "W")
-    for surface in (None, "Clay", "Carpet"):
-        leaders.titles(tour, [1877, 2026], surface)
-        leaders.win_rate(tour, [1968, 2026], surface, 100)
-    leaders.win_rate(tour, [1877, 1880], None, 500)
-    for kind in queries.BOARDS:
-        leaders.any_board(kind, 20, tour, [1968, 2026], None, 100)
+    for kind in leaders.BOARDS:
+        for years, surface in (([1877, 2026], "All"), ([1968, 2026], "Clay"), ([1877, 1880], "Carpet")):
+            leaders.board(kind, tour, years, surface, None, "100", 20)
     elo.lists(tour, "Grass")
     elo.lines([ids], "age")
 
@@ -225,8 +222,8 @@ def test_percentages_are_percentages(tour, surface):
 
 def test_leaderboard_does_not_depend_on_its_length():
     for kind in ("win_pct", "hold", "deciders"):
-        tens = [page("leaderboard").leaders(kind, "W", [1968, 2026], "All", "auto", n) for n in (10, 20, 30)]
-        assert len({(t[1], tuple(r["player_id"] for r in t[0][:10])) for t in tens}) == 1
+        boards = [page("leaderboard").board(kind, "W", [1968, 2026], "All", None, "auto", n) for n in (10, 20, 30)]
+        assert len({(b[2], tuple(r["id"] for r in json.loads(b[0])["rows"][:10])) for b in boards}) == 1
 
 
 def test_open_era_starts_on_its_first_day():
