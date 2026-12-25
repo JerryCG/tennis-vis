@@ -18,12 +18,13 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .net-ao { --slam: var(--slam-ao); } .net-rg { --slam: var(--slam-rg); } .net-wc { --slam: var(--slam-wc); } .net-us { --slam: var(--slam-us); }      /* a ring in the colour of the legend, as in the network */
 .net-rg img { transform: scale(1.075); } .net-wc img { transform: scale(1.06); }      /* the white corners of these two files stay outside the circle */
-.net-year { position: absolute; left: 0; bottom: 22px; font: 600 104px/.7 var(--title); letter-spacing: -.01em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; opacity: 0; transition: opacity .35s; pointer-events: none; }
-.net-dated .net-year { opacity: 1; }
+.net-year { position: absolute; left: 0; bottom: 22px; z-index: 1; font: 600 104px/.7 var(--title); letter-spacing: -.01em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.net-timed .net-year { opacity: 1; }
 .net-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* ---- one row under the stage ----
-   At rest: play with a few words, and the way to the list. While the years play the same button stands in the same place, and the timeline takes the rest of the row. */
+   At rest: play with a few words, and the way to the list. While the years play the same button stands in the same place, and the timeline takes the rest of the row.
+   Whatever fades out takes no clicks any more. */
 .net-foot { flex: none; display: grid; align-items: center; margin-top: 10px; }
 .net-time, .net-under { grid-area: 1 / 1; min-width: 0; }
 .net-foot .tv-timeline { grid-template-columns: auto minmax(0, 1fr) auto auto; margin: 0; }
@@ -36,15 +37,16 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-foot .tv-speed > span { display: none; }
 .net-foot .tv-head::before { box-shadow: 0 0 18px 3px color-mix(in srgb, var(--gold) 40%, transparent); }
 .net-foot :is(.tv-rail, .tv-speed), .net-rest { transition: opacity .35s, visibility .35s; }
-.tv-network:not(.net-timed) :is(.tv-rail, .tv-speed, .net-rest), .net-timed .net-under { opacity: 0; visibility: hidden; }
+.tv-network:not(.net-timed) :is(.tv-rail, .tv-speed, .net-rest), .tv-network.net-timed .net-under { opacity: 0; visibility: hidden; pointer-events: none; }
 .net-under { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding-left: 46px; transition: opacity .35s, visibility .35s; }
 .net-time { z-index: 1; pointer-events: none; } .net-time .tv-timeline > * { pointer-events: auto; }
 .net-words, .net-open { display: flex; align-items: center; height: 44px; color: var(--ink); font-size: 16px; white-space: nowrap; cursor: pointer; transition: color .2s; }
 .net-words { padding: 0 12px 1px 14px; }
 .net-open { padding: 0; border: 0; background: none; }
-.net-open::after { content: ""; width: 7px; height: 7px; margin: 1px 3px 0 11px; border: solid var(--gold); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.net-open::after { content: ""; width: 7px; height: 7px; margin: 1px 3px 0 11px; border: solid var(--gold); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); transition: transform .3s var(--ease); }
+.net-open[aria-expanded=true]::after { transform: rotate(225deg) translate(-3px, 3px); }
 .net-words:hover, .net-open:hover, .net-open[aria-expanded=true] { color: var(--accent); }
-.net-rest, .net-shut { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 27px; line-height: 1; cursor: pointer; }
+.net-rest, .net-shut { width: 44px; height: 44px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 27px; line-height: 1; cursor: pointer; }
 .net-rest:hover, .net-shut:hover { background: var(--veil); color: var(--ink); }
 
 /* ---- the champions, over the side of the stage ---- */
@@ -52,7 +54,7 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
   visibility: hidden; opacity: 0; transform: translateX(26px); transition: opacity .3s, transform .4s var(--ease), visibility .3s; }
 .net-listing .net-side { visibility: visible; opacity: 1; transform: none; transition: opacity .3s, transform .4s var(--ease), visibility 0s; }
 .net-panel { flex: 1 1 auto; min-height: 0; padding: 20px 14px 40px 20px; mask-image: linear-gradient(#000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-.net-shut { position: absolute; z-index: 1; right: 12px; top: 12px; }
+.net-shut { position: absolute; z-index: 1; right: 10px; top: 10px; }
 .net-panel h3 { font-size: 27px; font-weight: 600; margin: 0; line-height: 1.05; }
 .net-panel h3 a { display: block; margin: -5px 0; padding: 5px 0; color: var(--ink); }
 .net-sub { color: var(--muted); margin: 3px 0 12px; font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
@@ -92,12 +94,21 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 @media (max-width: 899px) {     /* a sheet from below, as high as it needs: the network stays in sight above it */
   .net-side { position: fixed; z-index: 45; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: min(56dvh, 520px); border-width: 1px 0 0; border-radius: 26px 26px 0 0; background: var(--net-side); box-shadow: var(--shade); transform: translateY(40px); }
   .net-panel { padding: 20px var(--side) 24px; }
+  @media (max-height: 700px) { .net-side { max-height: 50dvh; } }
   .net-way:not(:empty) { margin: 0 var(--side); }
 }
 @media (max-width: 600px) {     /* the stage reaches almost to the edges */
   .net-stage { margin-inline: calc(8px - var(--side)); min-height: 240px; }
-  .net-year { font-size: 50px; left: 6px; top: 12px; bottom: auto; }
+  .net-year { font-size: 50px; left: 8px; top: 10px; bottom: auto; }
   .net-foot { margin-top: 4px; }
-  .net-foot .tv-timeline { column-gap: 8px; } .net-foot .tv-rail { margin-inline: 10px 6px; }
 }
-@media print { .net-foot { visibility: hidden; } .net-shut, .net-back { display: none; } }
+@media (max-width: 764px) {     /* two rows: the rail has the upper one to itself, where the choices of the page stand at rest */
+  .net-under { padding-top: 46px; } .net-foot .tv-timeline { grid-template-columns: auto minmax(0, 1fr) auto auto; grid-template-rows: 46px 46px; gap: 0; }
+  .net-foot .tv-rail { grid-area: 1 / 1 / 2 / -1; top: -6px; margin-inline: 9px; } .net-foot .tv-play { grid-area: 2 / 1; } .net-foot .tv-speed { grid-area: 2 / 3; } .net-rest { grid-area: 2 / 4; }
+}
+@media print {      /* the network, and below it the list if it is open */
+  .net-foot, .net-shut, .net-back { display: none; }
+  .tv-network .net-stage { flex: none; height: 118mm; margin: 0; }
+  .net-side { display: none; } .net-listing .net-side { position: static; display: block; width: auto; max-height: none; margin-top: 6mm; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; transform: none; }
+  .net-panel { padding: 0; overflow: visible; mask-image: none; -webkit-mask-image: none; } .net-way { display: none; }
+}

@@ -4,6 +4,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
 
@@ -61,6 +62,33 @@ def test_home_finds_a_champion_of_any_time(tour, name, old):
 def test_home_remembers_the_tour():
     with site.server.test_request_context("/"):
         assert any(x.get("className") == "tour-choice" for x in everything(HOME.layout()))
+
+
+def test_home_shows_one_thing():
+    """A title, one line that tells the meaning, two choices and the network. The second sentence is a part of its own: only wide screens have room for it."""
+    with site.server.test_request_context("/"):
+        page = json.loads(json.dumps(HOME.layout(), default=lambda x: x.to_plotly_json()))
+    parts = list(everything(page))
+    assert words(page) == "Grand Slam Champions Each stands between the Slams they won.  Bigger means more titles."
+    assert " Bigger means more titles." in [x.get("children") for x in parts]
+    assert [x["id"] for x in parts if "data-src" in x] == ["network"] and [x["id"] for x in parts if "options" in x] == ["net-tour", "net-era"]
+
+
+def test_the_champions_know_what_else_stands_on_the_stage():
+    """data-clear names the parts of the page that no champion may cover. A new class name in the bar or on the page would silently end that."""
+    with site.server.test_request_context("/"):
+        found = {c for x in everything([site.app.layout() if callable(site.app.layout) else site.app.layout, HOME.layout()]) for c in (x.get("className") or "").split()}
+        named = next(x["data-clear"] for x in everything(HOME.layout()) if "data-clear" in x)
+    assert {"brand", "group-button", "find", "session", "home-caption"} == set(re.findall(r"\.([\w-]+)", named)) <= found
+
+
+def test_the_page_and_the_network_use_the_same_states():
+    """The network tells the page by a class what it shows: the years, the list, or the list in little room."""
+    assets = Path(site.__file__).parent / "assets"
+    script, styles = (assets / "chart-network.js").read_text("utf8"), "".join((assets / f).read_text("utf8") for f in ("chart-network.css", "page-home.css"))
+    states = {"net-timed", "net-listing", "net-tight"}
+    assert set(re.findall(r"classList\.toggle\('(net-[\w-]+)'", script)) == states
+    assert all("." + s in styles for s in states)
 
 
 @pytest.fixture(scope="module")

@@ -9,8 +9,12 @@ html[data-theme=day] .home::before { background: radial-gradient(ellipse 64% 60%
 .home-caption { transition: opacity .35s; }
 .home-caption h1 { font-size: 33px; }
 .home-caption p { margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
-/* the choices are words with a thin gold line, like the menu */
-.home-choice { display: flex; align-items: center; transition: opacity .35s, visibility .35s; }
+.home-caption > * { width: fit-content; }
+.home-caption span { display: none; }       /* the second sentence: only where one line has room beside the network */
+/* The choices are words with a thin gold line, like the menu. They stand in the row below the stage, before the way to the list, and make room for the timeline. */
+.home-choice { position: absolute; z-index: 2; right: 160px; bottom: 18px; display: flex; align-items: center; height: 46px; transition: opacity .35s, visibility .35s; }
+.home-choice::after { content: ""; width: 1px; height: 18px; margin-left: 8px; background: var(--edge); }
+.home:has(.net-timed) .home-choice { opacity: 0; visibility: hidden; pointer-events: none; }
 .home-choice > * { display: flex; }
 .home-choice > * + * { margin-left: 16px; padding-left: 16px; background: linear-gradient(var(--edge), var(--edge)) 0 50% / 1px 18px no-repeat; }
 .home-choice .switch { flex-wrap: nowrap; gap: 0; padding: 0; border: 0; }
@@ -38,29 +42,35 @@ body:has(.home) #menu .brand small { height: 16px; contain: none; visibility: vi
   body:has(.home) .brand-own { font-size: 28px; line-height: 1.12; margin-bottom: 3px; }
   body:has(.home) #menu .brand small { margin-top: 5px; }
   .home > .tv-network { margin-top: -26px; }
-  .home-caption { position: absolute; z-index: 1; left: 0; bottom: 86px; width: 330px; pointer-events: none; }
-  .home:has(.net-dated, .net-tight) .home-caption { opacity: 0; }       /* the year takes its place, or the list needs the room */
-  .home-choice { position: absolute; z-index: 2; right: 174px; bottom: 20px; }       /* in the row below the stage, before the way to the list */
-  .home .net-open { min-width: 174px; justify-content: flex-end; }
-  .home:has(.net-timed) .home-choice { opacity: 0; visibility: hidden; }
+  .home-caption { position: absolute; z-index: 1; left: 0; bottom: 86px; pointer-events: none; }
+  .home:has(.net-timed, .net-tight) .home-caption { opacity: 0; }       /* the year takes its place, or the list needs the room */
 }
+@media (min-width: 1240px) { .home:not(:has(.net-listing)) .home-caption span { display: inline; } }
 @media (max-width: 900px) {
   :root:has(.home) { --bar-height: 78px; }
   body:has(.home) .brand-mark { width: 54px; height: 54px; }
   body:has(.home) .brand small { letter-spacing: .02em; text-transform: none; line-height: 15px; }
   .home { padding-top: 8px; }
-  .home-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px 28px; margin-bottom: 6px; }
+  .home-top { margin-bottom: 6px; }
+}
+@media (max-width: 764px) {      /* the choices get a row of their own */
+  .home-choice { left: 0; right: 0; bottom: 64px; justify-content: space-between; }
+  .home-choice::after { display: none; } .home-choice > * + * { margin: 0; padding: 0; background: none; }
+  .home-choice > :first-child { margin-left: -11px; } .home-choice > :last-child { margin-right: -11px; }
 }
 @media (max-width: 720px) {
-  .home { padding-bottom: 14px; }
-  .home-top { flex-direction: column; align-items: stretch; }
-  .home-choice { margin-left: -11px; }
+  .home { padding-bottom: 14px; } .home-choice { bottom: 60px; }
   .home-caption h1 { font-size: 29px; } .home-caption p { margin-top: 3px; }
 }
 @media (max-width: 720px) and (max-height: 760px) {      /* small windows: the network needs the room more */
   :root:has(.home) { --bar-height: 70px; }
   body:has(.home) .brand-mark { width: 46px; height: 46px; }
-  .home { padding: 2px 0 10px; } .home-top { gap: 8px; }
+  .home { padding: 2px 0 10px; } .home-choice { bottom: 56px; }
 }
 @media (max-width: 720px) and (max-height: 650px) { .home-caption p { display: none; } }
 @media (max-width: 380px) { body:has(.home) .brand-mark { width: 44px; height: 44px; } }
+@media print {       /* the title, the chosen words and the network, one below the other */
+  .home { display: block; height: auto; min-height: 0; } .home::before, .home-choice::after { display: none; }
+  .home > .tv-network { margin-top: 4mm; } .home-caption, .home-choice { position: static; opacity: 1; }
+  .home-choice { justify-content: flex-start; gap: 20px; height: auto; margin-top: 2mm; } .home-choice > :first-child { margin-left: 0; }
+}
