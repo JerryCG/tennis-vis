@@ -1,4 +1,4 @@
-/* Home is a stage: the network in a pool of light, the name in one corner, what it shows in another, and the timeline with the controls below.
+/* Home is a stage: the network in a pool of light, the name in one corner, what it shows in another, and one quiet row below.
    Everything fits into the window; the foot of the page follows below. */
 main:has(.home) { padding-bottom: 0; }
 .home { position: relative; display: flex; flex-direction: column; height: calc(100svh - var(--bar-height)); min-height: 540px; padding-bottom: 18px; }
@@ -9,9 +9,15 @@ html[data-theme=day] .home::before { background: radial-gradient(ellipse 64% 60%
 .home-caption { transition: opacity .35s; }
 .home-caption h1 { font-size: 33px; }
 .home-caption p { margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
-.home-choice { display: flex; gap: 10px; }
-.home-choice .switch { flex-wrap: nowrap; }
-.home-choice .switch label { white-space: nowrap; }
+/* the choices are words with a thin gold line, like the menu */
+.home-choice { display: flex; align-items: center; transition: opacity .35s, visibility .35s; }
+.home-choice > * { display: flex; }
+.home-choice > * + * { margin-left: 16px; padding-left: 16px; background: linear-gradient(var(--edge), var(--edge)) 0 50% / 1px 18px no-repeat; }
+.home-choice .switch { flex-wrap: nowrap; gap: 0; padding: 0; border: 0; }
+.home-choice .switch label { position: relative; min-height: 42px; padding: 0 11px 1px; border-radius: 10px; color: var(--muted); white-space: nowrap; }
+.home-choice .switch label:hover, .home-choice .switch label:has(input:checked) { background: none; color: var(--ink); }
+.home-choice .switch label, .home-choice .switch label:has(input:checked) { font-weight: 500; }
+.home-choice .switch label:has(input:checked)::after { content: ""; position: absolute; left: 11px; right: 11px; bottom: 5px; height: 1px; background: var(--gold); }
 
 /* The name is the lockup of the bar. Here it stands large with its third line, on every other page small, and it grows and shrinks on the way. */
 #menu { transition: height .45s var(--ease), background-color .45s, border-color .45s; }
@@ -32,16 +38,11 @@ body:has(.home) #menu .brand small { height: 16px; contain: none; visibility: vi
   body:has(.home) .brand-own { font-size: 28px; line-height: 1.12; margin-bottom: 3px; }
   body:has(.home) #menu .brand small { margin-top: 5px; }
   .home > .tv-network { margin-top: -26px; }
-  .home-caption { position: absolute; z-index: 1; left: 0; bottom: 146px; width: 316px; pointer-events: none; }
-  .home-caption span { display: block; }
+  .home-caption { position: absolute; z-index: 1; left: 0; bottom: 86px; width: 330px; pointer-events: none; }
   .home:has(.net-dated, .net-tight) .home-caption { opacity: 0; }       /* the year takes its place, or the list needs the room */
-  .home-choice { position: absolute; z-index: 2; right: 0; top: 14px; }
-  .home .net-side { top: 96px; }       /* below the choices */
-}
-@media (min-width: 1320px) {      /* room for all in one row */
-  .home-choice { right: auto; left: 0; top: auto; bottom: 18px; }
-  .home .net-under { padding-left: 390px; }
-  .home .net-side { top: 34px; }
+  .home-choice { position: absolute; z-index: 2; right: 174px; bottom: 20px; }       /* in the row below the stage, before the way to the list */
+  .home .net-open { min-width: 174px; justify-content: flex-end; }
+  .home:has(.net-timed) .home-choice { opacity: 0; visibility: hidden; }
 }
 @media (max-width: 900px) {
   :root:has(.home) { --bar-height: 78px; }
@@ -53,13 +54,13 @@ body:has(.home) #menu .brand small { height: 16px; contain: none; visibility: vi
 @media (max-width: 720px) {
   .home { padding-bottom: 14px; }
   .home-top { flex-direction: column; align-items: stretch; }
+  .home-choice { margin-left: -11px; }
   .home-caption h1 { font-size: 29px; } .home-caption p { margin-top: 3px; }
-  .home-choice { gap: 8px; } .home-choice .switch label { padding-inline: 11px; }
 }
 @media (max-width: 720px) and (max-height: 760px) {      /* small windows: the network needs the room more */
   :root:has(.home) { --bar-height: 70px; }
   body:has(.home) .brand-mark { width: 46px; height: 46px; }
-  .home { padding: 2px 0 10px; } .home-top { gap: 8px; } .home-caption span { display: none; }
+  .home { padding: 2px 0 10px; } .home-top { gap: 8px; }
 }
 @media (max-width: 720px) and (max-height: 650px) { .home-caption p { display: none; } }
 @media (max-width: 380px) { body:has(.home) .brand-mark { width: 44px; height: 44px; } }

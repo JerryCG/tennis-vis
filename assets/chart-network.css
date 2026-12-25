@@ -1,12 +1,11 @@
-/* The Grand Slam network. Champions are bright gold and the greatest are red, as in the original chart; both need a deeper value by day.
+/* The Grand Slam network. Champions are bright gold and the greatest are red, as in the original chart; both need a deeper value by day. The lines are warm and faint.
    It has no card: --card is the light of the stage, which the drawing uses around discs and names. */
 :root { --net-side: var(--raised); }
 html[data-theme=day] { --net-side: var(--card); }
-.tv-network { --card: var(--stage); --net-dot: #ffd700; --net-rim: none; --net-great: #ff3b30; --net-on-dot: #14171a; --net-on-great: #14171a; --net-link: var(--ink); --net-link-alpha: .3; }
-html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; --net-on-great: #fff; --net-link-alpha: .24; }
+.tv-network { --card: var(--stage); --net-dot: #ffd700; --net-rim: none; --net-great: #ff3b30; --net-on-dot: #14171a; --net-on-great: #14171a; --net-link: #f3e4bd; --net-link-alpha: .45; }
+html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; --net-on-great: #fff; --net-link: #5a430f; --net-link-alpha: .46; }
 
 .tv-network:not(:empty) { display: flex; flex-direction: column; }
-.net-coin { box-shadow: inset 0 0 0 1.5px var(--net-rim, transparent); }
 .net-stage { position: relative; flex: 1 1 auto; min-height: 300px; border-radius: var(--radius); touch-action: pan-y; user-select: none; -webkit-user-select: none; opacity: 0; transition: opacity .35s; }
 .net-stage.begun { opacity: 1; }
 .net-stage.on { cursor: pointer; }
@@ -19,29 +18,41 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-logo img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .net-ao { --slam: var(--slam-ao); } .net-rg { --slam: var(--slam-rg); } .net-wc { --slam: var(--slam-wc); } .net-us { --slam: var(--slam-us); }      /* a ring in the colour of the legend, as in the network */
 .net-rg img { transform: scale(1.075); } .net-wc img { transform: scale(1.06); }      /* the white corners of these two files stay outside the circle */
-.net-year { position: absolute; left: 0; bottom: 14px; font: 850 104px/.8 var(--display); font-stretch: 118%; letter-spacing: -.04em; color: var(--ink); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .35s; pointer-events: none; }
+.net-year { position: absolute; left: 0; bottom: 22px; font: 600 104px/.7 var(--title); letter-spacing: -.01em; color: var(--ink); font-variant-numeric: lining-nums tabular-nums; opacity: 0; transition: opacity .35s; pointer-events: none; }
 .net-dated .net-year { opacity: 1; }
 .net-said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* ---- the desk under the stage ---- */
-.net-foot { flex: none; }
-.net-foot .tv-timeline { margin: 0; }
+/* ---- one row under the stage ----
+   At rest: play with a few words, and the way to the list. While the years play the same button stands in the same place, and the timeline takes the rest of the row. */
+.net-foot { flex: none; display: grid; align-items: center; margin-top: 10px; }
+.net-time, .net-under { grid-area: 1 / 1; min-width: 0; }
+.net-foot .tv-timeline { grid-template-columns: auto minmax(0, 1fr) auto auto; margin: 0; }
+.net-foot .tv-play { width: 46px; height: 46px; background: transparent; color: var(--gold); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gold) 60%, transparent); transition: transform .2s var(--ease), background-color .3s, color .3s, box-shadow .3s; }
+.net-foot .tv-play svg { width: 21px; height: 21px; }
+@media (hover: hover) { .net-foot .tv-play:hover, .net-foot:has(.net-words:hover) .tv-play { background: var(--veil); box-shadow: inset 0 0 0 1px var(--gold); } }
+.tv-network.net-timed .net-foot .tv-play { background: var(--gold); color: var(--on-gold); }
+.tv-network:not(.net-timed) .tv-play path.r { display: none; } .tv-network:not(.net-timed) .tv-play path.p { display: block; }       /* the years start from the beginning: no need to say so */
+.net-foot .tv-rail { height: 44px; }
 .net-foot .tv-speed > span { display: none; }
 .net-foot .tv-head::before { box-shadow: 0 0 18px 3px color-mix(in srgb, var(--gold) 40%, transparent); }
-.net-under { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; margin-top: 10px; }
-.net-key.tv-key { gap: 4px 18px; margin: 0; color: var(--muted); }
-.net-key.tv-key i { width: 11px; height: 11px; border-radius: 50%; }
-.net-open { flex: none; height: 42px; padding: 0 20px; border: 1px solid var(--edge); border-radius: 99px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; cursor: pointer; transition: background-color .2s, border-color .2s; }
-.net-open:hover { border-color: var(--gold); background: var(--veil); }
-.net-open[aria-expanded=true] { background: var(--picked); color: var(--accent); }
+.net-foot :is(.tv-rail, .tv-speed), .net-rest { transition: opacity .35s, visibility .35s; }
+.tv-network:not(.net-timed) :is(.tv-rail, .tv-speed, .net-rest), .net-timed .net-under { opacity: 0; visibility: hidden; }
+.net-under { display: flex; align-items: center; justify-content: space-between; min-height: 46px; padding-left: 46px; transition: opacity .35s, visibility .35s; }
+.net-time { z-index: 1; pointer-events: none; } .net-time .tv-timeline > * { pointer-events: auto; }
+.net-words, .net-open { display: flex; align-items: center; height: 44px; color: var(--ink); font-size: 16px; white-space: nowrap; cursor: pointer; transition: color .2s; }
+.net-words { padding: 0 12px 1px 14px; }
+.net-open { padding: 0; border: 0; background: none; }
+.net-open::after { content: ""; width: 7px; height: 7px; margin: 1px 3px 0 11px; border: solid var(--gold); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.net-words:hover, .net-open:hover, .net-open[aria-expanded=true] { color: var(--accent); }
+.net-rest, .net-shut { width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 27px; line-height: 1; cursor: pointer; }
+.net-rest:hover, .net-shut:hover { background: var(--veil); color: var(--ink); }
 
 /* ---- the champions, over the side of the stage ---- */
-.net-side { position: absolute; z-index: 5; right: 0; top: 34px; bottom: 126px; width: 348px; display: flex; flex-direction: column; border: 1px solid var(--rim); border-radius: var(--radius); background: color-mix(in srgb, var(--net-side) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--lift);
+.net-side { position: absolute; z-index: 5; right: 0; top: 34px; bottom: 66px; width: 348px; display: flex; flex-direction: column; border: 1px solid var(--rim); border-radius: var(--radius); background: color-mix(in srgb, var(--net-side) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--lift);
   visibility: hidden; opacity: 0; transform: translateX(26px); transition: opacity .3s, transform .4s var(--ease), visibility .3s; }
 .net-listing .net-side { visibility: visible; opacity: 1; transform: none; transition: opacity .3s, transform .4s var(--ease), visibility 0s; }
 .net-panel { flex: 1 1 auto; min-height: 0; padding: 20px 14px 40px 20px; mask-image: linear-gradient(#000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-.net-shut { position: absolute; z-index: 1; right: 12px; top: 12px; width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 27px; line-height: 1; cursor: pointer; }
-.net-shut:hover { background: var(--veil); color: var(--ink); }
+.net-shut { position: absolute; z-index: 1; right: 12px; top: 12px; }
 .net-panel h3 { font-size: 27px; font-weight: 600; margin: 0; line-height: 1.05; }
 .net-panel h3 a { display: block; margin: -5px 0; padding: 5px 0; color: var(--ink); }
 .net-sub { color: var(--muted); margin: 3px 0 12px; font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
@@ -82,12 +93,11 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
   .net-side { position: fixed; z-index: 45; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: min(56dvh, 520px); border-width: 1px 0 0; border-radius: 26px 26px 0 0; background: var(--net-side); box-shadow: var(--shade); transform: translateY(40px); }
   .net-panel { padding: 20px var(--side) 24px; }
   .net-way:not(:empty) { margin: 0 var(--side); }
-  .net-key.tv-key { display: grid; grid-template-columns: repeat(3, auto); }
 }
-@media (max-width: 600px) {     /* the stage reaches almost to the edges, the button is as wide as the page */
+@media (max-width: 600px) {     /* the stage reaches almost to the edges */
   .net-stage { margin-inline: calc(8px - var(--side)); min-height: 240px; }
-  .net-year { font-size: 46px; left: 8px; top: 2px; bottom: auto; }
-  .net-under { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 4px; }
-  .net-key.tv-key { justify-content: space-between; gap: 0 10px; font-size: 15px; } .net-key.tv-key span { gap: 6px; } .net-key.tv-key i { width: 10px; height: 10px; }
+  .net-year { font-size: 50px; left: 6px; top: 12px; bottom: auto; }
+  .net-foot { margin-top: 4px; }
+  .net-foot .tv-timeline { column-gap: 8px; } .net-foot .tv-rail { margin-inline: 10px 6px; }
 }
-@media print { .net-open, .net-shut, .net-back { display: none; } }
+@media print { .net-foot { visibility: hidden; } .net-shut, .net-back { display: none; } }

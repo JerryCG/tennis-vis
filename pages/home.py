@@ -16,12 +16,12 @@ def layout(tour=None, era=None, who=None, **_):
 
 @queries.cached(keep=4)
 def page(tour, era):
-    """The front page is a stage with one thing on it: the network. The timeline, the choices and the colours stand below it."""
+    """The front page is a stage with one thing on it: the network. One quiet row stands below it; the timeline comes when the years are played."""
     first = {t: queries.slam_titles(t, False)[0]["season"] for t in ui.TOUR_NAMES}
     urls = {t + e: feeds.url("network", tour=t, era=e) for t in ui.TOUR_NAMES for e in network.ERAS}
     return html.Div([
         html.Div([
-            html.Div([html.H1("Grand Slam Champions"), html.P(["Each stands between the Slams they won. ", html.Span("Bigger dots and thicker lines mean more titles.")])], className="home-caption"),
+            html.Div([html.H1("Grand Slam Champions"), html.P("Each stands between the Slams they won.")], className="home-caption"),
             html.Div([
                 ui.tour_switch("net-tour", tour),
                 html.Div(dcc.RadioItems(id="net-era", options=eras(first[tour]), value=era, inline=True, className="switch"), role="group", **{"aria-label": "Period"}),
