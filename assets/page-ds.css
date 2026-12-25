@@ -54,7 +54,7 @@
 .ds-pills input { position: absolute; opacity: 0; pointer-events: none; }
 
 @media (min-width: 761px) { .ds-gaps .cut .rest { display: table-row; } .ds-gaps .show-all { display: none; } }        /* the short lists are for phones */
-@media (max-width: 1000px) { .field.ds-least { flex: none; width: 268px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+@media (max-width: 1000px) { .field.ds-least { flex: none; width: 268px; min-height: 42px; } .ds-least > label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 1099px) {
   .ds-two { grid-template-columns: minmax(0, 1fr); gap: 22px; } .ds-gaps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 22px 32px; }
   .ds-factors { order: -1; } .ds-factors .fold-body { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr)); gap: 15px 32px; } .ds-factors .field + .field { margin: 0; } .ds-factors .field:last-child { grid-column: 1 / -1; }
