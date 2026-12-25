@@ -4,14 +4,14 @@ import json
 import os
 import re
 import sys
-from urllib.parse import unquote
+from urllib.parse import parse_qsl, unquote
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
 
 import pytest
 
 import app as site
-from tennisvis import queries
+from tennisvis import queries, ui
 
 DJOKOVIC, NADAL, SWIATEK = "M104925", "M104745", "W216347"
 
@@ -42,9 +42,9 @@ def titles(x):
 
 def test_two_players_in_order():
     found = build("h2h", a=DJOKOVIC, b=NADAL)
-    assert titles(found)[:4] == ["Every meeting", "By their last ratings", "Elo ratings over time", "Careers side by side"]
+    assert titles(found)[:4] == ["Every meeting", "Who would win, by their last ratings?", "Elo ratings over time", "Careers side by side"]
     assert {"#meetings", f"/stats?players={DJOKOVIC},{NADAL}", f"/records?player={DJOKOVIC}&opponent={NADAL}", f"/records?player={DJOKOVIC}&opponent={NADAL}&surface=Clay", f"/h2h?a={NADAL}&b={DJOKOVIC}", "/elo#lead", "/elo#how"} <= set(links(found))
-    assert "Olympics, July 2024" in words(found)
+    assert "Olympics, Jul 2024" in words(found)
     assert next(x for x in found._traverse() if getattr(x, "id", None) == "meetings")
 
 
@@ -57,12 +57,64 @@ def test_the_score_adds_up():
     assert re.search(r"31-29", " ".join(words(x) for x in rows if type(x).__name__ == "Td"))
 
 
+# Finished rivalries, as the tours count them. Laver and Rosewall met mostly as professionals, outside the old Grand Slams.
+KNOWN = {("M104925", "M104745"): (31, 29), ("M104925", "M103819"): (27, 23), ("M104745", "M103819"): (24, 16), ("M101948", "M101736"): (20, 14), ("M101414", "M101222"): (25, 10), ("M100437", "M100581"): (7, 7),
+         ("M100029", "M100016"): (93, 70), ("W200033", "W200748"): (19, 12), ("W200003", "W200079"): (12, 13), ("W200748", "W200001"): (10, 11), ("W200414", "W200293"): (9, 9), ("W200293", "W200259"): (43, 37)}
+
+
+def test_the_scores_everybody_knows():
+    found = queries.rivalries(tuple(KNOWN))
+    for two, score in KNOWN.items():
+        a, b = (queries.player(p)["name"] for p in two)
+        assert found[two] == score, (a, b, found[two])
+
+
+@pytest.mark.parametrize("a,b", [*KNOWN, ("M206173", "M207989"), ("W216347", "W214544")], ids=lambda p: p)
+def test_every_number_opens_its_matches(a, b):
+    """The score in the header, in the great rivalries and on the profiles is one number, and each link to Records Search opens exactly the matches behind it."""
+    f = queries.career(a)
+    real = f[(f.opp_id == b) & f.scored]
+    whole = (int(real.won.sum()), int((~real.won).sum()))
+    assert queries.rivalries(((a, b),))[a, b] == whole and not (real.status == "W/O").any() and not real.tier.isin(["E", "J"]).any()
+    body, checked = build("h2h", a=a, b=b), 0
+
+    def opened(href):
+        given = dict(parse_qsl(href.split("?")[1]))
+        g = queries.records(given["player"], given["opponent"], given.get("surface"), given.get("event"), given.get("round"), level=given.get("level", "tour"))
+        g = g[g.status != "W/O"]
+        return int(g.won.sum()), int((~g.won).sum())
+    for part in next(x for x in body._traverse() if getattr(x, "className", None) == "hh-cuts").children:
+        if getattr(part, "href", None):
+            assert re.findall(r"\d+", words(part)) == [str(n) for n in opened(part.href)], part.href
+            checked += 1
+    assert checked > 2 and opened(next(x for x in links(body) if x.startswith("/records?") and not re.search("surface|event|round", x))) == whole
+
+
+def test_meetings_that_do_not_count_say_so():
+    """Alcaraz won their first match, a Challenger in 2019. The list has it, the score has not."""
+    said = words(build("h2h", a="M206173", b="M207989"))
+    f = queries.career("M206173")
+    f = f[f.opp_id == "M207989"]
+    assert len(f) == f.scored.sum() + 1 and "Plus one Challenger match, won by Carlos Alcaraz." in said and said.count("Challenger, not counted") == 1 and f"{f.scored.sum()} meetings" in said
+    assert "Plus one walkover." in words(build("h2h", a=NADAL, b="M103819")) and "not counted" not in words(build("h2h", a="W214981", b="W214544")).split("Every meeting")[0]
+    assert "were below tour level." in words(build("h2h", a="W200003", b="W200079"))
+
+
 def test_only_active_players_play_today():
-    h2h, year = page("h2h"), page("h2h").dt.date.today().year
-    for last, title in ((year, "Who would win today?"), (year - 5, "By their last ratings")):
-        both = [{**queries.player(p), "last_season": last} for p in (DJOKOVIC, NADAL)]
+    """A player plays if there was a match in the year before the newest result. Kvitova and Halep stopped in 2025."""
+    h2h, newest = page("h2h"), queries.dt.date.fromisoformat(queries.live.newest("M"))
+    for days, title in ((300, "Who would win now?"), (400, "Who would win, by their last ratings?")):
+        both = [{**queries.player(p), "last_date": newest - queries.dt.timedelta(days=days)} for p in (DJOKOVIC, NADAL)]
         assert titles(h2h.chance(*both)) == [title]
+    assert not queries.playing(queries.player(NADAL)) and queries.playing(queries.player("M206173"))
     assert h2h.chance(queries.player("W225712"), queries.player("WL-anita-kanter"))      # enough rated matches, long ago
+
+
+def test_a_place_says_how_sure_it_is():
+    h2h = page("h2h")
+    one = {**queries.player("M206173"), "rank_now": 2, "rank_kind": "official"}
+    assert h2h.standing(one) == "No. 2 on 8 Jun 2026" and h2h.standing({**one, "rank_kind": "estimated"}).endswith("(estimated)") and h2h.standing({**one, "rank_now": None}).startswith("2018 to ")
+    assert "our lists begin in 1987" in words(build("h2h", a="W200293", b="W200259")) and "the lists began" not in words(build("h2h", a="W200293", b="W200259"))
 
 
 def test_no_names_yet():
@@ -92,6 +144,14 @@ def test_ten_rows_then_twenty():
     for shown in (10, 20):
         now, best = (json.loads(x)["rows"] for x in elo.lists("W", "Clay", shown)[:2])
         assert len(now) == len(best) == shown and [r["value"] for r in best] == sorted((r["value"] for r in best), reverse=True)
+
+
+def test_elo_names_the_surface_and_the_newest_result():
+    for tour in "MW":
+        note, best, now, ever = page("elo").lists(tour, "Clay", 10)[4:]
+        assert (now, ever) == ("Strongest now on clay", "Highest ratings ever on clay") and best.endswith(".")
+        assert f"Results through {ui.day(queries.live.newest(tour))}." in words(note)
+    assert page("elo").lists("M", "All", 10)[6] == "Strongest now"
 
 
 def test_elo_reads_its_address():

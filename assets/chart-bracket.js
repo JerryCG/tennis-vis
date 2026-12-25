@@ -44,7 +44,7 @@
         const score = TV.el('span', 'tn-score');
         sets.forEach(x => score.append(TV.el('span', x[me] > x[1 - me] ? 'win' : '', x[me])));
         const why = !won && { RET: 'ret.', 'W/O': 'walkover', DEF: 'default' }[m.status]; if (why) s.append(TV.el('span', 'tn-why', why));
-        const tick = TV.el('span', 'tn-tick'); tick.setAttribute('role', 'img'); if (won) tick.setAttribute('aria-label', 'won');
+        const tick = TV.el('span', 'tn-tick'); if (won) { tick.setAttribute('role', 'img'); tick.setAttribute('aria-label', 'won'); } else tick.setAttribute('aria-hidden', 'true');
         s.append(score, tick); d.append(s);
         return { s, name, who, sets: sets.length, used: 17 + 28 + 8 + 16 + (who.mark ? 10 + 8 * String(who.mark).length : 0) + (why ? 12 + 7 * why.length : 0) };
       });

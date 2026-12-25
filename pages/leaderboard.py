@@ -157,13 +157,13 @@ def week_bars(tour, years, more):
     if any(r["guess"] for r in rows):
         more |= {"parts": {"official": ("Official lists", 4), "guess": ("Estimated", 4)},
                  "text": lambda r: f"{r['official']} + {r['guess']}" if r["official"] and r["guess"] else f"{r['guess']} est." if r["guess"] else str(r["official"])}
-    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([["estimated weeks since June 2026", r["guess"]]] if r["guess"] else [])], **more)
+    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([["estimated weeks since Jun 2026", r["guess"]]] if r["guess"] else [])], **more)
 
 
 def stat_bars(kind, tour, years, surface, level, least, n, more):
     fmt, base = queries.BOARDS[kind][2:]
     rows, m = leaders(kind, tour, years, surface, level, least)
-    share, record = fmt.endswith("%"), "won and lost in these matches" if kind in ("hold", "break") else "won and lost in all matches"
+    share, record = fmt.endswith("%"), "won-lost in these matches" if kind in ("hold", "break") else "won-lost in all matches"
     data = moving.bars(rows[:n] if base else rows, digits=1 if share else 0, unit="%" if share else "", top=100 if kind in SHARES else None,
                        note=(lambda r: ui.record(r["wins"], r["losses"])) if kind == "win_pct" else None,
                        tip=lambda r: [[record, ui.record(r["wins"], r["losses"])], ["of them won", ui.pct(100 * r["wins"] / max(1, r["wins"] + r["losses"]))]], **more)
@@ -182,7 +182,8 @@ def period(first, last, known):
     return f"since {first}" if last == now and first < now else str(first) if first == last else f"{max(first, known)} to {last}"
 
 
-def notes(kind, tour, years, surface, level):
+def notes(kind, tour, years, surface, level, guessed=False):
+    """What one should know about these numbers. guessed: some of the weeks shown are from estimated lists."""
     first, last = years
     out, men = [], tour == "M"
     if kind == "slams":
@@ -199,15 +200,17 @@ def notes(kind, tour, years, surface, level):
         out.append("The 500 and 250 levels exist since 2009.")
     if kind == "weeks":
         out.append("A list counts until the next one, and the 2020 freeze is left out.")
-        out.append(("The last official list is from 8 June 2026. " + ("Striped weeks after it are estimated." if last >= 2026 else "")).strip() if men
-                   else "Our lists run from January 1987 to 8 June 2026, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
+        out.append("The last official list is from 8 Jun 2026." + (" Striped weeks after it are estimated." if guessed else "") if men
+                   else "Our lists run from Jan 1987 to 8 Jun 2026, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
     elif kind == "top10":
-        out.append("Needs ranking lists, which start in 1973 for men and 1987 for women." + ("" if men or last < 2026 else " The women’s ranks we have end in June 2026."))
+        out.append("Needs ranking lists, which began in 1973." if men else f"Needs ranking lists, and ours for women begin in 1987{' and end on 8 Jun 2026' if last >= 2026 else ''}.")
     elif kind in STARTS and kind not in TITLES:
         out.append(f"These numbers start in {STARTS[kind]['M']} for men and {STARTS[kind]['W']} for women, so earlier players are missing or incomplete."
                    + ("" if men or "ace" not in kind or first >= 2016 else " Many women’s matches before 2016 have none."))
+        if kind == "hours":
+            out.append(f"About one match in ten has no recorded time{', in 2015 more than half' if last >= 2015 else ''}, so the true totals are higher." if men and first <= 2015 else "A few matches have no recorded time, so the true totals are a little higher.")
     elif open_era(years):
-        out.append("The Open Era began on 22 April 1968.")
+        out.append("The Open Era began on 22 Apr 1968.")
     elif first < 1968:
         out.append("Before 1968 the Grand Slams were for amateurs only." if kind == "slams" else "Results before 1968 are not complete." if kind not in (*TITLES, "big") and level not in ("1000", "Finals", "Olympics", "500", "250") else "")
         if not men and first < 1915 and kind in ("slams", "big", "titles", "finals", "wins", "win_pct"):
@@ -240,5 +243,5 @@ def board(kind, tour, years, surface, level, least, n):
     after = [dcc.Link("Compare the first five" if len(top) == 5 else "Compare them", href="/stats?players=" + ",".join(top))] if len(top) > 1 else []
     after += [dcc.Link("Their careers, year by year", href=ui.url("/dynamics", tour=tour, players=",".join(top)) + "#careers")] if len(top) > 1 else []
     after.append(dcc.Link("Every tournament and its champions", href=ui.url("/tournaments", tour=tour)))
-    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, surface, level), ui.onward(*after),
+    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, surface, level, kind == "weeks" and any(r["guess"] for r in rows)), ui.onward(*after),
             kind == "weeks", kind in FIXED, rate is None, bool(rows), near[1], near[0])

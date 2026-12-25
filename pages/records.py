@@ -7,6 +7,7 @@ from tennisvis import metrics, queries, ui
 
 dash.register_page(__name__, name="Records Search", title="Records Search: any match of any player | TennisVis")
 PAGE = 50
+SHORT = 20      # so many of them on a phone at first
 START = "M104925"
 ROUNDS = {"F": "Final", "SF": "Semifinal", "QF": "Quarterfinal", "R16": "Round of 16", "R32": "Round of 32", "R64": "Round of 64", "R128": "Round of 128", "RR": "Round robin", "BR": "Third place"}
 SURFACES = ["Hard", "Clay", "Grass", "Carpet"]
@@ -14,7 +15,7 @@ EVENTS = {**queries.EVENT_GROUPS, **{s: s for s in queries.SLAMS}}
 OPPONENTS = [(k, {"Big2": "Big 2 (Djokovic, Nadal)", "Big3": "Big 3 (with Federer)", "Big4": "Big 4 (with Murray)"}[k]) for k in queries.GROUPS] + [(k, f"Top {n} opponents") for k, n in queries.TOPS.items()]
 RESULTS = {"Win": "Won", "Lose": "Lost", "Tie-break Win": "Won a deciding tie-break", "Tie-break Lose": "Lost a deciding tie-break"}
 STREAKS = {"Longest Wins": "Winning", "Longest Losses": "Losing"}
-LEVELS = {"tour": "Tour level", "all": "All, with ITF and qualifying"}
+LEVELS = {"tour": "Tour level", "pro": "All professional levels", "all": "All, with exhibitions"}
 COLUMNS = {"lite": "Results", "all": "Statistics"}
 LITE = {"day": "Date", "event": "Tournament", "surface": "Surface", "round": "Round", "rank": "Own rank", "wl": "", "opp": "Opponent", "opp_rank": "Rank", "score": "Score", "time": "Time"}
 FULL = {k: v for k, v in LITE.items() if k not in ("rank", "opp_rank", "time")} | {k: v[1] for k, v in metrics.RATES.items()}
@@ -42,7 +43,7 @@ def form(player, opponent, surface, event, round_, result, streak, start, end, l
         ui.field("Surface", ui.choice("rec-surface", SURFACES, surface, "All surfaces"), "mid"),
         ui.field("Round", ui.choice("rec-round", ROUNDS, round_, "All rounds", maxHeight=400), "mid"),
         html.Button("More filters", className="plain rec-more", type="button", **{"aria-expanded": "false", "aria-controls": "rec-form"}),
-        ui.field("Result", ui.choice("rec-result", RESULTS, result, "All results"), "rest"),
+        ui.field("Result", ui.choice("rec-result", RESULTS, result, "All results", disabled=bool(streak)), "rest"),
         ui.field("Longest streak", ui.choice("rec-streak", STREAKS, streak, "None"), "rest"),
         ui.field("Level", ui.choice("rec-level", LEVELS, level, clearable=False), "rest rec-level"),
         ui.field("Dates", dcc.DatePickerRange(id="rec-dates", start_date=start, end_date=end, clearable=True, display_format="D MMM YYYY", start_date_placeholder_text="From", end_date_placeholder_text="To"), "rest rec-dates"),
@@ -55,7 +56,7 @@ def chips(player, opponent, surface, event, round_, result, streak, start, end, 
         return [html.Span("Try"), *[html.Button(label, id={"type": "rec-example", "i": i}, className="rec-example", type="button") for i, (label, _) in enumerate(EXAMPLES)]]
     year = whole_year(start, end)
     said = [("event", EVENTS.get(event, event), "mid"), ("surface", surface, "mid"), ("round", ROUNDS.get(round_), "mid"), ("result", RESULTS.get(result), ""), ("streak", f"{STREAKS[streak]} streak" if streak in STREAKS else None, ""),
-            ("dates", str(year) if year else f"{ui.day(start) or 'Start'} to {ui.day(end) or 'today'}" if start or end else None, ""), ("level", "All levels" if level == "all" else None, "")]
+            ("dates", str(year) if year else f"{ui.day(start) or 'Start'} to {ui.day(end) or 'today'}" if start or end else None, ""), ("level", {"pro": "All professional levels", "all": "All levels"}.get(level), "")]
     return [*[html.Button([text, html.Span("×")], id={"type": "rec-clear", "name": name}, className=f"rec-chip {size}".strip(), type="button", **{"aria-label": f"Remove the filter {text}"}) for name, text, size in said if text],
             html.Button("Reset filters", id={"type": "rec-clear", "name": "all"}, className="rec-example", type="button")]
 
@@ -70,8 +71,9 @@ def valid(day):
 def layout(player=None, opponent=None, event=None, surface=None, round=None, result=None, start=None, end=None, level="tour", streak=None, page=None, columns=None, **_):
     player = player if queries.player(player) else START
     opponent = opponent if opponent in queries.GROUPS or opponent in queries.TOPS or queries.player(opponent) else None
-    chosen = (player, opponent, surface if surface in SURFACES else None, event, round if round in ROUNDS else None, result if result in RESULTS else None,
-              streak if streak in STREAKS else None, valid(start), valid(end), level if level in LEVELS else "tour")
+    streak = streak if streak in STREAKS else None
+    chosen = (player, opponent, surface if surface in SURFACES else None, event, round if round in ROUNDS else None, result if result in RESULTS and not streak else None,
+              streak, valid(start), valid(end), level if level in LEVELS else "tour")
     return html.Div([
         ui.heading("Records Search", ["Every match of one player, filtered any way you like. For who has the most, see the ", dcc.Link("Leaderboard", href=ui.url("/leaderboard", tour=player[0]), id="rec-most"), "."], "/records"),
         html.Div([html.Div(form(*chosen), id="rec-form", className="rec-form", role="group", **{"aria-label": "Filters", "data-open": "false"}), html.Div(chips(*chosen), id="rec-set", className="rec-set")]),
@@ -149,10 +151,10 @@ def whole_year(start, end):
 
 
 def about(pid, opponent, surface, event, round_, streak, start, end, level):
-    """The filters in words, with links on the opponent and the tournament."""
-    parts = []
+    """The filters in words, with links on the opponent and the tournament. The level is named if it is not the usual one, or if these two also met elsewhere:
+    their Head to Head can then have another score."""
+    parts, known = [], queries.player(opponent)
     if opponent:
-        known = queries.player(opponent)
         parts += [" against ", ui.player_link(opponent, known["name"]) if known else {"Big2": "Djokovic and Nadal", "Big3": "the Big 3", "Big4": "the Big 4"}.get(opponent) or f"the Top {queries.TOPS[opponent]}"]
     if round_:
         parts.append(" " + ({"F": "in finals", "SF": "in semifinals", "QF": "in quarterfinals", "RR": "in round robin", "BR": "for third place"}.get(round_) or f"in the {ROUNDS.get(round_, round_).lower()}"))
@@ -167,7 +169,9 @@ def about(pid, opponent, surface, event, round_, streak, start, end, level):
     elif start or end:
         one = event and start and end and str(start)[:4] == str(end)[:4] and (ui.as_date(end) - ui.as_date(start)).days < 21       # one tournament
         parts.append(" " + (f"in {str(start)[:4]}" if one else f"at the event of {ui.day(start)}" if start and str(start)[:10] == str(end)[:10] else f"from {ui.day(start)} to {ui.day(end)}" if start and end else f"since {ui.day(start)}" if start else f"until {ui.day(end)}"))
-    return parts + ([", all levels"] if level == "all" else [])
+    met = queries.records(pid, opponent, level="all") if known and level == "tour" else None
+    lower = met is not None and not met[met.status != "W/O"].tier.isin(queries.TOUR).all()
+    return parts + ([{"tour": ", at tour level", "pro": ", at all professional levels", "all": ", at all levels"}[level]] if level != "tour" or lower else [])
 
 
 def sentence(won, lost, pid, opponent, surface, event, round_, result, streak, *rest):
@@ -194,16 +198,18 @@ def by_year(f, year=None):
     won, lost = ({int(y): int(n) for y, n in count[k].items()} if k in count else {} for k in (True, False))
     up, down, years = max(won.values(), default=0), max(lost.values(), default=0), range(first, last + 1)
 
-    def step(room):
-        return next(s for s in (1, 2, 5, 10) if len(years) / s <= room)
-    wide, narrow = step(20), step(8)
+    def named(y, room):
+        """Is there a place for this year below its column, if `room` names fit? The chosen one always has its name, and those too near to it have none."""
+        step = next(s for s in (1, 2, 5, 10) if len(years) / s <= room)
+        return y == year or (y - first) % step == 0 and (not year or abs(y - year) * room >= len(years))
+
     out = []
     for y in years:
         w, x = won.get(y, 0), lost.get(y, 0)
         out.append(html.Button([html.Span([html.B(w or ""), html.I(style={"--n": w})], className="up"), html.Span([html.I(style={"--n": x}), html.B(x or "")], className="down"),
-                                html.Span(y, className="year" + ("" if (y - first) % wide == 0 or y == year else " off") + ("" if (y - first) % narrow == 0 or y == year else " tight"))],
+                                html.Span(y, className="year" + ("" if named(y, 16) else " off") + ("" if named(y, 8) else " tight"))],
                                className="rec-year", disabled=not w + x, type="button", **{"data-year": y, "data-won": w, "data-lost": x, "aria-pressed": str(y == year).lower(), "aria-label": f"{y}: {w} won, {x} lost. Only this year"}))
-    return html.Div([html.Div(f"Won and lost by year. Choose {year} again to see all years." if year else "Won and lost by year. Choose a year to see only its matches.", className="rec-caption"),
+    return html.Div([html.Div(f"Won-lost by year. Choose {year} again to see all years." if year else "Won-lost by year. Choose a year to see only its matches.", className="rec-caption"),
                      html.Div(out, className="rec-years" + (" many" if len(years) > 26 else "") + (" chosen" if year else ""), style={"--up": up, "--down": down})], className="rec-chart")
 
 
@@ -246,12 +252,13 @@ def table(part, columns):
     heads = FULL if columns == "all" else LITE
     head = [html.Th(html.Abbr(h, title=metrics.RATES[k][0]) if k in metrics.RATES else h, className="num" if k in NUMBERS else None, scope="col") for k, h in heads.items()]
     rows = []
-    for r in part.to_dict("records"):
+    for i, r in enumerate(part.to_dict("records")):
         cells = {"day": ui.day(r["played"]) or f"from {ui.day(r['start'])}", "surface": r["surface"], "round": r["round"], "score": r["score"], "time": clock(r["minutes"]), "rank": show(r["rank"], ""), "opp_rank": show(r["opp_rank"], ""),
                  "event": dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"],
                  "wl": html.Span("Won" if r["won"] else "Lost", className="rec-wl w" if r["won"] else "rec-wl l"), "opp": [ui.flag(r["opp_ioc"]), ui.player_link(r["opp_id"], r["opp_name"])]} | {k: show(r.get(k), k) for k in metrics.RATES}
-        rows.append(html.Tr([html.Td(cells[k], className=f"c-{k}" + (" num" if k in NUMBERS else ""), **({"data-label": WORDS[k]} if k in WORDS else {})) for k in heads]))
-    return html.Div(html.Table([html.Thead(html.Tr(head)), html.Tbody(rows)], className="data"), className="scroll " + ("rec-full" if columns == "all" else "rec-lite"), tabIndex=0 if columns == "all" else None)
+        rows.append(html.Tr([html.Td(cells[k], className=f"c-{k}" + (" num" if k in NUMBERS else ""), **({"data-label": WORDS[k]} if k in WORDS else {})) for k in heads], className="rest" if i >= SHORT and len(part) > SHORT + 2 else None))
+    box = html.Div(html.Table([html.Thead(html.Tr(head)), html.Tbody(rows)], className="data"), className="scroll cut " + ("rec-full" if columns == "all" else "rec-lite"), tabIndex=0 if columns == "all" else None)
+    return html.Div([box, html.Button(f"Show {len(part) - SHORT} more", className="plain show-all rec-rest", type="button", **{"aria-expanded": "false"})]) if len(part) > SHORT + 2 else box
 
 
 def pager(at, page, pages):
@@ -305,5 +312,6 @@ clientside_callback("""(...given) => {
     TV.note('/records?' + q, given[0] && given[0] !== before);
     return dash_clientside.no_update;
 }""".replace("START", f"'{START}'"), Output("rec-url", "data"), *WATCHED, Input("rec-columns", "value"), Input("rec-page", "data"), prevent_initial_call=True)
+clientside_callback("streak => [!!streak, streak ? null : dash_clientside.no_update]", Output("rec-result", "disabled"), Output("rec-result", "value", allow_duplicate=True), Input("rec-streak", "value"), prevent_initial_call=True)      # a streak is a run among all results
 clientside_callback("pid => '/leaderboard?tour=' + (pid || 'M')[0]", Output("rec-most", "href"), Input(ui.pick("rec"), "value"))
 clientside_callback("() => { TV.recordsTurned(); return dash_clientside.no_update; }", Output("rec-url", "data", allow_duplicate=True), Input("rec-table", "children"), prevent_initial_call=True)      # assets/page-records.js

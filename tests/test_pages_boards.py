@@ -96,8 +96,20 @@ def test_weeks_at_the_top_of_some_years(tour):
 def test_leaderboard_says_what_it_shows():
     assert board("wins", "W", (2000, 2010), "Clay", "GS")["about"] == "Women, at Grand Slams, on clay, 2000 to 2010"
     assert board("win_pct", years=(1968, NOW))["about"] == "Men, Open Era, at least 300 matches"
-    assert "22 April 1968" in board("wins", years=(1968, NOW))["notes"]
-    assert "8 June 2026" in board("weeks")["notes"] and "1987" in board("weeks", "W")["notes"]
+    assert "22 Apr 1968" in board("wins", years=(1968, NOW))["notes"]
+    assert "8 Jun 2026" in board("weeks")["notes"] and "1987" in board("weeks", "W")["notes"]
+
+
+def test_the_notes_are_true():
+    """Striped weeks are explained only if there are some, our women's lists are not the first ones, and missing times are not kept quiet."""
+    for years in (ALL, (2000, 2010), (2026, NOW)):
+        shown = board("weeks", years=years)
+        assert ("Striped" in shown["notes"]) == any(r["parts"][1] for r in shown["rows"] if r.get("parts"))
+    assert "Striped" not in board("weeks", years=(2000, 2010))["notes"] + board("weeks", "W")["notes"]
+    assert "ours for women begin in 1987" in board("top10", "W")["notes"] and "began in 1973" in board("top10")["notes"]
+    known = queries.db.rows("select avg(coalesce(minutes>0, false)::int) share from apps where player_id like 'M%' and status<>'W/O' and tier in ('G','F','M','O','500','250','T','D') and season between 1991 and 2025 and won")[0]["share"]
+    assert .85 < known < .93 and "one match in ten has no recorded time, in 2015 more than half" in board("hours")["notes"]
+    assert "a little higher" in board("hours", years=(2018, 2025))["notes"]
 
 
 def test_an_empty_board_offers_a_way_out():
@@ -136,10 +148,19 @@ def test_a_final_leads_to_its_players():
 
 
 def test_meetings_agree_with_head_to_head():
-    for a, b in (("M104745", "M103819"), ("W200033", "W200748"), ("M100437", "M100284")):
-        f = queries.career(a)
-        met = f[(f.opp_id == b) & (f.status != "W/O")]
-        assert queries.meetings(a, b) == {"won": int(met.won.sum()), "lost": int((~met.won).sum())}
+    """The tile under a champion: the score of these two as Head to Head has it, and how many matches that are."""
+    for season, name, tour, score, said in ((2008, "Wimbledon", "M", "24-16", "All 40 meetings"), (2010, "Roland Garros", "W", None, None), (2013, "Wimbledon", "W", None, None)):
+        body = tournament(tour, name, str(season))
+        one = next(r for r in queries.editions(tour, name) if r["season"] == season)
+        won, lost = queries.rivalries(((one["champion_id"], one["finalist_id"]),))[one["champion_id"], one["finalist_id"]]
+        text, n = " ".join(texts(body)), won + lost
+        assert f"{won}-{lost}" in text and (f"All {n} meetings" if n > 2 else "Both meetings" if n == 2 else "Their only meeting") in text and "All 2 meetings" not in text
+        assert not score or (f"{won}-{lost}", f"All {n} meetings") == (score, said)
+
+
+def test_scores_break_between_sets():
+    whole = page("tournaments").sets("6-7(4) 6-4 6-4 6-3")
+    assert " ".join(texts(whole)).split() == ["6-7(4)", "6-4", "6-4", "6-3"] and [p.className for p in parts(whole)] == ["tn-set"] * 4 and page("tournaments").sets(None) == []
 
 
 def test_other_tour_keeps_the_event():

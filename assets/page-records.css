@@ -12,6 +12,8 @@
 /* what is set, or some searches to try */
 .rec-set { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 40px; margin-top: 10px; padding-left: 2px; }
 .rec-set > span { margin-right: 12px; font-size: 14px; letter-spacing: .14em; text-transform: uppercase; color: var(--gold); }
+.rec-set > span ~ .rec-example { min-height: 40px; margin: 0; padding: 5px 15px 6px; border: 1px solid var(--rim); border-radius: 99px; color: var(--ink); transition: background-color .2s, border-color .2s; }       /* as on DSTennis */
+.rec-set > span ~ .rec-example:hover { background: var(--veil); border-color: var(--gold); text-decoration: none; }
 .rec-example, .rec-quiet { min-height: 40px; padding: 4px 0; border: 0; background: none; color: var(--link); font-size: 16px; line-height: 1.3; white-space: nowrap; cursor: pointer; }
 .rec-example { margin-right: 18px; }
 .rec-example:hover, .rec-quiet:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
@@ -43,9 +45,9 @@
 /* won up, lost down, one column a year */
 .rec-chart { container-type: inline-size; }
 .rec-caption { font-size: 15px; margin-bottom: 6px; }
-.rec-years { --unit: calc(154px / (var(--up) + var(--down))); display: flex; }
+.rec-years { --unit: calc(154px / (var(--up) + var(--down))); display: flex; touch-action: pan-y; }
 .rec-year { flex: 1 1 0; min-width: 0; max-width: 96px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--ink); cursor: pointer; }
-.rec-year:hover:not(:disabled) { background: var(--raised); }
+.rec-year:is(:hover, .held):not(:disabled) { background: var(--raised); }
 .rec-year:disabled { cursor: default; }
 .rec-years.chosen .rec-year:not([aria-pressed=true]) { opacity: .42; }
 .rec-years.chosen .rec-year:is(:hover, :focus-visible):not(:disabled) { opacity: 1; }
@@ -82,7 +84,20 @@
   .rec-full .c-opp, .rec-full th:nth-child(6) { position: sticky; left: 0; background: var(--card); }
   .rec-full th:nth-child(6) { z-index: 2; }
 }
-@media (min-width: 1101px) { .scroll.rec-lite { overflow: visible; } .rec-lite table.data th { top: var(--bar-height); } }
+@media (min-width: 761px) { .rec-list .cut .rest { display: table-row; } .rec-list .rec-rest { display: none; } }       /* only phones begin with fewer */
+@media (min-width: 1200px) { .scroll.rec-lite { overflow: visible; } .rec-lite table.data th { top: var(--bar-height); } }
+/* no room for ten columns: two lines for each match, and the score stays beside the name */
+@media (min-width: 761px) and (max-width: 1199px) {
+  .rec-lite thead, .rec-lite td:is(.c-rank, .c-opp_rank, .c-time) { display: none; }
+  .rec-lite :is(table, tbody) { display: block; }
+  .rec-list .scroll.rec-lite tr { display: grid; grid-template-columns: 66px max-content max-content 1fr minmax(0, 260px) 118px; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+  .rec-lite tr:last-child { border-bottom: 0; }
+  .rec-list .rec-lite table.data td { padding: 0; border: 0; }
+  .rec-lite .c-wl { grid-area: 1 / 1; } .rec-lite .c-opp { grid-area: 1 / 2 / 2 / 5; font-weight: 600; } .rec-lite .c-score { grid-area: 1 / 5; } .rec-lite .c-day { grid-area: 1 / 6; text-align: right; }
+  .rec-lite .c-event { grid-area: 2 / 2; } .rec-lite .c-round { grid-area: 2 / 3; } .rec-lite .c-surface { grid-area: 2 / 4; }
+  .rec-lite :is(.c-event, .c-round, .c-surface, .c-day) { font-size: 15px; } .rec-lite .c-event a { color: var(--muted); }
+  .rec-lite :is(.c-round, .c-surface):not(:empty)::before { content: ",\00a0"; }
+}
 @media (max-width: 1240px) {
   .rec-set:has(> span) { flex-wrap: nowrap; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 34px), transparent); }
   .rec-form { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
@@ -136,4 +151,4 @@
   .rec-full td[data-label]::before { content: attr(data-label); margin-right: auto; color: var(--muted); }
   .rec-full td[data-label]:not(.c-dominance)::after { content: "%"; }
 }
-@media print { .rec-form, .rec-set, .rec-tools, #rec-foot { display: none; } }
+@media print { .rec-form, .rec-set, .rec-tools, #rec-foot { display: none; } .rec-list .cut .rest { display: flex; } .rec-list tr { break-inside: avoid; } }

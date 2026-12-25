@@ -20,7 +20,7 @@ def usual(tour):
 
 
 def board(title, id):
-    return ui.card(html.H2(title), html.P(id=f"{id}-note", className="note top"), ui.live("bars", id=id, height=ROWS * STEP, label=title),
+    return ui.card(html.H2(title, id=f"{id}-title"), html.P(id=f"{id}-note", className="note top"), ui.live("bars", id=id, height=ROWS * STEP, label=title),
                    html.Div([html.Button(id={"type": "elo-more", "board": id}, className="plain", type="button"), html.Div(id=f"{id}-table")], className="elo-foot"))
 
 
@@ -36,7 +36,7 @@ def layout(tour=None, surface=None, show=None, players=None, by=None, **_):
         html.Div(ui.field("Surface", dcc.RadioItems(id="elo-surface", options=list(SURFACES), value=surface if surface in SURFACES else "All", inline=True, className="switch"), "auto"), className="elo-surface"),
         html.Div([board("Strongest now", "elo-now"), board("Highest ratings ever", "elo-peaks")], className="grid elo-boards"),
         html.Div([
-            ui.card(html.H2("What a lead is worth"), html.P("The chance to win a best-of-three match, scaled to fit results since 2015", className="note top"),
+            ui.card(html.H2("What a lead is worth"), html.P("The chance to win a best-of-three match, scaled to fit results since 2015.", className="note top"),
                     ui.live("bars", id="elo-chance", height=252, label="Chance to win by lead in rating points"),
                     html.P(dcc.Link("Who would win? Compare two players", href="/h2h"), className="note"), id="lead"),
             html.Section([html.H2("How it works"),
@@ -47,7 +47,7 @@ def layout(tour=None, surface=None, show=None, players=None, by=None, **_):
                                                                                  "A player appears on a board after 20 matches, and as one of the strongest now with five or more in the past year.")], className="table-view")],
                          className="card elo-how", id="how"),
         ], className="grid"),
-        html.Section([html.Div([html.H2("Ratings over a career"), html.Span("The overall rating after each tournament", className="note"),
+        html.Section([html.Div([html.H2("Ratings over a career"), html.Span("The overall rating after each tournament.", className="note"),
                                 dcc.RadioItems(id="elo-by", options=[{"label": "By date", "value": "date"}, {"label": "By age", "value": "age"}], value="age" if by == "age" else "date", inline=True, className="switch")], className="elo-head"),
                       ui.field("Players, up to eight", html.Div(ui.player_picker("elo", chosen or list(usual(tour)), multi=True, tour=tour), id="elo-pick")),
                       ui.graph("elo-lines", style={"height": f"{TALL}px"})], className="card elo-career", id="careers"),
@@ -63,7 +63,7 @@ clientside_callback(        # one button under each board, and both boards follo
         if (rows > {ROWS} && top.getBoundingClientRect().top < 0) top.scrollIntoView();
         return rows > {ROWS} ? {ROWS} : {2 * ROWS};
     }}""", Output("elo-rows", "data"), Input(MORE, "n_clicks"), State("elo-rows", "data"), prevent_initial_call=True)
-clientside_callback(f"(rows, ids) => [ids.map(() => rows > {ROWS} ? 'Show {ROWS}' : 'Show {2 * ROWS}'), ids.map(() => String(rows > {ROWS}))]",
+clientside_callback(f"(rows, ids) => [ids.map(() => rows > {ROWS} ? 'Show fewer' : 'Show {2 * ROWS} players'), ids.map(() => String(rows > {ROWS}))]",
                     Output(MORE, "children"), Output(MORE, "aria-expanded"), Input("elo-rows", "data"), State(MORE, "id"))
 clientside_callback(        # the address keeps the choices, so a link or the back button brings them back, and the links at the foot take them along
     f"""(tour, surface, rows, chosen, by, usual) => {{
@@ -84,6 +84,7 @@ def rank(r, guessed):
 
 
 @callback(Output("elo-now", "data-json"), Output("elo-peaks", "data-json"), Output("elo-now-table", "children"), Output("elo-peaks-table", "children"), Output("elo-now-note", "children"), Output("elo-peaks-note", "children"),
+          Output("elo-now-title", "children"), Output("elo-peaks-title", "children"),
           Input("elo-tour", "value"), Input("elo-surface", "value"), Input("elo-rows", "data"))
 @queries.cached(keep=40)
 def lists(tour, surface, shown=ROWS):
@@ -102,8 +103,8 @@ def lists(tour, surface, shown=ROWS):
     return (ui.pack(strong), ui.pack(peaks),
             table([(r, {"a": ui.age(r["dob"]), "e": f"{r['rating']:.0f}", "b": f"{r['peak']:.0f}" if r["peak"] else "", "k": rank(r, guessed)}) for r in now], {"a": "Age", "e": "Elo", "b": "Best", "k": "Ranking"}),
             table([(r, {"a": ui.age(r["dob"], r["peak_date"]), "b": f"{r['peak']:.0f}", "d": f"{r['peak_date']:%b %Y}"}) for r in best], {"a": "Age then", "b": "Best", "d": "Reached"}),
-            [f"Results through {ui.day(through['tour'])}.", html.Span(f" Beside each bar the world ranking{' (estimated)' if guessed else f' of {official}'}.", className="elo-beside")],
-            f"The best of each player{where}, and when. Bars start at {NEW}, the rating of a new player.")
+            [f"Results through {ui.day(live.newest(tour))}.", html.Span(f" Beside each bar the world ranking{' (estimated)' if guessed else f' of {official}'}.", className="elo-beside")],
+            f"The best of each player, and when. Bars start at {NEW}, the rating of a new player.", f"Strongest now{where}", f"Highest ratings ever{where}")
 
 
 @callback(Output("elo-chance", "data-json"), Input("elo-tour", "value"))

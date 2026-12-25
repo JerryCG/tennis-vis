@@ -50,6 +50,11 @@ def level(event):
     return "Tour event" if event["label"] == "Tour" else event["label"]
 
 
+def sets(score):
+    """A score that breaks only between sets, never inside one."""
+    return [part for one in (score or "").split() for part in (html.Span(one, className="tn-set"), " ")][:-1]
+
+
 def link(tour, name, season):
     return ui.url("/tournaments", tour=tour, name=name, season=season)
 
@@ -67,7 +72,7 @@ def with_keys(rows):
     out = []
     for r in rows:
         key = str(r["start"]) if r["season"] in seen else str(r["season"])
-        out.append((key, f"{r['season']} ({r['start']:%B})" if many[r["season"]] > 1 else str(r["season"]), r))
+        out.append((key, f"{r['season']} ({r['start']:%b})" if many[r["season"]] > 1 else str(r["season"]), r))
         seen.add(r["season"])
     return out
 
@@ -218,10 +223,11 @@ def facts(now, rows, matches):
         if seeds:
             best = min(seeds)
             out.append(ui.tile("Seeds beaten", len(seeds), f"Highest: {best[1]} ({best[0]})"))
-    met = now["finalist_id"] and queries.meetings(pid, now["finalist_id"])
-    if met and met["won"] + met["lost"]:
-        n = met["won"] + met["lost"]
-        out.append(ui.tile(f"Against {now['finalist']}", ui.record(met["won"], met["lost"]), dcc.Link(f"All {n} meetings" if n > 1 else "Their only meeting", href=ui.url("/h2h", a=pid, b=now["finalist_id"]) + "#meetings")))
+    two = (pid, now["finalist_id"])
+    met = queries.rivalries((two,)).get(two)       # the same score as on Head to Head
+    if met:
+        n = sum(met)
+        out.append(ui.tile(f"Against {now['finalist']}", ui.record(*met), dcc.Link(f"All {n} meetings" if n > 2 else "Both meetings" if n == 2 else "Their only meeting", href=ui.url("/h2h", a=pid, b=now["finalist_id"]) + "#meetings")))
     return html.Div(out, className="tiles tn-facts")
 
 
@@ -320,8 +326,7 @@ def draw(name, label, matches):
     data, stage, cards = tree(matches), groups(matches), []
     if stage:
         cards.append(ui.card(html.H2("Groups" if len(stage) > 1 else "Round robin"), html.Div([ui.table({"p": "Player", "m": "Matches", "s": "Sets", "t": ""}, rows, numeric=("m", "s")) for rows in stage], className="tn-groups")))
-    names = ROUNDS | {"RR": "Round robin", "BR": third_place(name)}
-    rows = [{"r": names.get(m["round"], m["round"]), "w": ui.player_link(m["player_id"], m["name"]), "l": ui.player_link(m["opp_id"], m["opp_name"]), "s": m["score"], "t": hours(m["minutes"]) if m["minutes"] else ""} for m in reversed(matches)]
+    rows = [{"r": {"AF": ROUNDS["AF"], "BR": third_place(name)}.get(m["round"], m["round"]), "w": ui.player_link(m["player_id"], m["name"]), "l": ui.player_link(m["opp_id"], m["opp_name"]), "s": sets(m["score"]), "t": hours(m["minutes"]) if m["minutes"] else ""} for m in reversed(matches)]
     columns = {"r": "Round", "w": "Winner", "l": "Loser", "s": "Score", "t": "Time"}
     if data:
         cards.append(html.Section([html.H2("The draw"),
@@ -361,7 +366,7 @@ def years(seasons):
 def champions(tour, name, keyed, now):
     several = len({r["surface"] for _, _, r in keyed}) > 1
     rows = [{"y": dcc.Link(label, href=link(tour, name, key), className="here" if r is now else ""), "c": html.Span([ui.flag(r["ioc"]), ui.player_link(r["champion_id"], r["champion"])]) if r["champion_id"] else "",
-             "f": ui.player_link(r["finalist_id"], r["finalist"]) if r["finalist_id"] else "", "s": r["final_score"], "u": r["surface"]} for key, label, r in keyed]
+             "f": ui.player_link(r["finalist_id"], r["finalist"]) if r["finalist_id"] else "", "s": sets(r["final_score"]), "u": r["surface"]} for key, label, r in keyed]
     return ui.table({"y": "Season", "c": "Champion", "f": "Runner-up", "s": "Final"} | ({"u": "Surface"} if several else {}), rows, first=10, what="champions")
 
 

@@ -1,9 +1,7 @@
-import datetime as dt
-
 import dash
 from dash import Input, Output, State, callback, dcc, html
 
-from tennisvis import metrics, queries, ui
+from tennisvis import live, metrics, queries, ui
 from tennisvis.charts import career as charts
 
 GREAT = {
@@ -13,12 +11,14 @@ GREAT = {
 RATED = 20      # matches before a rating means much
 DRAWN = 5       # meetings before a chart of them says more than the list
 CUT = 3         # and before it helps to divide them by surface
+OUTSIDE = {"Q": "qualifying match", "C": "Challenger match", "I": "Futures match", "E": "exhibition", "J": "junior match"}      # what a meeting is that does not count, see queries.career
+NUMBERS = ("no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
 
 
 def rivals(pid):
     """Who a player met, most often first: a frame with name and n, by id."""
     f = queries.career(pid)
-    return f[(f.status != "W/O") & f.opp_id.notna()].groupby("opp_id").agg(name=("opp_name", "first"), n=("won", "size")).sort_values("n", ascending=False, kind="stable")
+    return f[f.scored & f.opp_id.notna()].groupby("opp_id").agg(name=("opp_name", "first"), n=("won", "size")).sort_values("n", ascending=False, kind="stable")
 
 
 def pair(a=None, b=None):
@@ -75,13 +75,19 @@ def picker(name, label, value=None, beside=None):
     return field
 
 
-def active(p):
-    return bool(p["last_season"]) and p["last_season"] >= dt.date.today().year - 1
+def standing(p):
+    """The place in the newest list, and how sure it is. For players without one, the years they played."""
+    if not p["rank_now"]:
+        return f"{p['first_season']} to {p['last_season']}" if p["first_season"] else None
+    place = f"No. {ui.rank_text(p['rank_now'], p['rank_kind']).lstrip('~')}"
+    if p["rank_kind"] == "estimated":
+        return f"about {place} (estimated)"
+    return f"{place} on {ui.day(live.meta()['through'][p['tour']]['ranking' if p['rank_kind'] == 'official' else 'estimated ranking'])}"
 
 
 def side(p, beside, name, label):
     """One of the two, with the name as the picker."""
-    now = f"{'ranked' if p['rank_kind'] == 'official' else 'ranked about'} No. {ui.rank_text(p['rank_now'], p['rank_kind']).lstrip('~')}" if p["rank_now"] else f"{p['first_season']} to {p['last_season']}" if p["first_season"] else None
+    now = standing(p)
     return html.Div([html.Img(src=f"/assets/flags/{p['ioc'] or 'none'}.svg", alt="", width=88, height=88),
                      html.Div([picker(name, label, p["player_id"], beside), html.P([html.Span(ui.flag_name(p["ioc"])), *([html.Span(", ", className="hh-comma"), html.Span(now)] if now else [])]),
                                dcc.Link("Player page", href=f"/player/{p['player_id']}", title=f"All about {p['name']}")], className="hh-who")], className="hh-side")
@@ -118,7 +124,8 @@ def tale(pa, pb):
     add("Latest Elo rating", pa["elo"], pb["elo"])
     add("Best Elo rating", pa["elo_peak"], pb["elo_peak"])
     early = [p["name"] for p in (pa, pb) if unranked(p)]
-    note = f" Rankings are left out: the lists began in {charts.LISTS[pa['tour']]}, after the best years of {' and '.join(early)}." if early else " Rankings are from the official lists, to 8 June 2026." if pa["rank_now"] or pb["rank_now"] else ""
+    lists = f"{'the lists began' if pa['tour'] == 'M' else 'our lists begin'} in {charts.LISTS[pa['tour']]}"
+    note = f" Rankings are left out: {lists}, after the best years of {' and '.join(early)}." if early else " Rankings are from the official lists, to 8 Jun 2026." if pa["rank_now"] or pb["rank_now"] else ""
     return rows, f"The better number is in colour.{note}"
 
 
@@ -141,7 +148,7 @@ def chance(pa, pb):
     rated = [queries.ratings(p).get("All") for p in (a, b)]
     if not all(r and r["played"] >= RATED for r in rated):
         return None
-    n, today = round(100 * queries.win_chance(a, b)), active(pa) and active(pb)
+    n, today = round(100 * queries.win_chance(a, b)), queries.playing(pa) and queries.playing(pb)
     full, rest = divmod(n, 4)
     dots = html.Div(className="hh-hundred", role="img", style={"--full": f"{4 * full}%", "--col": f"{100 * full / 24:.3f}%", "--rest": f"{25 * rest}%"}, **{"aria-label": f"{n} of 100 matches to {na}, {100 - n} to {nb}"})
 
@@ -151,34 +158,66 @@ def chance(pa, pb):
     groups = [html.Div([html.H3("Best of three sets"), *lines(3)])]
     if a[0] == "M":
         groups.append(html.Div([html.H3("Best of five, as at Grand Slams"), *lines(5)]))
-    old = [f"{p['name']}'s is from {r['last_date']:%B %Y}" for p, r in zip((pa, pb), rated, strict=True) if not active(p)]
-    return ui.card(html.H2("Who would win today?" if today else "By their last ratings"),
+    old = [f"{p['name']}'s is from {r['last_date']:%b %Y}" for p, r in zip((pa, pb), rated, strict=True) if not queries.playing(p)]
+    return ui.card(html.H2("Who would win now?" if today else "Who would win, by their last ratings?"),
                    html.Div([html.Div(f"{n}%", className="hh-chance a"), html.Div(f"{100 - n}%", className="hh-chance b"), dots], className="hh-today"),
                    html.P([f"In 100 matches {'today' if today else 'at their last ratings'}, best of three sets, ", html.Strong(na), f" would win about {n} and ", html.Strong(nb), f" about {100 - n}."], className="hh-means"),
                    html.Div(groups, className="hh-groups"),
-                   html.P([f"From {'the latest' if today else 'the last'} Elo rating of each, scaled to match results since 2015. ", f"{' and '.join(old)}. " if old else "", dcc.Link("What a lead is worth", href="/elo#lead")], className="note"))
+                   html.P([f"From {'the latest' if today else 'the last'} Elo rating of each, scaled to match results since 2015. ", f"{' and '.join(old)}. " if old else "", dcc.Link("What a lead is worth", href=ui.url("/elo", tour="W" if a[0] == "W" else None) + "#lead")], className="note"))
+
+
+def number(n):
+    return NUMBERS[n] if n < len(NUMBERS) else f"{n:,}"
+
+
+def kind(tier, status):
+    """What a meeting is that does not count."""
+    return "walkover" if status == "W/O" else OUTSIDE[tier]
+
+
+def aside(f, na, nb):
+    """What the score leaves out, in one line: "Plus one Challenger match, won by Carlos Alcaraz." And whether all or some of the matches in it were below tour level."""
+    real, said, parts = f[f.scored], [], []
+    low = int((~real.tier.isin(queries.TOUR)).sum())
+    if low:
+        said.append("They have not met at tour level." if low == len(real) else f"{number(low).capitalize()} of them {'was' if low == 1 else 'were'} below tour level.")
+    left = [(kind(r.tier, r.status), r.won) for r in f[~f.scored].itertuples()]
+    for word in sorted({w for w, _ in left}, key=[*OUTSIDE.values(), "walkover"].index):
+        wins = [won for w, won in left if w == word]
+        n, won = len(wins), sum(wins)
+        who = "" if word == "walkover" else f" ({won}-{n - won})" if 0 < won < n else f", {'' if n == 1 else 'both ' if n == 2 else 'all '}won by {na if won else nb}"
+        parts.append(f"{number(n)} {word}{'' if n == 1 else 'es' if word.endswith('match') else 's'}{who}")
+    if parts:
+        said.append(f"{'Plus' if len(real) else 'Only'} {', and '.join(filter(None, [', '.join(parts[:-1]), parts[-1]]))}.")
+    return " ".join(said)
+
+
+def level(real):
+    """The level at which Records Search finds the matches of the score, and no others."""
+    return None if real.tier.isin(queries.TOUR).all() else "pro"
 
 
 def cuts(real, a, b):
     """The score by surface and where it matters most. Each part opens its matches."""
     parts = [(s, real[real.surface == s], {"surface": s}) for s in ("Hard", "Clay", "Grass", "Carpet")]
     parts += [("Grand Slams", real[real.tier == "G"], {"event": "GS"}), ("Finals", real[queries.finals(real)], {"round": "F"}), ("Deciding sets", real[(real.sets + real.opp_sets) == real.best_of], None)]
-    return html.Div([balance(label, int(g.won.sum()), int((~g.won).sum()), href=ui.url("/records", player=a, opponent=b, **more) if more else None) for label, g, more in parts if len(g)], className="hh-cuts")
+    return html.Div([balance(label, int(g.won.sum()), int((~g.won).sum()), href=ui.url("/records", player=a, opponent=b, **more, level=level(real)) if more else None) for label, g, more in parts if len(g)], className="hh-cuts")
 
 
 def meetings(f, a, b):
-    """The list, newest first, with the score after each match. The day is known only for some; else the month."""
+    """The list, newest first, with the score after each match. What does not count has a quiet mark. The day is known only for some; else the month."""
     rows, x, y = [], 0, 0
     for r in f.to_dict("records"):
-        if r["status"] != "W/O":
+        if r["scored"]:
             x, y = x + bool(r["won"]), y + (not r["won"])
         event = dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["player_id"][0], name=r["event"], season=r["season"])) if r["tier"] in queries.TOUR and r["tier"] != "D" else r["event"]
         details = [x for x in (r["round"], r["surface"].lower() if isinstance(r["surface"], str) else None) if isinstance(x, str)]
-        rows.append({"d": ui.day(r["played"]) or f"{r['day']:%b %Y}", "e": [event, html.Span("".join(f", {x}" for x in details), className="hh-more")], "s": r["surface"], "r": r["round"],
-                     "w": html.Span(a if r["won"] else b, className=f"hh-won {'a' if r['won'] else 'b'}"), "c": r["score"], "n": f"{x}-{y}",
+        rows.append({"d": ui.day(r["played"]) or f"{r['day']:%b %Y}", "e": [event, html.Span("".join(f", {x}" for x in details), className="hh-more"), None if r["scored"] else html.Span(f"{kind(r['tier'], r['status']).removesuffix(' match').capitalize()}, not counted", className="hh-off")], "s": r["surface"], "r": r["round"],
+                     "w": html.Span(a if r["won"] else b, className=f"hh-won {'a' if r['won'] else 'b'}"), "c": r["score"], "n": f"{x}-{y}" if r["scored"] else "",
                      "t": f"{int(r['minutes']) // 60}:{int(r['minutes']) % 60:02d}" if r["minutes"] == r["minutes"] and r["minutes"] else ""})
     columns = {"d": "Date", "e": "Tournament", "s": "Surface", "r": "Round", "w": "Winner", "c": "Score", "n": "Balance", **({"t": "Time"} if any(r["t"] for r in rows) else {})}
-    return ui.table(columns, rows[::-1], numeric=("t", "n"), first=10, what="meetings")
+    off = int((~f.scored).sum())
+    return ui.table(columns, rows[::-1], numeric=("t", "n"), first=10, what=f"matches, {off} not counted" if off else "meetings")
 
 
 def great(tour, but=(), most=None):
@@ -222,26 +261,26 @@ def match(pa, pb, asked):
     na, nb = pa["name"], pb["name"]
     f = queries.career(a)
     f = f[f.opp_id == b]
-    real = f[f.status != "W/O"]
+    real = f[f.scored]
     w, n = int(real.won.sum()), len(real)
 
     # the score
     if n:
         last = real.iloc[-1]
         when = f" in {last.season}. " if n == 1 or real.season.iloc[0] == last.season else f" from {real.season.iloc[0]} to {last.season}. "
-        story = [html.A(f"{n} meeting{'s' if n > 1 else ''}", href="#meetings"), when, html.Strong(na if last.won else nb), f" won {'the last one' if n > 1 else 'it'} ", *([html.Span(last.score, className="hh-sets"), " "] if isinstance(last.score, str) else []), f"({last.event}, {last.day:%B %Y})."]
+        story = [html.A(f"{n} meeting{'s' if n > 1 else ''}", href="#meetings"), when, html.Strong(na if last.won else nb), f" won {'the last one' if n > 1 else 'it'} ", *([html.Span(last.score, className="hh-sets"), " "] if isinstance(last.score, str) else []), f"({last.event}, {last.day:%b %Y})."]
     else:
-        story = [f"{na} and {nb} have never played each other in this database."]
+        story = [f"{na} and {nb} have {'no meeting that counts' if len(f) else 'never played each other in this database'}."]
     note = html.P(f"Men and women have separate tours. Here is {na} against {'his' if tour == 'M' else 'her'} main rival.", className="hh-story", role="status") if asked and all(asked) else None
     score = html.Div([html.B(w, className="a"), dcc.Link(html.Span("Swap"), href=ui.url("/h2h", a=b, b=a), className="hh-swap", title="Swap the two sides"), html.B(n - w, className="b")], className="hh-score")
-    out = [html.Section([note, html.Div([side(pa, b, "h2h-a", "Player"), score, side(pb, a, "h2h-b", "Opponent")], className="hh-sides"), bar(w, n - w, "hh-bar big") if n else None, html.P(story, className="hh-story"),
+    out = [html.Section([note, html.Div([side(pa, b, "h2h-a", "Player"), score, side(pb, a, "h2h-b", "Opponent")], className="hh-sides"), bar(w, n - w, "hh-bar big") if n else None, html.P(story, className="hh-story"), html.P(aside(f, na, nb), className="hh-aside") if len(f) and (n < len(f) or level(real)) else None,
                          cuts(real, a, b) if n >= CUT else None], className="card hh-board", **{"aria-label": f"{na} against {nb}"})]
 
     # every meeting
     if len(f):
         chart = [html.P("Matches ahead after every meeting. Each dot is a match, in the colour of its winner.", className="note top"), ui.graph(figure=charts.lead(f, na, nb), className="hh-lead", style={"height": "360px"})] if n >= DRAWN else []
         out.append(ui.card(html.H2("Every meeting" if len(f) > 1 else "Their only meeting"), *chart,
-                           html.Div([meetings(f, na, nb), dcc.Link("Filter these matches in Records Search", href=ui.url("/records", player=a, opponent=b)) if len(f) > 1 else None], className="hh-meetings"), id="meetings"))
+                           html.Div([meetings(f, na, nb), dcc.Link("Filter these matches in Records Search", href=ui.url("/records", player=a, opponent=b, level=level(real) if n else "all")) if len(f) > 1 else None], className="hh-meetings"), id="meetings"))
 
     # who would win, then the careers
     numbers, about = tale(pa, pb)
@@ -251,7 +290,7 @@ def match(pa, pb, asked):
     first = chance(pa, pb)
     if first:
         lines = charts.elo_lines({na: queries.career(a), nb: queries.career(b)})
-        elo = ui.card(html.H2("Elo ratings over time"), ui.graph(figure=lines, className="hh-elo", style={}), html.P(["Strength after every match. ", dcc.Link("How Elo works", href="/elo#how")], className="note"))
+        elo = ui.card(html.H2("Elo ratings over time"), ui.graph(figure=lines, className="hh-elo", style={}), html.P(["Strength after every match. ", dcc.Link("How Elo works", href=ui.url("/elo", tour="W" if tour == "W" else None) + "#how")], className="note"))
         out.append(html.Div([first, elo] if stats else [first, careers], className="grid"))
     if stats:
         out.append(html.Div([careers, ui.card(html.H2("Statistics in their meetings"), stats[0], html.P([f"From the {stats[1]} meeting{'s' if stats[1] > 1 else ''} with statistics.", *compare], className="note"))], className="grid"))
