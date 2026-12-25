@@ -2,7 +2,7 @@ import datetime as dt
 import json
 
 import dash
-from dash import ALL, Input, Output, State, callback, clientside_callback, ctx, dcc, html
+from dash import ALL, Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import metrics, queries, ui
 from tennisvis.charts import compare, theme
@@ -39,9 +39,9 @@ CARDS = {
                                  "return_won_pct": "Return points", "points_won_pct": "All points", "dominance": "Dominance ratio"}, True),
 }
 PARTS = [
-    ("results", "Results", "Titles, wins and turnarounds", ("titles", "win", "versus", "thrill")),
-    ("form", "Form", "The highs and lows of a career", ("form",)),
-    ("play", "Serve and return", "From match statistics, which start in 1991 for men and in 2003 for women", ("averages", "breaks", "match")),
+    ("results", "Results", "Titles, wins and turnarounds.", ("titles", "win", "versus", "thrill")),
+    ("form", "Form", "The highs and lows of a career.", ("form",)),
+    ("play", "Serve and return", "From match statistics, which start in 1991 for men and in 2003 for women.", ("averages", "breaks", "match")),
 ]
 
 
@@ -84,23 +84,17 @@ def named(name, short):
     return html.Span(name, className="long"), html.Span(short, className="short")
 
 
-@callback(Output(SLOTS, "data"), Output(PICK, "value"), Input(PICK, "value"), Input({"type": "st-drop", "slot": ALL}, "n_clicks"), Input({"type": "st-rival", "id": ALL}, "n_clicks"),
-          State(SLOTS, "data"), prevent_initial_call=True)
-def change(added, _drop, _rival, slots):
-    slots = [*(slots or []), *[None] * theme.MAX_PLAYERS][:theme.MAX_PLAYERS]
-    by = ctx.triggered_id if isinstance(ctx.triggered_id, dict) else {}
-    if by.get("type") in ("st-drop", "st-rival"):
-        if not ctx.triggered[0]["value"]:       # the button was only drawn, not pressed
-            raise dash.exceptions.PreventUpdate
-        if by["type"] == "st-drop":
-            slots[by["slot"]] = None
-            return slots, dash.no_update
-        added = by["id"]
-    if not added:
-        raise dash.exceptions.PreventUpdate
-    if added not in slots and None in slots and queries.player(added):
-        slots[slots.index(None)] = added
-    return slots, None
+# Players come and go in the browser: there the list is always the newest, so quick clicks do not undo each other.
+clientside_callback("""(picked, _drop, _rival, was) => {
+    const none = dash_clientside.no_update, by = dash_clientside.callback_context.triggered[0], id = dash_clientside.callback_context.triggered_id;
+    if (!by || !by.value) return [none, none];       // a button was only drawn, not pressed
+    const slots = Array.from({ length: MOST }, (_, i) => (was || [])[i] || null);
+    if (id.type === 'st-drop') { slots[id.slot] = null; return [slots, none]; }
+    const added = id.type === 'st-rival' ? id.id : picked;
+    if (!slots.includes(added) && slots.includes(null)) slots[slots.indexOf(null)] = added;
+    return [slots, null];
+}""".replace("MOST", str(theme.MAX_PLAYERS)), Output(SLOTS, "data"), Output(PICK, "value"), Input(PICK, "value"), Input({"type": "st-drop", "slot": ALL}, "n_clicks"), Input({"type": "st-rival", "id": ALL}, "n_clicks"),
+                    State(SLOTS, "data"), prevent_initial_call=True)
 
 
 @callback(Output("st-list", "children"), Output("st-strip", "children"), Output(PICK, "disabled"), Output(PICK, "placeholder"), Output("st-next", "children"), Input(SLOTS, "data"))
@@ -220,15 +214,20 @@ def about(info, slots, cover, lead):
     """What the chart measures, and one number per player beside their colour. With `cover` also the matches behind that number. With `lead` a name can be pressed."""
     slot = {c: n + 1 for n, c in enumerate(theme.SERIES)}
     tints = colors(slots)
-    behind = {n: f"{known:,} matches, {when}" for n, (known, _, when, few) in cover.items() if known and (few or len(tints) <= 4)}
+    behind = {n: f"{known:,} match{'' if known == 1 else 'es'}, {when}" for n, (known, _, when, few) in cover.items() if known and (few or len(tints) <= 4)}
     key = [(html.Button if lead else html.Span)([html.I(style={"background": f"var(--s{slot[tints[n]]})"}), n, html.B(v), html.Small(behind[n]) if n in behind else None], **({"data-name": n, "aria-pressed": "false"} if lead else {}))
            for n, v in info["key"].items() if n in tints]
     return [html.P(info["note"], className="note top"), html.Div(key, className="tv-key") if key else None]
 
 
 def numbers(info):
+    """The table below a chart. The counts behind a percentage stand on a line of their own, so three players fit into half a card."""
     who = {str(i): n for i, n in enumerate(info["table"])}
-    return ui.table_view({"_": ""} | who, [{"_": c} | {i: info["table"][n][k] for i, n in who.items()} for k, c in enumerate(info["cats"])], numeric=set(who)) if info["cats"] else None
+
+    def cell(text):
+        share, _, counts = text.partition(" (")
+        return [share, html.Small(counts.removesuffix(")").replace("/", " of "))] if counts else text
+    return ui.table_view({"_": ""} | who, [{"_": c} | {i: cell(info["table"][n][k]) for i, n in who.items()} for k, c in enumerate(info["cats"])], numeric=set(who)) if info["cats"] else None
 
 
 def chart(key, draw, *more):
@@ -283,12 +282,12 @@ def scoreboard(who, frames, slots):
             continue
         f = frames[n]
         played = f[f.status != "W/O"]
-        won = f[f.won & (f["round"] == "F") & f.tier.isin(compare.TITLES)]
-        lines.append((i, n, [100 * played.won.mean() if len(played) else None, len(won), int((won.tier == "G").sum()), None if old[n] == "all" else int((won.tier == "M").sum()),
+        won = f[compare.title_won(f)]
+        lines.append((i, n, [round(100 * played.won.mean(), 1) if len(played) else None, len(won), int((won.tier == "G").sum()), None if old[n] == "all" else int((won.tier == "M").sum()),
                              int((played.won & (played.opp_rank <= 10)).sum())], ui.record(played.won.sum(), (~played.won).sum())))
     top = [best([v[k] for _, _, v, _ in lines]) for k in range(len(BOARD))]
     since = html.Small(f"since {compare.FIRST_1000}") if any(old.values()) else None
-    head = html.Tr([html.Th("Player", scope="col"), html.Th("Won and lost", scope="col", className="st-wide"), *[html.Th([*named(long, short), since if long == "1000 events" else None], scope="col") for long, short, _ in BOARD]])
+    head = html.Tr([html.Th("Player", scope="col"), html.Th("Won-lost", scope="col", className="st-wide"), *[html.Th([*named(long, short), since if long == "1000 events" else None], scope="col") for long, short, _ in BOARD]])
     body = [html.Tr([html.Th(html.Div([dot(slots.index(i)), ui.flag(queries.player(i)["ioc"]), html.Div([ui.player_link(i, named(n, s)), html.Small(record, className="st-record")])], className="st-who"), scope="row"), html.Td(record, className="st-wide"),
                      *[html.Td(("–" if v is None else form.format(v)) if frames else None, className="lead" if v is not None and v == top[k] else None) for k, (v, (_, _, form)) in enumerate(zip(values, BOARD, strict=True))]])
             for (i, n, values, record), s in zip(lines, short_names(list(who.values())), strict=True)]
@@ -318,15 +317,15 @@ def versus(who, frames, slots):
                 continue
             lean = (w - lost) / (w + lost + 2)       # one win says less than ten
             tint = {"background": f"color-mix(in oklab, var(--{'won' if lean > 0 else 'lost'}) {14 + 32 * abs(lean):.0f}%, var(--raised))"} if lean else {}
-            cells.append(html.Td(dcc.Link(f"{w}–{lost}", href=ui.url("/h2h", a=i, b=j), title=f"{n} against {m}: every match"), style=tint))
-        body.append(html.Tr([html.Th(html.Div([dot(slots.index(i)), html.Span(called[i])]), scope="row"), *cells, html.Td(f"{both[0]}–{both[1]}" if sum(both) else "–", className="sum")]))
+            cells.append(html.Td(dcc.Link(ui.record(w, lost), href=ui.url("/h2h", a=i, b=j), title=f"{n} against {m}: every match"), style=tint))
+        body.append(html.Tr([html.Th(html.Div([dot(slots.index(i)), html.Span(called[i])]), scope="row"), *cells, html.Td(ui.record(*both) if sum(both) else "–", className="sum")]))
     return html.Div(html.Table([html.Thead(head), html.Tbody(body)], className="st-versus" + (" many" if len(who) > 5 else " some" if len(who) > 3 else "")), className="scroll", tabIndex=0)
 
 
 def opponents(i, f):
     """For one player alone: the rivals met most often."""
     lines = [{"name": ui.player_link(r.Index, r.name), "played": r.played, "record": dcc.Link(ui.record(r.won, r.played - r.won), href=ui.url("/h2h", a=i, b=r.Index)), "won": ui.pct(100 * r.won / r.played)} for r in rivals(f)]
-    return [html.P("The opponents met most often. Open a result to see the matches.", className="note top"), ui.table({"name": "Opponent", "played": "Matches", "record": "Won and lost", "won": "Won"}, lines, numeric=("played", "record", "won"))]
+    return [html.P("The opponents met most often. Open a result to see the matches.", className="note top"), ui.table({"name": "Opponent", "played": "Matches", "record": "Won-lost", "won": "Won"}, lines, numeric=("played", "record", "won"))]
 
 
 @callback(Output("st-board", "children"), Output("st-scope", "children"), Output("st-versus-title", "children"), Output("st-versus-table", "children"), Output("st-averages-table", "children"), *BASE)
@@ -352,10 +351,11 @@ def averages(who, frames, slots):
     body = [{"_": "Matches with statistics"} | {n: f"{known:,}" for n, (known, *_) in cover.items()}, {"_": "Share of all matches"} | {n: ui.pct(100 * known / total, 0) if total else "–" for n, (known, total, *_) in cover.items()},
             {"_": "Years"} | {n: when or "–" for n, (_, _, when, _) in cover.items()}]
     for k, (label, _, high) in metrics.RATES.items():
-        lead = best([round(t[k], 4) for n, t in totals.items() if not cover[n][3]], high)
+        digits = 2 if k == "dominance" else 1       # as many as are shown: who shares the best number shares the bold type
+        lead = best([round(t[k], digits) for n, t in totals.items() if not cover[n][3]], high)
         if any(t[k] == t[k] for t in totals.values()):
             cell = {n: "–" if t[k] != t[k] else f"{t[k]:.2f}" if k == "dominance" else ui.pct(t[k]) for n, t in totals.items()}
-            body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], 4) == lead and not cover[n][3] else v for n, v in cell.items()})
+            body.append({"_": label} | {n: html.B(v) if lead is not None and round(totals[n][k], digits) == lead and not cover[n][3] else v for n, v in cell.items()})
     head = {n: ui.player_link(i, [dot(slots.index(i)), *named(n, s)]) for (i, n), s in zip(who.items(), short_names(list(who.values())), strict=True)}
     return [html.P("All points added up over the selected matches." + ("" if len(who) == 1 else " The best of each row is bold.") + compare.few(cover, frames, "Not counted among the best where"), className="note top"),
             html.Div(ui.table({"_": ""} | head, body, numeric=tuple(frames)), className="st-averages" + (" many" if len(who) > 5 else " some" if len(who) > 3 else "")),

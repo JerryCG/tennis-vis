@@ -77,6 +77,17 @@
 .st-card .trace.back :is(.point, .textpoint) { opacity: .3 !important; }
 #g-form .textpoint text { paint-order: stroke; stroke: var(--card); stroke-width: 5px; stroke-linejoin: round; }
 
+/* the tables below the charts: names over two lines, and the counts below each percentage */
+.st-numbers table.data th { vertical-align: bottom; white-space: normal; line-height: 1.2; }
+.st-numbers table.data :is(th, td).num { padding-inline: 6px; } .st-numbers table.data :is(th, td):last-child { padding-right: 4px; }
+.st-numbers table.data small { display: block; font-size: 14px; color: var(--muted); }
+
+/* a table that goes on to the right fades there, until its last column is reached. Older browsers do not know how far it is scrolled: there only the averages of more than three players fade, on phones */
+@property --st-more { syntax: "<length>"; inherits: false; initial-value: 0px; }
+@keyframes st-more { from, 92% { --st-more: 30px; } to { --st-more: 0px; } }
+.st-main .scroll { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - var(--st-more)), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - var(--st-more)), transparent); animation: st-more linear; animation-timeline: scroll(self inline); }
+@supports not (animation-timeline: scroll()) { @media (max-width: 760px) { .st-main .st-averages:is(.some, .many) .scroll { --st-more: 30px; } .st-averages:is(.some, .many) table.data { padding-right: 30px; } } }
+
 /* scoreboard */
 table.st-board { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .st-board thead th { padding: 0 10px 8px; text-align: right; vertical-align: bottom; font-size: 15px; font-weight: 450; line-height: 1.2; color: var(--muted); }
@@ -112,6 +123,7 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
 
 /* averages */
 .st-averages table.data th { vertical-align: bottom; white-space: normal; }
+.st-averages table.data .num { padding-inline: 7px; }
 .st-averages .st-dot { display: block; margin: 0 0 5px auto; }
 .st-averages table.data td { color: var(--muted); }
 .st-averages table.data td:first-child { color: var(--ink); }
@@ -128,7 +140,6 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
 .st-card .scatterlayer .trace:has(.textpoint):not(:has(.point)):has(~ .trace:not(:has(.point)) .textpoint) { opacity: 0; transition: opacity .12s; }       /* Plotly keeps the old ones until the end */
 .st-page.watched .st-card:not(.seen) :is(.bars .point path, .bartext, .textpoint, .scatterlayer .trace) { animation-play-state: paused; }
 
-@media print { .st-page { display: block; } .st-main { margin-top: 0; } .st-page > :is(.st-side, .st-strip), .st-page .st-rivals { display: none; } }       /* the charts name the players, the scoreboard the filters */
 
 @media (max-width: 1099px) {
   .st-page { display: block; }
@@ -189,7 +200,15 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
   .st-versus.some .sum { display: none; }
   .st-averages table.data :is(th, td) { padding-inline: 5px; font-size: 15.5px; }
   .st-averages table.data td:first-child { white-space: normal; line-height: 1.2; padding-left: 0; }
-  .st-averages:is(.some, .many) .scroll { mask-image: linear-gradient(90deg, #000 calc(100% - 30px), transparent); }     /* more players to the right */
-  .st-averages:is(.some, .many) table.data { padding-right: 30px; }
   .st-versus { border-spacing: 3px; } .st-versus td { font-size: 21px; } .st-versus td.sum { min-width: 52px; } .st-versus td a { min-width: 50px; padding: 0; } .st-versus tbody th div { gap: 7px; }
+}
+@media (max-width: 380px) {     /* the board without the 1000 events, which the chart below it shows: then long names fit */
+  .st-page .st-board tr > :nth-child(6) { display: none; }
+}
+@media (max-width: 340px) { .st-board td { font-size: 20px; } .st-board tbody th { font-size: 15.5px; } .st-who { gap: 6px; } .st-board :is(thead th, tbody td):not(:first-child) { padding-inline: 2px; } }
+@media print {      /* one column of cards, none of them cut. The charts name the players, the scoreboard the filters */
+  .st-page, .st-main { display: block; } .st-main > * + * { margin-top: 14px; } .st-page > :is(.st-side, .st-strip), .st-page .st-rivals, .st-finals:not(:has(:checked)) { display: none; }
+  .st-card { display: block; } .st-part { display: block; break-inside: avoid; break-after: avoid; } .st-main .scroll { overflow: visible; }
+  .st-page :is(.st-versus tbody th, .st-averages table.data :is(th, td)) { background: none; }
+  .st-modes, .st-modes .switch { width: auto; } .st-modes .switch label { flex: none !important; min-height: 0 !important; }
 }

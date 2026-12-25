@@ -97,7 +97,7 @@ def layout(**given):
     options, shown = who(tour, least, (given.get("show") or "").split(","))
     return html.Div([
         ui.heading("DSTennis", "What goes with winning. These are links, not causes.", "/ds",
-                   ui.field("Players with", ui.choice("ds-min", {int(n): f"{n}+ matches" for n in LEAST}, least, clearable=False), "ds-least"), ui.tour_switch("ds-tour", tour)),
+                   ui.field("Players with", ui.choice("ds-min", {int(n): f"{n}+ matches with statistics" for n in LEAST}, least, clearable=False), "ds-least"), ui.tour_switch("ds-tour", tour)),
         dcc.Store(id="ds-small"), html.Div(id="ds-go", hidden=True),
         html.Div([html.Span("Try"), *[html.Button(text, id={"type": "ds-ask", "i": i}, type="button") for i, (text, *_) in enumerate(ASK)]], className="ds-try", role="group", **{"aria-label": "Questions to try"}),
         html.Section([
@@ -106,7 +106,7 @@ def layout(**given):
                 html.Div([html.P(id="ds-one-says", className="ds-says"),
                           html.Div([html.Span([html.I(className="ds-key champion"), "Grand Slam champion"]), html.Span([html.I(className="ds-key"), "Other player"]), html.Span([html.I(className="ds-key fitted"), "What is usual, with its 95% band"])], className="tv-key"),
                           dcc.Graph(id="ds-one", figure=theme.empty("Loading…", height=600), config=GRAPH, style={"height": "600px"}), html.Div(id="ds-one-note", className="ds-note")], className="ds-main"),
-                html.Div([ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name")), html.Div(id="ds-gaps", className="ds-gaps")], className="ds-side"),
+                html.Div([ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name", labels={"no_options_found": "Not here: too few matches with statistics"})), html.Div(id="ds-gaps", className="ds-gaps")], className="ds-side"),
             ], className="ds-two")], className="card ds-card"),
         html.Section([
             question("What counts most for ", measure("ds-y2", y2, "What to explain"), " when all is weighed together?"),
@@ -302,17 +302,24 @@ def one(tour, least, y, x, shown=None, small=False):
     axis(fig, "y", y, up)
 
     step = MEASURES[x][2]
-    sure = abs(b[1]) > 1.96 * se[1]
-    says = [html.Strong(answer(r2, sure)), " On average, ", html.B(words(x, step)), " goes with ", html.B(words(y, b[1] * step)), f". The line explains {100 * r2:.0f}% of the differences between these {len(f)} players." + ("" if sure else " So weak a link could also be chance.")]
-    note = [*meanings(x, y), details(f"{FEATURES[y]} = {minus(b[0], 2)} {'+' if b[1] >= 0 else '−'} {abs(b[1]):.3f} × {FEATURES[x]}. Robust standard error {se[1]:.3f}, R² {r2:.2f}, {len(f)} players. {COUNTED}")]
+    sure, falls = abs(b[1]) > 1.96 * se[1], (b[1] < 0) != ("log_rank" in (x, y))        # a smaller ranking is a better one
+    says = [html.Strong(answer(r2, sure, falls)), " On average, ", html.B(words(x, step)), " goes with ", html.B(words(y, b[1] * step)), f". The line explains {100 * r2:.0f}% of the differences between these {len(f)} players." + ("" if sure else " So weak a link could also be chance.")]
+    note = [html.P(SINCE[tour], className="note"), *meanings(x, y), details(f"{FEATURES[y]} = {minus(b[0], 2)} {'+' if b[1] >= 0 else '−'} {abs(b[1]):.3f} × {FEATURES[x]}. Robust standard error {se[1]:.3f}, R² {r2:.2f}, {len(f)} players. {COUNTED}")]
     return fig, box, note, says, gaps(f, y)
 
 
-COUNTED = "Each player counts once, whatever the length of the career, with all tour matches that have statistics."
+SINCE = {
+    "M": "Only tour matches from 1991 on count, because the match statistics begin then. Careers that began earlier are shown in part.",
+    "W": "Serve and return count from 2003 on, because the match statistics begin then, and results from 1991 on. Careers that began earlier are shown in part.",
+}
+COUNTED = ("Each player counts once, whatever the length of the career. Serve and return come from the tour matches that have statistics, matches won, tie-breaks and deciding sets from all tour matches since 1991, "
+           "and titles, best ranking and best Elo from the whole career.")
 
 
-def answer(r2, sure):
-    """How closely two measures go together, in a word."""
+def answer(r2, sure, falls=False):
+    """How closely two measures go together, in a word. falls: more of one goes with less of the other."""
+    if falls:
+        return "Closely, but in opposite directions." if r2 >= 0.5 else "Yes, in opposite directions." if r2 >= 0.15 else "A little, in opposite directions." if r2 >= 0.03 and sure else "Hardly."
     return "Yes, closely." if r2 >= 0.5 else "Yes." if r2 >= 0.15 else "A little." if r2 >= 0.03 and sure else "Hardly."
 
 

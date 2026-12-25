@@ -123,6 +123,7 @@ def test_every_factor_is_in_one_group():
     ds = page("ds")
     assert sorted(k for keys in ds.GROUPS.values() for k in keys) == sorted(ds.MEASURES)
     assert [ds.answer(*x) for x in ((.9, True), (.2, True), (.05, True), (.05, False), (.01, True))] == ["Yes, closely.", "Yes.", "A little.", "Hardly.", "Hardly."]
+    assert [ds.answer(*x, True) for x in ((.9, True), (.2, True), (.05, True), (.05, False))] == ["Closely, but in opposite directions.", "Yes, in opposite directions.", "A little, in opposite directions.", "Hardly."]
     none = ds.many("M", 100, "win_pct", [[] for _ in ds.GROUPS])
     assert "at least one factor" in none[0].layout.annotations[0].text and none[3] is None
 
@@ -130,5 +131,16 @@ def test_every_factor_is_in_one_group():
 def test_the_page_explains_itself():
     found = words(build("ds"))
     assert "not causes" in found
+    options = next(x for x in build("ds")._traverse() if getattr(x, "id", None) == "ds-min").options
+    assert all(o["label"].endswith("matches with statistics") for o in options)
     note = words(page("ds").one("M", 100, "win_pct", "dominance")[2])
     assert "the share of return points won, divided by the share of service points lost" in note and "Robust standard error" in note
+    for tour, year in (("M", "1991"), ("W", "2003")):        # said openly, not only in the fold
+        first = words(page("ds").one(tour, 100, "win_pct", "dominance")[2][0])
+        assert year in first and "Careers that began earlier are shown in part." in first
+
+
+@pytest.mark.parametrize("y,x,said", [("return_won", "height", "opposite"), ("win_pct", "log_rank", "Yes, closely."), ("win_pct", "dominance", "Yes, closely.")])
+def test_a_line_that_falls_is_not_a_plain_yes(y, x, said):
+    """More height goes with fewer return points. A smaller number is a better ranking, so there a falling line is a yes."""
+    assert said in words(page("ds").one("M", 100, y, x)[3])

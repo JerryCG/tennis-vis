@@ -124,6 +124,46 @@ def test_the_scoreboard_keeps_its_place():
     assert count(empty) == count(full) and "22" in words(full) and "22" not in words(empty)
 
 
+@pytest.mark.parametrize("pid", ["M100029", "M100016", "W200259", "M104925", "W200293"], ids=["Laver", "Rosewall", "Evert", "Djokovic", "Navratilova"])
+def test_titles_are_the_titles_of_the_profile(pid):
+    """Not every match called a final is one, and some events do not count."""
+    stats, p = page("stats"), queries.player(pid)
+    frames = stats.rows([pid], None, None, "", "tour")
+    assert stats.compare.titles(frames).layout.meta["key"] == {p["name"]: f"{p['titles']:,}"}
+    row = [words(x) for x in walk(stats.scoreboard(stats.names([pid]), frames, [pid])) if type(x).__name__ == "Td"]
+    assert row[2:4] == [f"{p['titles']:,}", str(p["slams"])]
+
+
+def test_who_shares_the_best_number_shares_the_bold_type():
+    stats, slots = page("stats"), [NADAL, FEDERER, DJOKOVIC]
+    who, frames = stats.names(slots), stats.rows(slots, None, None, "", "tour")
+    body = next(x for x in walk(stats.averages(who, frames, slots)) if type(x).__name__ == "Tbody")
+    shared = 0
+    for row in body.children[3:]:
+        cells = [(words(c), any(type(x).__name__ == "B" for x in walk(c))) for c in row.children[1:]]
+        bold = {text for text, strong in cells if strong}
+        assert len(bold) <= 1 and all(strong for text, strong in cells if text in bold), words(row)
+        shared += sum(strong for _, strong in cells) > 1
+    assert shared        # Djokovic and Nadal won the same share of all points
+
+
+def test_words_of_the_comparison():
+    stats, slots = page("stats"), [NADAL, FEDERER]
+    who, frames = stats.names(slots), stats.rows(slots, None, None, "", "tour")
+    said = words([stats.scoreboard(who, frames, slots), stats.versus(who, frames, slots), stats.opponents(NADAL, frames["Rafael Nadal"])])
+    assert "24-16" in said and "24–16" not in said and "Won-lost" in said and "Won and lost" not in said
+    seles = stats.rows(["W200652"], None, None, "", "tour")
+    assert "1 match, 2003" in words(stats.about({"key": {"Monica Seles": "1"}, "note": ""}, ["W200652"], stats.compare.coverage(seles), False))
+    cell = [words(x) for x in walk(stats.numbers({"table": {"A": ["67.3% (4,331/6,437)", "–"]}, "cats": ["All", "Finals"]})) if type(x).__name__ == "Td"]
+    assert cell == ["All", "67.3%4,331 of 6,437", "Finals", "–"]
+
+
+def test_players_come_and_go_in_the_browser():
+    """The server would answer with the list from the moment of the click, and two quick clicks would undo each other."""
+    changes = [c for c in site.app._callback_list if c["output"].split("@")[0].strip(".").startswith("st-slots.data")]
+    assert changes and all(c["clientside_function"] for c in changes)
+
+
 # ---- About the data ----
 
 def test_about_has_its_sections_and_dates():
