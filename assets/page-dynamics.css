@@ -30,7 +30,6 @@
 #career-ranking { height: var(--tall); display: flex; flex-direction: column; }
 #career-ranking .dash-graph { flex: 1; min-height: 0; }
 #rank-key a { color: var(--ink); }
-#careers .dash-dropdown-value .hint { display: none; }       /* the names are enough once they are chosen */
 @media (min-width: 761px) { #career-titles .fold-body { display: flex; flex-wrap: wrap; gap: 12px 18px; } #career-titles .field { min-width: 0; } }
 @media (max-width: 760px) {
   #career-titles { flex: 1 1 100%; }
@@ -41,4 +40,4 @@
 /* A layer of their own: the browser then need not sort their parts again in every frame of the race. */
 #slam-count, #career-ranking, #list-table, #weeks { will-change: transform; }
 
-@media print { #dyn-page :is([data-tv], .dash-graph) { width: var(--wide, auto); zoom: var(--paper, 1); } #list-newest { display: none; } }
+@media print { #list-newest { display: none; } }

@@ -61,13 +61,14 @@
   sheet.addEventListener('change', () => { shut(); setSheet(false); });
 
   /* Men or women: the last choice on any page goes along in the links of the menu. An address that names a tour always wins. */
-  const TOURED = /^\/(dynamics|geotennis|elo|players|ds|leaderboard|tournaments)$/;
+  const TOURED = /^\/(dynamics|geotennis|elo|players|ds|leaderboard|tournaments)?$/;
   TV.mine = href => TV.store.get('tour', 'M') === 'W' && TOURED.test(href) ? href + '?tour=W' : href;
   document.addEventListener('change', e => {
     const box = e.target.closest && e.target.closest('.tour-choice'); if (!box) return;
     TV.store.set('tour', [...box.querySelectorAll('input')].indexOf(e.target) === 1 ? 'W' : 'M');
     const go = window.dash_clientside.set_props, bare = a => a.getAttribute('href').split('?')[0];
     document.querySelectorAll('#menu .links a').forEach(a => go({ type: 'nav', href: bare(a) }, { href: TV.mine(bare(a)) }));
+    go('brand', { href: TV.mine('/') });
     document.querySelectorAll('.trail a').forEach(a => go({ type: 'near', href: bare(a) }, { href: TV.mine(bare(a)) }));
   });
 })();

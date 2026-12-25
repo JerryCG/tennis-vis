@@ -4,10 +4,9 @@
 .rec-form .field.rest, .rec-form[data-open=true] + .rec-set .rec-chip { display: none; }
 .rec-form[data-open=true] .field.rest { display: block; }
 .rec-form :is(.dash-dropdown, .dash-datepicker-input-wrapper), .rec-form .rec-more { min-height: 50px; border-radius: 25px; }
-.rec-form :is(.dash-datepicker, .dash-datepicker-input-wrapper) { width: 100%; background: none; }
+.rec-form :is(.dash-datepicker, .dash-datepicker-input-wrapper) { width: 100%; }
 .rec-form .rec-dates { grid-column: 4 / -1; }
 .rec-player .dash-dropdown-value { font: 600 26px/1.15 var(--title); color: var(--ink); }
-.rec-form .dash-dropdown-value .hint { display: none; }       /* the list shows tour, country and years */
 .rec-form .rec-more { min-width: 126px; white-space: nowrap; }
 
 /* what is set, or some searches to try */

@@ -90,7 +90,7 @@ def layout():
         html.A("Skip to the content", href="#content", className="skip-link"),
         html.Header(id="menu", children=[
             dcc.Link([html.Span(html.Img(src=app.get_asset_url("logo.png"), alt=""), className="brand-mark"),
-                      html.Span([html.Span("果子狸の", className="brand-own"), html.B("TennisVis"), html.Small(" A Tennis Data Hub")], className="brand-name")], href="/", className="brand", title="Home"),
+                      html.Span([html.Span("果子狸の", className="brand-own"), html.B("TennisVis"), html.Small(" A Tennis Data Hub")], className="brand-name")], href="/", id="brand", className="brand", title="Home"),
             html.Nav([*[group(*g) for g in menu.GROUPS], page_link(menu.ABOUT, className="group-about")], className="links", id="menu-pages", **{"aria-label": "Main"}),
             html.Button([icon("find"), html.Span("Find a player"), html.Kbd("/")], className="find", title="Find a player or page (/)", **{"aria-label": "Find a player or page"}),
             html.Button([icon("moon"), icon("sun")], className="session", **{"aria-label": "Switch between night and day session"}),
@@ -114,9 +114,9 @@ clientside_callback(
         const here = ids.find(at), a = here && [...document.querySelectorAll('#menu .links a')].find(x => x.getAttribute('href').split('?')[0] === here.href), group = a && a.closest('.group');
         const name = group && group.querySelector('button').textContent;
         document.querySelectorAll('#menu .links a').forEach(x => x === a ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
-        return [ids.map(i => (base(i) + (i === here ? ' active' : '')).trim()), groups.map(g => 'group-button' + (g.name === name ? ' active' : '')), ids.map(i => TV.mine(i.href))];
+        return [ids.map(i => (base(i) + (i === here ? ' active' : '')).trim()), groups.map(g => 'group-button' + (g.name === name ? ' active' : '')), ids.map(i => TV.mine(i.href)), TV.mine('/')];
     }""",
-    Output({"type": "nav", "href": ALL}, "className"), Output({"type": "nav-group", "name": ALL}, "className"), Output({"type": "nav", "href": ALL}, "href"), Input("_pages_location", "pathname"),
+    Output({"type": "nav", "href": ALL}, "className"), Output({"type": "nav-group", "name": ALL}, "className"), Output({"type": "nav", "href": ALL}, "href"), Output("brand", "href"), Input("_pages_location", "pathname"),
     State({"type": "nav", "href": ALL}, "id"), State({"type": "nav-group", "name": ALL}, "id"),
 )
 # the pages beside this one, above its title, keep the choice between men and women too

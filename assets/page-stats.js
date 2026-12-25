@@ -31,12 +31,9 @@
     }, { rootMargin: '-30% 0px -69% 0px' });
     page.querySelectorAll('.st-card').forEach(c => { seen.observe(c); here.observe(c); });
 
-    const old = { 'at-serve': 'at-match', 'at-points': 'at-match' }, name = location.hash.slice(1), at = name && document.getElementById(old[name] || name);
-    if (name === 'at-points') window.dash_clientside.set_props('st-match', { value: 'dominance' });
-    if (at) {       // the cards above it still grow while their charts arrive: stay with it until the visitor takes over
-      const go = new ResizeObserver(() => at.scrollIntoView()), stop = () => go.disconnect(); go.observe(page); setTimeout(stop, 5000);
-      for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, stop, { once: true });
-    }
+    /* older addresses: these two cards are one now */
+    if (/^#at-(serve|points)$/.test(location.hash)) TV.arrive('at-match');
+    if (location.hash === '#at-points') window.dash_clientside.set_props('st-match', { value: 'dominance' });
 
     /* Moving win percentage: the player whose name or line is pointed at comes forward. A click keeps him or her there. */
     const card = document.getElementById('at-form'); let kept = null, over = null;

@@ -76,8 +76,6 @@ clientside_callback(        # the address keeps the choices, so a link or the ba
         if (location.pathname === '/elo' && dash_clientside.callback_context.triggered.length) TV.note('/elo' + (q.size ? '?' + String(q).replaceAll('%2C', ',') : ''));
         return ['/dynamics' + (tour === 'W' ? '?tour=W' : ''), '/stats' + (who ? '?players=' + who : '')];
     }}""", Output("elo-dynamics", "href"), Output("elo-stats", "href"), Input("elo-tour", "value"), Input("elo-surface", "value"), Input("elo-rows", "data"), Input(ui.pick("elo", ALL), "value"), Input("elo-by", "value"), State("elo-usual", "data"))
-# a link from another page to a part of this one
-clientside_callback("() => { const to = document.getElementById(location.hash.slice(1)); if (to) requestAnimationFrame(() => to.scrollIntoView()); return location.hash; }", Output("elo-page", "data-at"), Input("elo-page", "id"))
 
 
 def rank(r, guessed):

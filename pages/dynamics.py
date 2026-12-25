@@ -177,12 +177,3 @@ clientside_callback(        # the address keeps every choice, so a link or the b
     }""", Output("dyn-elo", "href"), Output("dyn-stats", "href"), Output("dyn-geo", "href"),
     Input("dyn-tour", "value"), Input("race", "data-week"), Input("career-slots", "data"), Input("career-view", "value"), Input("career-show", "value"), Input("career-count", "value"), Input("career-by", "value"),
     State("careers", "data-first"))
-
-clientside_callback(        # an address with #top100, #weeks or #careers opens there. The charts above are still growing: stay with it until the visitor takes over
-    """() => {
-        const at = location.hash && document.getElementById(location.hash.slice(1)), page = document.getElementById('dyn-page');
-        if (!at || !page.contains(at)) return dash_clientside.no_update;
-        const go = new ResizeObserver(() => at.scrollIntoView()), stop = () => go.disconnect(); go.observe(page); setTimeout(stop, 3000);
-        for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, stop, { once: true });
-        return dash_clientside.no_update;
-    }""", Output("dyn-page", "className"), Input("dyn-page", "id"))

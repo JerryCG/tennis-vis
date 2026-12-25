@@ -4,7 +4,7 @@ Tennis careers in charts, for men and women, from the first Wimbledon in 1877 to
 
 1.94 million matches, 94,000 players, official rankings since 1973 (men) and 1987 (women), and an Elo rating after every match. Built with Dash, Plotly, D3 and DuckDB. New results arrive by themselves, twice a day.
 
-Press `/` on any page to find a player. The sun and moon button switches between day and night.
+Press `/` on any page to find a player, a tournament or a page. Two names, as in `nadal v federer`, open their head to head. The sun and moon button switches between day and night.
 
 | Page | What you can do there |
 | --- | --- |
@@ -12,9 +12,9 @@ Press `/` on any page to find a player. The sun and moon button switches between
 | [Latest](https://tennis-vis.onrender.com/latest) | The Top 10 of both tours, the newest champions and the biggest upsets |
 | [Dynamics](https://tennis-vis.onrender.com/dynamics) | The weekly ranking race at any speed, titles of up to eight players by year or age, weeks at No. 1, any old ranking list |
 | [GeoTennis](https://tennis-vis.onrender.com/geotennis) | A map of where the Top 100 come from, played over the years, by birthplace or country |
-| [Leaderboard](https://tennis-vis.onrender.com/leaderboard) | Titles, win percentage, serve, return and pressure leaders for any years and surface |
-| [Players](https://tennis-vis.onrender.com/players) | A full profile of any player: Slam results, ranking, Elo, titles, surfaces, opponents |
-| [Head to Head](https://tennis-vis.onrender.com/h2h) | Every meeting of two players, and who would win today |
+| [Leaderboard](https://tennis-vis.onrender.com/leaderboard) | Titles, weeks at No. 1, wins, serve and return: one board to choose, for any years, surface and level |
+| [All Players](https://tennis-vis.onrender.com/players) | Find anyone since 1877 by name or country. Every profile has Slam results, ranking, Elo, seasons, titles and rivals |
+| [Head to Head](https://tennis-vis.onrender.com/h2h) | Every meeting of two players, and who the ratings favour |
 | [Tournaments](https://tennis-vis.onrender.com/tournaments) | The draw and champions of every edition of every tour event; point at a player to follow them |
 | [Elo](https://tennis-vis.onrender.com/elo) | The strongest players now and ever, by surface |
 | [Records Search](https://tennis-vis.onrender.com/records) | Filter a player's matches by opponent, date, event, surface, round, result or streak, and download them |

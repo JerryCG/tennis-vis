@@ -12,7 +12,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 URL = sys.argv[1].rstrip("/")
-PAGES = [("/", ""), ("/latest", ""), ("/dynamics", ""), ("/geotennis", ""), ("/leaderboard", ""), ("/players", ""), ("/h2h", ""), ("/h2h", "?a=W200033&b=W200414"), ("/tournaments", ""),
+PAGES = [("/", ""), ("/latest", ""), ("/dynamics", ""), ("/geotennis", ""), ("/leaderboard", ""), ("/players", ""), ("/players", "?tour=W&active=all"), ("/players", "?q=williams"), ("/h2h", ""), ("/h2h", "?a=W200033&b=W200414"), ("/tournaments", ""),
          ("/tournaments", "?tour=W&name=Roland+Garros&season=2020"), ("/elo", ""), ("/records", ""), ("/records", "?player=W216347"), ("/stats", ""), ("/ds", ""), ("/about", "")]
 PAGES += [(f"/player/{p}", "") for p in ("M104925", "M104745", "M103819", "M104918", "M206173", "M207989", "M100644", "W200033", "W200414", "W200144", "W216347", "M100029")]
 FEEDS = [("/feed/" + f, "") for f in ("race?tour=M", "race?tour=W", "map?tour=M", "map?tour=W", "network?tour=M&era=open", "network?tour=W&era=all", "lines?tour=M&players=M104925,M104745,M103819&count=all",

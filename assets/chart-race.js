@@ -290,7 +290,7 @@
       },
       resize: size,
       /* On paper every chart of the page keeps the width it was drawn for, and shrinks if that is wider than a sheet (page-dynamics.css). */
-      print() { el.closest('.stack').querySelectorAll('[data-tv], .dash-graph').forEach(x => { const w = x.clientWidth; if (w) { x.style.setProperty('--wide', w + 'px'); x.style.setProperty('--paper', Math.min(1, 690 / w)); } }); },
+      print() { TV.paper(el.closest('.stack').querySelectorAll('.tv-race, .tv-lines')); },
       destroy() { cancelAnimationFrame(raf); clearTimeout(wait); clearTimeout(later); eye.disconnect(); obey.disconnect(); if (clock) clock.destroy(); document.removeEventListener('pointerdown', away); removeEventListener('scroll', leave); removeEventListener('resize', size); },
     };
   });

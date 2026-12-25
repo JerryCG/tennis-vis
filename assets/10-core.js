@@ -51,6 +51,15 @@
     to.focus({ preventScroll: true }); to.scrollIntoView();
   });
 
+  /* An address with #part opens there. The charts above it are still growing, so stay with it until the visitor takes over. */
+  TV.arrive = name => {
+    const at = document.getElementById(name || location.hash.slice(1) || ' '), page = document.getElementById('content');
+    if (!at || at === page || !page.contains(at)) return;
+    const go = new ResizeObserver(() => at.scrollIntoView({ behavior: 'instant' })), stop = () => go.disconnect(); go.observe(page); setTimeout(stop, 4000);
+    for (const by of ['wheel', 'pointerdown', 'keydown']) addEventListener(by, stop, { once: true });
+  };
+  addEventListener('_dashprivate_pushstate', () => setTimeout(TV.arrive));       // a link to a part of the page that is open
+
   /* ---- "Show all" and folded controls ---- see show_all() and fold() in tennisvis/ui.py */
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.show-all, .fold-button'); if (!b) return;
@@ -110,7 +119,12 @@
   /* paper is white: print in the day session */
   let lent = false;       // the day session is only on loan
   TV.printing = false;
-  addEventListener('beforeprint', () => { TV.printing = true; lent = TV.session() === 'night'; if (lent) apply('day'); });
+  addEventListener('beforeprint', () => {
+    TV.printing = true; lent = TV.session() === 'night'; if (lent) apply('day');
+    TV.paper(document.querySelectorAll('main .dash-graph'));
+  });
+  /* A chart keeps the width it has on the screen and is made smaller as a whole, see "Paper" in style.css. */
+  TV.paper = charts => charts.forEach(x => { const w = x.clientWidth; if (w) { x.classList.add('tv-paper'); x.style.setProperty('--wide', w + 'px'); x.style.setProperty('--paper', Math.min(1, 690 / w)); } });
   addEventListener('afterprint', () => { TV.printing = false; if (lent) apply('night'); lent = false; });
 
   /* ---- Plotly charts: always sent in night colours, recoloured here ---- */
@@ -200,7 +214,7 @@
   /* Screen readers: a group of choices and a dropdown carry the name that stands above them. */
   let named = 0;
   const nameChoices = () => document.querySelectorAll('.switch, .dash-checklist, .field .dash-dropdown[aria-labelledby]').forEach(el => {
-    if (el.closest('.tour-choice')) return;       // has its own name
+    if (el.closest('.tour-choice, [role=group][aria-label]')) return;       // has its own name
     const field = el.closest('.field'), card = el.closest('section, .card');
     const name = field ? field.querySelector('label, .label') : card && card.querySelector('h2, h3') || document.querySelector('main h1');
     if (!name || el.contains(name)) return;
@@ -265,13 +279,14 @@
   const watch = () => {
     document.querySelectorAll('[data-tv]').forEach(mount);
     new MutationObserver(list => {
-      let gone = false, choices = false;
+      let gone = false, choices = false, built = false;
       for (const m of list) {
         if (m.type === 'attributes') { mount(m.target); continue; }
         gone = gone || m.removedNodes.length > 0;
-        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
+        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); built = built || !!n.querySelector('.court'); });
       }
       if (choices) nameChoices();
+      if (built) TV.arrive();
       if (gone) for (const el of [...alive.keys()]) if (!el.isConnected) drop(el);
     }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-src', 'data-json'] });
     mark();
@@ -338,7 +353,7 @@
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); playing ? stop() : start(); return; }
       if (by === undefined) return; e.preventDefault(); stop(); move(Math.round(t) + by);
     });
-    const eye = new IntersectionObserver(([x]) => { seen = x.isIntersecting; before = performance.now(); run(); }); eye.observe(host);
+    const eye = new IntersectionObserver(all => { seen = all.at(-1).isIntersecting; before = performance.now(); run(); }); eye.observe(host);
     const wake = () => { before = performance.now(); run(); }; document.addEventListener('visibilitychange', wake);
     const setTicks = () => {
       const all = o.marks || [];

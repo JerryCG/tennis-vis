@@ -150,7 +150,7 @@
     }
 
     /* Bars grow the first time they are seen. Away from the screen new data is simply put in place. */
-    const eye = new IntersectionObserver(([x]) => {
+    const eye = new IntersectionObserver(all => { const x = all.at(-1);
       seen = x.isIntersecting;
       if (shown || !data || !seen || (x.intersectionRatio < .12 && x.intersectionRect.height < 180)) return;
       shown = true;

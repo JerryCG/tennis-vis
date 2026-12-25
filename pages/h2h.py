@@ -1,7 +1,7 @@
 import datetime as dt
 
 import dash
-from dash import Input, Output, State, callback, clientside_callback, dcc, html
+from dash import Input, Output, State, callback, dcc, html
 
 from tennisvis import metrics, queries, ui
 from tennisvis.charts import career as charts
@@ -262,10 +262,6 @@ def match(pa, pb, asked):
         out.append(careers)
     return [*out, ui.card(html.H2("Great rivalries"), great(tour, (a, b), 6)),
             ui.onward(dcc.Link("Their career lines", href=ui.url("/dynamics", tour="W" if tour == "W" else None, players=f"{a},{b}") + "#careers"), dcc.Link("The strongest now, by Elo", href=ui.url("/elo", tour="W" if tour == "W" else None)), dcc.Link("Another two players", href="/h2h"))]
-
-
-# a link from another page to a part of this one
-clientside_callback("() => { const to = document.getElementById(location.hash.slice(1)); if (to) requestAnimationFrame(() => to.scrollIntoView()); return location.hash; }", Output("h2h-page", "data-at"), Input("h2h-page", "id"))
 
 
 @callback(Output("h2h-go", "href"), Input(ui.pick("h2h-a"), "value"), Input(ui.pick("h2h-b"), "value"), State("_pages_location", "search"), prevent_initial_call=True)

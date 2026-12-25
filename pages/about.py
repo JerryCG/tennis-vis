@@ -1,5 +1,5 @@
 import dash
-from dash import Input, Output, clientside_callback, dcc, html
+from dash import dcc, html
 
 from tennisvis import live, ui
 
@@ -56,7 +56,7 @@ def layout(**_):
                     [out("D3", "https://d3js.org"), " (ISC) draws the moving charts, ", out("Plotly", "https://plotly.com/python/"), " (MIT) the others, and ", out("Dash", "https://dash.plotly.com"), " (MIT) runs the pages."],
                     ["The map shapes are from ", out("Natural Earth", "https://www.naturalearthdata.com"), " (public domain), through ", out("world-atlas", "https://github.com/topojson/world-atlas"), " (ISC)."],
                     ["The flags are ", out("circle-flags", "https://github.com/HatScripts/circle-flags"), " (MIT)."],
-                    ["The fonts are ", out("Cormorant Garamond", "https://github.com/CatharsisFonts/Cormorant"), ", ", out("Source Sans 3", "https://github.com/adobe-fonts/source-sans"), " and ", out("Archivo", "https://github.com/Omnibus-Type/Archivo"), " (all SIL Open Font License)."],
+                    ["The fonts are ", out("Cormorant Garamond", "https://github.com/CatharsisFonts/Cormorant"), ", ", out("Source Sans 3", "https://github.com/adobe-fonts/source-sans"), ", ", out("Archivo", "https://github.com/Omnibus-Type/Archivo"), " and, for the four characters of the name, ", out("Noto Serif SC", "https://github.com/notofonts/noto-cjk"), " (all SIL Open Font License)."],
                     [out("The full licence texts", "/assets/LICENCES.txt"), "."])])])),
         section("made",
                 html.P("TennisVis is made with heart for tennis lovers by Jerry Cheng. Its moving charts follow those he made with Flourish for the first version, and are now drawn by the site itself."),
@@ -66,9 +66,4 @@ def layout(**_):
     return html.Div([
         ui.heading("About the data", "Where the numbers come from, and how far you can trust them."),
         html.Div([html.Nav([html.A(name, href=f"#{key}") for key, name in SECTIONS.items()], className="about-list", **{"aria-label": "Contents"}), html.Article(text, className="about-text")], className="about"),
-        dcc.Store(id="about-at"),
     ], className="stack")
-
-
-# An address can name a section: /about#estimated
-clientside_callback("() => { const to = document.getElementById(location.hash.slice(1)); if (to) to.scrollIntoView(); return dash_clientside.no_update; }", Output("about-at", "data"), Input("about-at", "id"))

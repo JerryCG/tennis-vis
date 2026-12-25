@@ -208,7 +208,7 @@
     field.addEventListener('focusin', e => { const s = sideOf(e); if (s) light(+s.dataset.p); });
     field.addEventListener('focusout', () => light(pinned));
 
-    const eye = new IntersectionObserver(([x]) => { if (x.isIntersecting && !drawn) { drawn = true; run(best, 900); } }, { rootMargin: '0px 0px -25% 0px' });
+    const eye = new IntersectionObserver(all => { if (all.at(-1).isIntersecting && !drawn) { drawn = true; run(best, 900); } }, { rootMargin: '0px 0px -25% 0px' });
     let kept = 0;
     const back = () => { box.style.width = ''; measure(kept); };
     addEventListener('afterprint', back);

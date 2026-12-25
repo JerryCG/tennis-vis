@@ -233,7 +233,7 @@ def _players(con, s, fresh):
           -- order of search results: achievements first, then activity
           (coalesce(t.slams,0)*200+coalesce(t.titles,0)*20+coalesce(c.wins,0)+300.0/coalesce(n.rank,9999)*10+300.0/coalesce(r.best_rank,9999)*3+coalesce(c.all_wins,0)*0.05)::float weight
         from person p left join c using(player_id) left join t using(player_id) left join r using(player_id)
-          left join (select player_id, min(rank) rank, any_value(kind) kind from now group by 1) n using(player_id) left join e using(player_id)""")
+          left join (select player_id, min(rank) rank, arg_min(kind, rank) kind from now group by 1) n using(player_id) left join e using(player_id)""")
     con.unregister("fresh")
 
 

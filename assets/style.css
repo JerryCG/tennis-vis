@@ -157,9 +157,6 @@ main { max-width: var(--wide); margin: 0 auto; padding: 0 var(--side) 72px; }
 .trail a { color: var(--muted); }
 .trail a:hover { color: var(--ink); }
 .trail a.here { color: var(--ink); font-weight: 600; }
-.hero-find { display: inline-flex; align-items: center; justify-content: space-between; gap: 16px; width: min(100%, 480px); margin-top: 18px; padding: 0 12px 0 22px; height: 52px; text-align: left; border: 1px solid var(--edge); border-radius: 99px; background: var(--card); color: var(--muted); font-size: 18px; cursor: text; transition: border-color .2s; }
-.hero-find:hover { border-color: var(--gold); }
-.hero-find kbd { font: 600 15px/1 var(--text); color: var(--muted); border: 1px solid var(--line); border-radius: 99px; padding: 6px 11px; }
 @media (max-width: 760px) {
   .court-row { flex-direction: column; align-items: stretch; gap: 12px; } .court-choice { justify-content: flex-start; }
   .trail { margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); gap: 4px 16px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 var(--side), #000 calc(100% - 34px), transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--side), #000 calc(100% - 34px), transparent); }
@@ -257,6 +254,8 @@ details.table-view summary { cursor: pointer; color: var(--link); width: fit-con
 .pager .push { margin-left: auto; }
 
 /* Dash components */
+.dash-dropdown-value .hint { display: none; }       /* once chosen, the name is enough */
+.dash-datepicker { background: none; }
 .dash-dropdown, .dash-datepicker-input-wrapper { background: none; border: 1px solid var(--edge); border-radius: 21px; min-height: 42px; padding-inline: 8px; font-family: var(--text); color: var(--ink); transition: border-color .2s; }
 .dash-datepicker-input-wrapper { padding-left: 17px; }
 .dash-dropdown:hover, .dash-datepicker-input-wrapper:hover { border-color: var(--gold); }
@@ -339,16 +338,17 @@ footer.site p { display: flex; flex-wrap: wrap; justify-content: space-between; 
 /* changing session: the new one opens like a floodlight from the button */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-new(root) { z-index: 1; }
-@media (max-width: 760px) { :root { --radius: 20px; } h2 { font-size: 26px; } .grid { gap: 14px; } .stack > * + * { margin-top: 14px; } }
+@media (max-width: 760px) { .switch label, .seg button { min-height: 40px; } .switch, .seg { padding-block: 1px; } .trail a, .onward a { padding-block: 8px; } .trail { margin-block: -8px 0; } :root { --radius: 20px; } h2 { font-size: 26px; } .grid { gap: 14px; } .stack > * + * { margin-top: 14px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 /* Paper: the browser goes to the day session first (10-core.js). Of every choice only the chosen one is printed, and nothing waits to move. */
 @media print {
   *, ::before, ::after { animation: none !important; transition: none !important; }
   body { background: none; } body::before { display: none; }
-  #menu, .trail, footer.site, .onward, .show-all, .fold-button, .tv-timeline, .hero-find, .tv-tip, button.primary, .switch label:not(:has(:checked)), details:not([open]), main .slider { display: none; }
+  #menu, .trail, footer.site, .onward, .show-all, .fold-button, .tv-timeline, .tv-tip, button.primary, .switch label:not(:has(:checked)), details:not([open]), main .slider { display: none; }
   .court { padding: 0 0 14px; }
   .card { padding-inline: 0; border: 0; box-shadow: none !important; break-inside: avoid; } .card * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .switch, .switch label { padding: 0; border: 0; background: none !important; }
+  .tv-paper { width: var(--wide); zoom: var(--paper); }
   canvas { object-fit: contain; }     /* the page is narrower on paper: circles stay round */
   .map-zoom, .map-regions { display: none !important; }
 }

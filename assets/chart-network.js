@@ -436,7 +436,7 @@
     const around = new ResizeObserver(() => {      // the name in the bar grows when a visitor comes from another page
       const was = JSON.stringify(boxes); clear(); if (JSON.stringify(boxes) === was) return; anchors(); if (TV.reduced()) finish(); else heat(.15);
     });
-    const eye = new IntersectionObserver(([x]) => { seen = x.isIntersecting; if (!seen) return; if (begun) run(); else begin(); }, { threshold: [0, .12] }); eye.observe(stage);
+    const eye = new IntersectionObserver(all => { seen = all.at(-1).isIntersecting; if (!seen) return; if (begun) run(); else begin(); }, { threshold: [0, .12] }); eye.observe(stage);
     const wake = () => run(); document.addEventListener('visibilitychange', wake);
     if (document.fonts) Promise.all([document.fonts.load('600 15px "Source Sans 3"'), document.fonts.load('800 20px Archivo')]).then(() => { measure(); if (begun) { settled = false; place(); run(); } }, () => {});
     function fit() { if (!size()) return; if (data) { const old = step; if (marks() && old !== step) tl.reset({ marks: marks() }, tl.t); } if (!begun) return; if (TV.reduced()) finish(); else { draw(1, 0, true); heat(.4); } }
