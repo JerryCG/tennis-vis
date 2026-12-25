@@ -210,7 +210,7 @@ def elo_now(tour, surface="All", limit=100, days=365):
 
 @cached
 def elo_peaks(tour, surface="All", limit=25):
-    return db.rows("""select r.player_id, p.name, r.peak, r.peak_date from ratings r join players p using(player_id)
+    return db.rows("""select r.player_id, p.name, p.ioc, p.dob, r.peak, r.peak_date from ratings r join players p using(player_id)
         where p.tour=? and r.surface=? and r.peak is not null order by r.peak desc limit ?""", tour, surface, limit)
 
 
@@ -236,6 +236,15 @@ def win_chance(a, b, surface=None, best_of=3):
     if surface in ra and surface in rb:         # half overall, half this surface
         gap = (gap + ra[surface]["rating"] - rb[surface]["rating"]) / 2
     return elo_chance(gap, 0, a[0], best_of)
+
+
+@cached
+def rivalries(pairs):
+    """{(a, b): (matches a won, matches b won)} for pairs of players who met."""
+    ids = list(dict.fromkeys(p for two in pairs for p in two))
+    found = {(r["player_id"], r["opp_id"]): (r["won"], r["lost"]) for r in db.rows(f"""select player_id, opp_id, sum(won::int)::int won, sum((not won)::int)::int lost from apps
+        where status<>'W/O' and player_id in ({_marks(ids)}) and opp_id in ({_marks(ids)}) group by 1,2""", *ids, *ids)}
+    return {two: found[two] for two in pairs if two in found}
 
 
 # ---- tournaments ----
@@ -364,19 +373,6 @@ def quarter_lists(tour):
     ids = list(dict.fromkeys(i for r in lists for i in r["ids"]))
     found = {r["player_id"]: r for r in db.rows(f"select player_id, name, ioc, birthplace, lat, lon from players where player_id in ({_marks(ids)})", *ids)}
     return lists, [found[i] for i in ids]
-
-
-# ---- boards with flags ----
-
-@cached
-def slam_split(ids):
-    """{id: country, and Grand Slam titles by tournament} for the players of a board."""
-    if not ids:
-        return {}
-    slams = ", ".join(f"count(*) filter(e.name=?) {k}" for k in ("ao", "rg", "wc", "us"))
-    return {r["player_id"]: r for r in db.rows(f"""select p.player_id, p.ioc, {slams} from players p left join events e on e.champion_id=p.player_id and e.tier='G' and e.counts
-            where p.player_id in ({_marks(ids)}) group by 1,2""",
-                                               *SLAMS, *ids)}
 
 
 # ---- brackets ----
