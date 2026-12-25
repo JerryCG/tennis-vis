@@ -10,16 +10,18 @@ html[data-theme=day] .home::before { background: radial-gradient(ellipse 64% 60%
 .home-caption h1 { font-size: 33px; }
 .home-caption p { margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
 .home-choice { display: flex; gap: 10px; }
-.brand { transition: gap .45s var(--ease); } .brand-mark { transition: width .45s var(--ease), height .45s var(--ease); } .brand b { transition: font-size .45s var(--ease); }
+.brand { transition: gap .45s var(--ease); } .brand-mark { transition: width .45s var(--ease), height .45s var(--ease); } .brand b, .brand-own { transition: font-size .45s var(--ease); }
 body:has(.home) #menu { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
-body:has(.home) .brand em { display: block; }
+body:has(.home) .brand small { display: block; }
 
 @media (min-width: 901px) {
   body:has(.home) #menu { pointer-events: none; }       /* the network reaches under the bar */
   body:has(.home) #menu > * { pointer-events: auto; }
   body:has(.home) .brand { align-self: flex-start; margin-top: 18px; gap: 18px; }
   body:has(.home) .brand-mark { width: 86px; height: 86px; }
-  body:has(.home) .brand b { font-size: 56px; line-height: .88; }
+  body:has(.home) .brand b { font-size: 56px; line-height: .86; }
+  body:has(.home) .brand-own { font-size: 28px; line-height: 1.12; margin-bottom: 3px; }
+  body:has(.home) .brand small { margin-top: 5px; }
   .home > .tv-network { margin-top: -26px; }
   .home-caption { position: absolute; z-index: 1; left: 0; bottom: 146px; width: 316px; pointer-events: none; }
   .home:has(.net-dated) .home-caption { opacity: 0; }       /* the year takes its place */
@@ -29,7 +31,7 @@ body:has(.home) .brand em { display: block; }
 @media (max-width: 900px) {
   :root:has(.home) { --bar-height: 78px; }
   body:has(.home) .brand-mark { width: 54px; height: 54px; }
-  body:has(.home) .brand em { font-size: 14.5px; }
+  body:has(.home) .brand small { letter-spacing: .02em; text-transform: none; line-height: 15px; }
   .home { padding-top: 8px; }
   .home-caption p { margin-top: 3px; }
   .home-choice { margin: 12px 0 6px; }

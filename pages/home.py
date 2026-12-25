@@ -4,7 +4,7 @@ from dash import Input, Output, State, clientside_callback, dcc, html
 from tennisvis import feeds, queries, ui
 from tennisvis.charts import network  # noqa: F401  (registers its feed)
 
-dash.register_page(__name__, path="/", name="Home", title="TennisVis: tennis careers in charts")
+dash.register_page(__name__, path="/", name="Home", title="果子狸のTennisVis: tennis careers in charts")
 
 
 def layout(tour=None, era=None, **_):

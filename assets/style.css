@@ -21,6 +21,7 @@
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 @font-face { font-family: "Cormorant Garamond"; src: url(fonts/cormorant-garamond-latin-ext-700-normal.woff2) format("woff2"); font-weight: 700; font-display: swap;
   unicode-range: U+0100-0130, U+0132-0151, U+0154-02BA, U+1E00-1E9F, U+1EF2-1EFF; }
+@font-face { font-family: Guozili; src: url(fonts/guozili-noto-serif-sc-600.woff2) format("woff2"); font-weight: 600; unicode-range: U+306E, U+5B50, U+679C, U+72F8; }      /* only the four characters of the name */
 
 :root {
   --text: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
@@ -77,9 +78,10 @@ main:focus { outline: none; }       /* the skip link puts the focus here */
 .brand-mark { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent); border-radius: 30%; overflow: hidden; background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 20%, transparent), color-mix(in srgb, var(--gold) 4%, transparent)); }
 .brand-mark img { width: 82%; aspect-ratio: 95 / 78; object-fit: cover; object-position: 0 50%; display: block; }     /* the globe and the ball of the logo; its lettering is too small here */
 .brand-name { display: grid; justify-items: start; }
-.brand small { font-size: 14px; line-height: 16px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
-.brand b { font: 700 33px/.95 var(--title); letter-spacing: .005em; color: transparent; background: linear-gradient(100deg, var(--accent), var(--gold) 55%, var(--accent)); -webkit-background-clip: text; background-clip: text; padding-bottom: 3px; }
-.brand em { display: none; font-size: 16px; line-height: 1.2; font-style: normal; color: var(--muted); }
+.brand-own, .brand b { color: transparent; background: linear-gradient(100deg, var(--accent), var(--gold) 55%, var(--accent)); -webkit-background-clip: text; background-clip: text; white-space: nowrap; }
+.brand-own { font: 600 16px/1.15 Guozili, "Noto Serif SC", "Songti SC", serif; letter-spacing: .03em; }
+.brand b { font: 700 32px/.9 var(--title); letter-spacing: .005em; padding-bottom: 3px; }
+.brand small { display: none; font-size: 14px; line-height: 16px; letter-spacing: .145em; text-transform: uppercase; color: var(--gold); white-space: nowrap; }
 #menu .links { display: flex; gap: 2px; margin: 0 14px 0 auto; }
 .group { position: relative; }
 .group-button { position: relative; display: inline-flex; align-items: center; gap: 9px; height: 44px; padding: 0 17px; border: 0; border-radius: 99px; background: none; color: var(--ink); font-size: 17px; font-weight: 500; cursor: pointer; transition: background-color .2s, color .2s; }
@@ -133,12 +135,12 @@ html[data-theme=day] .session .sun { display: block; }
   #menu .brand { margin-right: auto; }
   #menu .menu-button { display: grid; }
 }
-@media (max-width: 480px) { #menu { gap: 8px; } .brand { gap: 10px; } .brand small { letter-spacing: 0; text-transform: none; } .brand b { font-size: 29px; } .brand-mark { width: 42px; height: 42px; } #menu button.find, #menu .session, #menu .menu-button { width: 42px; height: 42px; } }
+@media (max-width: 480px) { #menu { gap: 8px; } .brand { gap: 10px; } .brand b { font-size: 29px; } .brand-mark { width: 42px; height: 42px; } #menu button.find, #menu .session, #menu .menu-button { width: 42px; height: 42px; } }
 @media (max-width: 340px) { #menu { gap: 5px; } .brand b { font-size: 25px; } }
 
 /* the first seconds, before the scripts are here: Dash writes "Loading..." and this makes it the name and a light that breathes */
 ._dash-loading { position: fixed; inset: 0; color: transparent; }
-._dash-loading::before { content: "TennisVis"; position: absolute; left: 50%; top: 41vh; translate: -50% 0; color: var(--gold); font: 600 40px/1 var(--title); }
+._dash-loading::before { content: "果子狸のTennisVis"; position: absolute; left: 50%; bottom: calc(50% + 38px); translate: -50% 0; color: var(--gold); font: 600 38px/1.1 Guozili, var(--title); white-space: nowrap; }
 ._dash-loading::after, .tv-live[data-state=loading]:empty::before { content: ""; position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 34px 6px color-mix(in srgb, var(--gold) 45%, transparent); animation: tv-breathe 1.1s ease-in-out infinite alternate; }
 @keyframes tv-breathe { from { opacity: .25; transform: scale(.7); } }
 

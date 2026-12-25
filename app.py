@@ -44,6 +44,7 @@ app.index_string = """<!DOCTYPE html>
         document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: light)').matches?'day':'night')})()</script>
         """ + theme.head() + """
         <link rel="preload" href="/assets/fonts/cormorant-garamond-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/assets/fonts/guozili-noto-serif-sc-600.woff2" as="font" type="font/woff2" crossorigin>
         <link rel="preload" href="/assets/fonts/source-sans.woff2" as="font" type="font/woff2" crossorigin>
         {%css%}
     </head>
@@ -89,7 +90,7 @@ def layout():
         html.A("Skip to the content", href="#content", className="skip-link"),
         html.Header(id="menu", children=[
             dcc.Link([html.Span(html.Img(src=app.get_asset_url("logo.png"), alt=""), className="brand-mark"),
-                      html.Span([html.Small("A Tennis Data Hub "), html.B("TennisVis"), html.Em(" made by Jerry Cheng")], className="brand-name")], href="/", className="brand", title="Home"),
+                      html.Span([html.Span("果子狸の", className="brand-own"), html.B("TennisVis"), html.Small(" A Tennis Data Hub")], className="brand-name")], href="/", className="brand", title="Home"),
             html.Nav([*[group(*g) for g in menu.GROUPS], page_link(menu.ABOUT, className="group-about")], className="links", id="menu-pages", **{"aria-label": "Main"}),
             html.Button([icon("find"), html.Span("Find a player"), html.Kbd("/")], className="find", title="Find a player or page (/)", **{"aria-label": "Find a player or page"}),
             html.Button([icon("moon"), icon("sun")], className="session", **{"aria-label": "Switch between night and day session"}),

@@ -5,6 +5,7 @@ import os
 import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 os.environ["TENNISVIS_OFFLINE"] = "1"
 
@@ -285,6 +286,15 @@ def test_draws_of_every_group_stage():
     with ThreadPoolExecutor(2) as pool:
         for _ in pool.map(lambda e: page("tournaments").draw(e["name"], "", queries.bracket(e["event_id"])), odd[::max(1, len(odd) // 150)]):
             pass
+
+
+def test_the_name_has_its_own_characters():
+    with site.server.test_request_context("/"):
+        text = json.dumps(site.layout().to_plotly_json(), default=lambda x: x.to_plotly_json(), ensure_ascii=False)
+    assert text.index("果子狸の") < text.index("TennisVis") < text.index("A Tennis Data Hub")
+    assets = Path(site.app.config.assets_folder)
+    face = next(line for line in (assets / "style.css").read_text(encoding="utf-8").splitlines() if "Guozili; src" in line)
+    assert (assets / re.search(r"url\((.+?)\)", face)[1]).exists() and all(f"U+{ord(c):04X}" in face for c in "果子狸の")
 
 
 def test_the_finder_finds_more_than_players():
