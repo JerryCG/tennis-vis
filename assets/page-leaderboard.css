@@ -1,33 +1,57 @@
-/* Leaderboard. The filters stay in reach on a large screen, so that every board can be seen while it changes. */
-.lb-bar { position: relative; z-index: 20; margin: 0 calc(50% - 50vw); padding: 12px var(--pad) 0; background: var(--page); animation: lb-dim linear both; animation-timeline: scroll(root); animation-range: 40px 140px; }
-@keyframes lb-dim { from { background: transparent; } }       /* nothing passes under it before the page is scrolled */
-.stack > .court + .lb-bar { margin-top: 2px; }
-.lb-bar .filters { margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
-.lb-bar .label b { margin-left: 8px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
-.lb-bar .switch label, .lb-head .switch label { margin-right: 0; }     /* Dash adds 16 px */
-.lb-bar .dash-slider-mark { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.lb-head .field { flex: none; min-width: 0; }
-#lb-least-box[hidden] { display: none; }
-.lb-head .dash-dropdown { min-width: 150px; }
-.lb-seasons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-.lb-seasons .slider { flex: 1 1 250px; min-width: 0; padding: 0 10px; }
-@media (max-width: 1199px) { .lb-bar .field.wide { flex-basis: 100%; } }
-@media (min-width: 1200px) and (min-height: 760px) { .lb-bar { position: sticky; top: var(--bar-height); } }
+/* Leaderboard: the filters in one row, the list of all boards at the left, and one large board. */
+.lb { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 18px clamp(20px, 2.8vw, 40px); align-items: start; }
+#lb-filters { grid-column: 1 / -1; }
+.lb .filters { margin: 0; }
+#lb-other { order: 1; flex: 1 0 100%; }
+#lb-other.slider { padding: 2px 0 0; }
+.lb .dash-range-slider-input { display: block !important; width: 76px !important; max-width: none; height: 40px; box-sizing: border-box; padding: 0; border: 1px solid var(--edge); border-radius: 99px; color: var(--ink); font-size: 16px; font-variant-numeric: tabular-nums; }
+.lb .dash-slider-mark { color: var(--muted); }
+#lb-level-box .field { width: 190px; }
+.lb [hidden] { display: none !important; }
 
-.lb-none p { margin: 0 0 14px; font-size: 19px; color: var(--ink); }
-.lb-choose { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: clamp(18px, 3vw, 48px); }
-.lb-choose > * { min-width: 0; }
-.lb-menu h2 { font-size: 24px; margin-bottom: 12px; }
-.switch.lb-pick { display: grid; gap: 2px; }
-.switch.lb-pick { padding: 0; border: 0; }
-.switch.lb-pick label { padding: 7px 14px; border-radius: 12px; }
-.lb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; }
-.lb-head p { margin: 0; }
-.lb-board #lb-name { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; min-height: 1em; margin-bottom: 4px; }
-#lb-about { min-height: 1.5em; }
-@media (max-width: 900px) {
-  .lb-choose { grid-template-columns: minmax(0, 1fr); }
-  .switch.lb-pick { display: flex; flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(-1 * clamp(14px, 1.4vw, 22px)); border-radius: 0; padding-inline: clamp(14px, 1.4vw, 22px); }
-  .switch.lb-pick label { position: relative; flex: none; white-space: nowrap; min-height: 40px; }     /* relative: keeps the hidden inputs inside the strip */
+/* the list: the first board of a group carries the name of the group */
+.switch.lb-pick { display: grid; gap: 1px; padding: 0; border: 0; border-radius: 0; }
+.switch.lb-pick label { position: relative; min-height: 30px; padding: 2px 14px; margin: 0; border-radius: 10px; }
+.lb-pick label:has([data-group]) { margin-top: 40px; }
+.lb-pick label:first-child { margin-top: 26px; }
+.lb-pick [data-group]::before { content: attr(data-group); position: absolute; left: 14px; bottom: calc(100% + 5px); font-size: 14px; line-height: 20px; font-weight: 400; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; color: var(--gold); pointer-events: none; }
+
+.lb-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-bottom: 18px; }
+.lb-head h2 { font-size: clamp(28px, 2.6vw, 38px); line-height: 1; min-height: 1em; margin-bottom: 5px; }
+.lb-head p { margin: 0; min-height: 1.5em; }
+.lb-head .field { display: flex; align-items: center; gap: 10px; min-width: 0; flex: none; }
+.lb-head .field > :is(label, .label) { margin: 0; }
+.lb-head .dash-dropdown { min-width: 132px; }
+@media (max-width: 1180px) { .lb-head:has(#lb-least-box:not([hidden])) .grow { flex-basis: 100%; } }
+.lb-board .tv-bars[data-state=ready] { min-height: 0 !important; }
+.lb-board:has(.quiet) .lb-split { display: none; }     /* too narrow for the four numbers: a tap on the bar shows them */
+#lb-near { display: block; margin: 14px auto 26px; }
+/* weeks from estimated lists are striped, and the only number stands at the end of the bar */
+.bars-list li:has(.bars-seg[data-slot="4"] + .bars-seg[data-slot="4"]) .bars-seg b { display: none; }
+#lb-any .bars-seg[data-slot="4"] + .bars-seg[data-slot="4"], #lb-any .tv-key span:nth-child(2):last-child i { background: repeating-linear-gradient(-45deg, var(--s4) 0 3px, color-mix(in srgb, var(--s4) 28%, var(--card)) 3px 7px) !important; }
+
+@media (max-width: 760px) {
+  /* two buttons in one row: which board, and the filters. What they open stands below both */
+  .lb { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 10px; }
+  .lb > .fold { display: contents; }
+  .lb > .fold > .fold-button { padding-inline: 16px; }
+  #lb-menu > .fold-button { order: -2; } #lb-filters > .fold-button { order: -1; }
+  .lb > .fold > .fold-body, .lb-board { grid-column: 1 / -1; }
+  .lb > .fold > .fold-body { padding-top: 0 !important; }
+  .lb .filters { gap: 12px; }
+  .lb .switch label { min-height: 40px; }
+  .lb-board { display: flex; flex-direction: column; }       /* the bars first, then how many and which minimum */
+  .lb-head { display: contents; }
+  .lb-head .grow { order: -1; margin-bottom: 12px; }
+  .lb-head > :not(.grow) { order: 1; margin-top: 12px; align-self: flex-start; }
+  #lb-note { order: 2; }
+  #lb-other { order: 0; }
+  .lb .filters > *, #lb-level-box .field { flex: 1 1 100%; width: auto; }
+  .switch.lb-pick { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px; }
+  .switch.lb-pick label { min-height: 42px; }
+  .lb-pick label:has([data-group]) { grid-column: 1; }
+  .lb-pick label:has([data-group]) + label { margin-top: 40px; }
+  .lb-pick label:first-child + label { margin-top: 26px; }
 }
-@media (max-width: 600px) { .lb-head .grow { flex: 1 1 0; } #lb-least-box { order: 3; flex-basis: 100%; } .lb-choose { row-gap: 16px; } }
+/* on paper the line under the heading says what was chosen */
+@media print { .lb { display: block; } .lb > .fold, .lb-head > :not(.grow) { display: none !important; } }

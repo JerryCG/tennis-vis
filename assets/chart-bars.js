@@ -161,6 +161,17 @@
     eye.observe(el);
     const still = () => { list.classList.add('still'); place(plan()); void list.offsetWidth; list.classList.remove('still'); };
     document.fonts.ready.then(() => { if (data && el.isConnected) place(plan()); });
+    /* Paper has another width than the screen, so there lengths are shares of the row. Planned for a narrow page, so that every number has its place. */
+    function paper() {
+      const was = seen; seen = false; shown = true; width = Math.min(el.clientWidth, 620); still(); count(0); seen = was;
+      const share = x => `(100% - ${names}px) * ${x / (width - names)}`;
+      rows.forEach(it => {
+        it.bar.style.transform = `translateX(calc(${share(it.w)} - 100%))`; it.segs.forEach(s => { s.node.style.transform = `translateX(calc(${share(s.x)} - 100%))`; });
+        it.veil.style.transform = it.end.style.transform = 'none'; it.veil.style.left = `calc(${share(it.w)} - 1px)`; it.end.style.left = `calc(${share(it.w)} - ${16 * it.w / (width - names)}px)`;
+      });
+    }
+    const back = () => { if (!data) return; width = el.clientWidth; rows.forEach(it => { it.veil.style.left = it.end.style.left = ''; }); still(); };
+    addEventListener('afterprint', back);
 
     return {
       update(d, first) {
@@ -192,9 +203,9 @@
         if (shown) count(0); else { settle(); eye.unobserve(el); eye.observe(el); }
       },
       session() { list.classList.add('still'); void list.offsetWidth; list.classList.remove('still'); },       // colours change at once
-      resize(w) { if (!data || w === width) return; width = w; still(); },
-      print() { if (!data) return; const was = seen; seen = false; shown = true; still(); count(0); seen = was; },
-      destroy() { cancelAnimationFrame(raf); eye.disconnect(); document.removeEventListener('pointerdown', away); },
+      resize(w) { if (!data || w === width || TV.printing) return; width = w; still(); },
+      print() { if (data) paper(); },
+      destroy() { cancelAnimationFrame(raf); eye.disconnect(); document.removeEventListener('pointerdown', away); removeEventListener('afterprint', back); },
     };
   });
 })();

@@ -7,14 +7,14 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 from tennisvis import queries, ui
 from tennisvis.charts import moving
 
-
-def title(name="Wimbledon", season=None, **_):
-    return f"{name} {str(season or '')[:4]}".strip() + " | TennisVis"
-
-
-dash.register_page(__name__, path="/tournaments", name="Tournaments", title=title)
+dash.register_page(__name__, path="/tournaments", name="Tournaments", title="Tournaments: every draw and its champion | TennisVis")
 ROUNDS = {"R128": "Round of 128", "R64": "Round of 64", "R32": "Round of 32", "R16": "Round of 16", "QF": "Quarterfinals", "SF": "Semifinals", "AF": "All-comers final", "F": "Final"}
-SHORTCUTS = (*queries.SLAMS, "ATP Finals", "WTA Finals", "Olympics")
+BIG = (*queries.SLAMS, "ATP Finals", "WTA Finals", "Olympics")
+# The leaderboard for the level of an event. All other events: all titles.
+LEADERS = {"Grand Slam": ("slams", "Most Grand Slam titles"), "Olympics": ("olympics", "Most Olympic titles"), **dict.fromkeys(("ATP Finals", "WTA Finals"), ("tourfinals", "Most Tour Finals titles")),
+           **dict.fromkeys(("Masters 1000", "WTA 1000", "Tier I"), ("masters", "Most titles at 1000 events"))}
+OF = {"M": "men’s", "W": "women’s"}
+NEAR = 3        # an edition so many years away may stand for the one that was asked for
 SAME = [("ATP Finals", "WTA Finals"), ("Canada Masters", "Canadian Open")]      # one event, two names
 SLOTS = {"Hard": 7, "Clay": 2, "Grass": 8}      # the colours of the surfaces, as in theme.SURFACE_COLORS
 SET = re.compile(r"(\d+)-(\d+)(?:\((\d+)\))?")
@@ -46,15 +46,19 @@ def first_names(name):
     return n
 
 
+def level(event):
+    return "Tour event" if event["label"] == "Tour" else event["label"]
+
+
 def link(tour, name, season):
     return ui.url("/tournaments", tour=tour, name=name, season=season)
 
 
-def counterpart(name, tour):
-    """The same event on the other tour, under the name it has there."""
-    names = {t["name"] for t in queries.tournaments(tour)}
+def counterpart(name, tour, year=None):
+    """The same event on one tour, under the name it has there in that year or nearest to it, or None."""
     tries = [name, name.removesuffix(" Masters"), f"{name} Masters", *(b for pair in SAME for a, b in (pair, pair[::-1]) if a == name)]
-    return next((n for n in tries if n in names), "Wimbledon")
+    found = {n: min(abs(r["season"] - int(year or r["season"])) for r in queries.editions(tour, n)) for n in tries if queries.editions(tour, n)}
+    return min(found, key=found.get, default=None)
 
 
 def with_keys(rows):
@@ -66,6 +70,23 @@ def with_keys(rows):
         out.append((key, f"{r['season']} ({r['start']:%B})" if many[r["season"]] > 1 else str(r["season"]), r))
         seen.add(r["season"])
     return out
+
+
+def find(tour, name, season):
+    """What an address asks for: the tour, the name of the event there, its editions with their keys, which of them is asked for or nearest, how many years
+    away that is, and a sentence if the name is unknown. No editions: only the other tour has the event."""
+    tour, note, year = tour if tour in ui.TOUR_NAMES else "M", None, re.match(r"\d{4}", str(season or ""))
+    known = name and (counterpart(name, tour, year and year[0]) or next((name for t in ui.TOUR_NAMES if queries.editions(t, name)), None))
+    if not known:
+        newest = queries.newest_slam(tour)
+        note = name and "We have no tournament of that name. Here is the newest Grand Slam."
+        known, season = newest["name"], None if name else season
+        season = season or newest["season"]
+    keyed = with_keys(queries.editions(tour, known))
+    at = next((i for i, (k, _, _) in enumerate(keyed) if k == str(season)), None)
+    if at is None and year and keyed:
+        at = min(range(len(keyed)), key=lambda i: abs(keyed[i][2]["season"] - int(year[0])))
+    return tour, known, keyed, at or 0, abs(keyed[at or 0][2]["season"] - int(year[0])) if keyed and year and not note else 0, note
 
 
 # ---- the draw ----
@@ -160,7 +181,7 @@ def groups(matches):
 
 # ---- the champion ----
 
-def board(now, final):
+def scoreboard(now, final):
     """The final as a scoreboard, the champion large."""
     sets = SET.findall(now["final_score"] or "")
     status = final["status"] if final else ""
@@ -171,8 +192,8 @@ def board(now, final):
             mine, theirs = int(s[me]), int(s[1 - me])
             cells.append(html.Span([str(mine), html.Sup(s[2]) if s[2] and mine < theirs else None], className=" ".join(["win"] * (mine > theirs) + ["tens"] * (max(mine, theirs) > 9)) or None))
         return html.Div([html.Img(src=f"/assets/flags/{ioc if ioc and len(ioc) == 3 else 'none'}.svg", alt=ui.flag_name(ioc), title=ui.flag_name(ioc)),
-                         html.Div([html.Span("Runner-up" if me else "Champion", className="tn-role"),
-                                   html.Span([ui.player_link(pid, name), html.Span(f"Seed {seed(number)}", className="tn-seed") if seed(number) else None], className="tn-who")]),
+                         html.Div([html.Div([html.Span("Runner-up" if me else "Champion"), html.Small(f"Seed {seed(number)}") if seed(number) else None], className="tn-role"),
+                                   ui.player_link(pid, name, className="tn-who")]),
                          html.Div(cells, className="tn-sets")], className="tn-line second" if me else "tn-line")
     note = {"RET": "The runner-up retired.", "W/O": "The final was not played: a walkover.", "DEF": "The runner-up was defaulted."}.get(status)
     return html.Div([side(now["champion_id"], now["champion"], now["ioc"], final and final["seed"], 0),
@@ -197,59 +218,92 @@ def facts(now, rows, matches):
         if seeds:
             best = min(seeds)
             out.append(ui.tile("Seeds beaten", len(seeds), f"Highest: {best[1]} ({best[0]})"))
+    met = now["finalist_id"] and queries.meetings(pid, now["finalist_id"])
+    if met and met["won"] + met["lost"]:
+        n = met["won"] + met["lost"]
+        out.append(ui.tile(f"Against {now['finalist']}", ui.record(met["won"], met["lost"]), dcc.Link(f"All {n} meetings" if n > 1 else "Their only meeting", href=ui.url("/h2h", a=pid, b=now["finalist_id"]) + "#meetings")))
     return html.Div(out, className="tiles tn-facts")
 
 
 # ---- the page ----
 
-def layout(tour="M", name="Wimbledon", season=None, **_):
+def layout(tour="M", name=None, season=None, **_):
     return page(tour, name, season)
 
 
 @queries.cached(keep=6)
 def page(tour, name, season):
-    tour = tour if tour in ui.TOUR_NAMES else "M"
-    known = queries.tournaments(tour)
-    name = name if queries.editions(tour, name) else "Wimbledon"
-    rows = queries.editions(tour, name)
-    keyed = with_keys(rows)
-    at = next((i for i, (k, _, _) in enumerate(keyed) if k == str(season)), 0)
+    asked, (tour, name, keyed, at, away, note) = season, find(tour, name, season)
+    if away > NEAR or not keyed:
+        theirs = find("W" if tour == "M" else "M", name, season)
+        there = theirs[2] and not theirs[4] and theirs[2][theirs[3]][2]
+        near = queries.events_near(tour, there["start"], there["surface"]) if there else ()
+        if near or not keyed:
+            return elsewhere(tour, name, keyed, at, theirs, near)
     key, label, now = keyed[at]
-    matches = queries.bracket(now["event_id"])
+    if away:
+        note = f"We have no {OF[tour]} {name} of {str(asked)[:4]}. Here is {label}, the nearest."
+    rows, matches = [r for _, _, r in keyed], queries.bracket(now["event_id"])
     final = next((m for m in matches if m["round"] == "F" and m["player_id"] == now["champion_id"]), None)
 
-    surface = {"Hard": " on hard court", None: ""}.get(now["surface"], f" on {str(now['surface']).lower()}")
-    about = [now["label"] + surface] + ([f"{entrants(matches)} players"] if entrants(matches) else []) + [f"from {ui.day(now['start'])}".replace(" ", "\u00a0")]
+    surface = {"Hard": "on hard court", None: ""}.get(now["surface"], f"on {str(now['surface']).lower()}")
+    about = [f"{'' if now['label'] == name else level(now)} {surface}".strip()] + ([f"{entrants(matches)} players"] if entrants(matches) else []) + [f"from {ui.day(now['start'])}".replace(" ", "\u00a0")]
+    board_name, board_text = LEADERS.get(now["label"], ("titles", "Most titles"))
+    since, most = min(r["season"] for r in rows), titles(rows, now["surface"])
+    repeated = most is not None       # a chart without children counts as empty
     return html.Div([
-        ui.heading(f"{name} {label}", f"{ui.TOUR_NAMES[tour]}'s singles. {', '.join(about)}.", at="/tournaments"),
-        chooser(tour, name, key, known, keyed, at),
-        html.Section([board(now, final), facts(now, rows, matches), medal(name, matches)], className="card tn-final") if now["champion_id"] else None,
+        ui.heading(f"{name} {label}", [f"{about[0][:1].upper()}{', '.join(about)[1:]}. ", html.A("All champions", href="#champions")], "/tournaments", ui.tour_switch("tn-tour", tour)),
+        chooser(tour, name, keyed, at, key),
+        note and html.P(note, className="tn-note", role="status"),
+        html.Section([scoreboard(now, final), facts(now, rows, matches), medal(name, matches)], className="card tn-final") if now["champion_id"] else None,
         *draw(name, label, matches),
-        html.Div([ui.card(html.H2(f"Most titles since {min(r['season'] for r in rows)}"), titles(rows, now["surface"])), ui.card(html.H2("Champions"), html.Div(champions(tour, name, keyed, now), id="tn-past", className="tall tn-past"))], className="tn-two"),
+        html.Div([ui.card(html.H2("Most titles"), html.P(f"Since {since}", className="note top"), most) if repeated else None,
+                  html.Section([html.H2("Champions"), None if repeated else html.P(f"Nobody has won it twice since {since}.", className="note top"), champions(tour, name, keyed, now)], className="card tn-past")],
+                 className="tn-two" if repeated else None, id="champions"),
+        ui.onward(*([dcc.Link("Compare the finalists", href=f"/stats?players={now['champion_id']},{now['finalist_id']}")] if now["champion_id"] and now["finalist_id"] else []),
+                  dcc.Link(board_text, href=ui.url("/leaderboard", tour=tour, board=board_name)), dcc.Link("The newest champions", href="/latest")),
     ], className="stack")
 
 
-def chooser(tour, name, key, known, keyed, at):
-    options = [{"label": f"{t['name']} ({t['first']}–{t['last']})", "value": t["name"]} for t in known]
-    if name not in {t["name"] for t in known}:
-        options.insert(0, {"label": name, "value": name})
-
-    def step(i, text, way):
-        if not 0 <= i < len(keyed):
-            return html.Span(text, className=f"tn-step {way}", **{"aria-disabled": "true"})
-        when, alone = keyed[i][2], "(" not in keyed[i][1]
-        return dcc.Link(str(when["season"]) if alone else f"{when['start']:%b} {when['season']}", href=link(tour, name, keyed[i][0]), className=f"tn-step {way}", title=f"{name} {keyed[i][1]}")
-    offered = {t["name"] for t in known}
-    quick = []
-    for n in SHORTCUTS:
-        if n in offered:
-            has = {k for k, _, _ in with_keys(queries.editions(tour, n))}
-            quick.append(dcc.Link(n, href=link(tour, n, key[:4] if key[:4] in has else None), className="tn-chip" + (" on" if n == name else "")))
+def elsewhere(tour, name, keyed, at, theirs, near):
+    """An edition that only the other tour had: say so, and offer what this tour played at that time."""
+    other, title, editions, i = theirs[:4]
+    key, label, _ = editions[i]
+    offers = [html.Div([html.H3(dcc.Link(e["name"], href=link(tour, e["name"], e["season"]))), html.P(", ".join(filter(None, [level(e), (e["surface"] or "").lower(), f"from {ui.day(e['start'])}"]))),
+                        html.P([ui.flag(e["ioc"]), ui.player_link(e["champion_id"], e["champion"]), " won"])]) for e in near]
+    if keyed:
+        lede = [f"We have no {OF[tour]} edition of this year. The nearest is ", dcc.Link(f"{name} {keyed[at][1]}", href=link(tour, name, keyed[at][0])), "."]
+    else:
+        lede = f"There is no {OF[tour]} tournament of this name."
     return html.Div([
-        ui.filters(ui.tour_switch("tn-tour", tour), ui.field("Tournament", dcc.Dropdown(id="tn-name", options=options, value=name, clearable=False, maxHeight=400), "wide"),
-                   html.Div([html.Label("Season", htmlFor="tn-season"),
-                             html.Div([step(at + 1, "First", "back"), ui.choice("tn-season", {k: t for k, t, _ in keyed}, key, clearable=False, maxHeight=400), step(at - 1, "Latest", "on")], className="tn-season")], className="field auto tn-years")),
-        html.Nav(quick, className="tn-chips", **{"aria-label": "Big tournaments"}), dcc.Location(id="tn-go", refresh="callback-nav")], className="tn-pick")
+        ui.heading(f"{title} {label}", lede, "/tournaments", ui.tour_switch("tn-tour", tour)),
+        chooser(tour, name, keyed, None, key),
+        ui.card(html.H2(f"{ui.TOUR_NAMES[tour]}’s tournaments at that time"), html.Div(offers, className="tn-near")) if near else None,
+        ui.onward(dcc.Link(f"The {OF[other]} {title} {label}", href=link(other, title, key))),
+    ], className="stack")
+
+
+def chooser(tour, name, keyed, at, key):
+    """One row: the big events, all others in a list, and the year. `at` is None where the tour had no such edition."""
+    known = queries.tournaments(tour)
+    big = [n for n in BIG if any(t["name"] == n for t in known)]
+    others = [{"label": f"{t['name']} ({t['first']}–{t['last']})", "value": t["name"]} for t in known if t["name"] not in big]
+    if keyed and name not in big and all(o["value"] != name for o in others):
+        others.insert(0, {"label": name, "value": name})
+
+    def event(n):
+        seasons = {k for k, _, _ in with_keys(queries.editions(tour, n))}
+        return dcc.Link(n, href=link(tour, n, key[:4] if key[:4] in seasons else None), className="on" if n == name else "")
+
+    def step(i, way, text):
+        if at is None or not 0 <= at + i < len(keyed):
+            return html.Span(className=f"tn-step {way}", **{"aria-hidden": "true"})
+        return dcc.Link(html.Span(f"{text}: {keyed[at + i][1]}"), href=link(tour, name, keyed[at + i][0]), className=f"tn-step {way}", title=keyed[at + i][1])
+    return html.Div([
+        html.Nav([event(n) for n in big], className="tn-big", **{"aria-label": "Big tournaments"}),
+        ui.field("Other tournaments", dcc.Dropdown(id="tn-name", options=others, value=name if keyed and name not in big else None, placeholder="Other events", clearable=False, maxHeight=400), "tn-other"),
+        html.Div([step(1, "back", "The one before"), ui.field("Year", ui.choice("tn-season", {k: t for k, t, _ in keyed}, key if at is not None else None, placeholder="Year", clearable=False, maxHeight=400)), step(-1, "on", "The next one")], className="tn-season", hidden=not keyed),
+        dcc.Store(id="tn-at", data=[name, key]), dcc.Location(id="tn-go", refresh="callback-nav")], className="tn-pick", role="group", **{"aria-label": "Tournament and year"})
 
 
 def third_place(name):
@@ -271,25 +325,26 @@ def draw(name, label, matches):
     columns = {"r": "Round", "w": "Winner", "l": "Loser", "s": "Score", "t": "Time"}
     if data:
         cards.append(html.Section([html.H2("The draw"),
-                                   html.P("The results are exact. Which section stands above which is not in the data, so that order is only an estimate.", className="note top") if data["guess"] else None,
                                    ui.live("bracket", data=data, height=300, label=f"The draw of {name} {label}, round by round"),
+                                   html.P("The results are exact. Which section stands above which is not in the data, so that order is only an estimate.", className="note") if data["guess"] else None,
                                    ui.table_view(columns, rows, label=f"All {len(matches)} matches in a list") if len(data["matches"]) < len(matches) else None], className="card tn-draw"))
     elif matches:
-        cards.append(ui.card(html.H2("Matches"), html.Div(ui.table(columns, rows), className="tall")))
+        cards.append(ui.card(html.H2("Matches"), ui.table(columns, rows, first=15, what="matches")))
     beside = data and len(cards) == 2 and len(stage) <= 2 and len(data["rounds"]) <= 2      # the finals of eight players
     return [html.Div(cards, className="tn-beside")] if beside else cards
 
 
 def titles(rows, surface):
-    """Who won it most, as moving bars."""
+    """Who won it most, as moving bars. Nothing if nobody won it twice."""
     won = {}
     for r in rows:
         if r["champion_id"]:
             won.setdefault(r["champion_id"], {"player_id": r["champion_id"], "name": r["champion"], "ioc": r["ioc"], "years": []})["years"].append(r["season"])
-    best = sorted((p for p in won.values() if len(p["years"]) > 1), key=lambda p: (-len(p["years"]), p["years"][-1]))[:12]
+    best = sorted((p for p in won.values() if len(p["years"]) > 1), key=lambda p: (-len(p["years"]), p["years"][-1]))
     if not best:
-        return html.P("Nobody has won this title twice.")
-    return ui.live("bars", data=moving.bars([p | {"n": len(p["years"])} for p in best], "n", slot=SLOTS.get(surface, 1), tip=lambda p: [["", years(p["years"])]]), height=38 * len(best), label="Players with the most titles here")
+        return None
+    data = moving.bars([p | {"n": len(p["years"])} for p in best], "n", slot=SLOTS.get(surface, 1), step=42, show=10, tip=lambda p: [["", years(p["years"])]])
+    return ui.live("bars", data=data, height=42 * len(data["rows"]), label="Players with the most titles here")
 
 
 def years(seasons):
@@ -307,22 +362,20 @@ def champions(tour, name, keyed, now):
     several = len({r["surface"] for _, _, r in keyed}) > 1
     rows = [{"y": dcc.Link(label, href=link(tour, name, key), className="here" if r is now else ""), "c": html.Span([ui.flag(r["ioc"]), ui.player_link(r["champion_id"], r["champion"])]) if r["champion_id"] else "",
              "f": ui.player_link(r["finalist_id"], r["finalist"]) if r["finalist_id"] else "", "s": r["final_score"], "u": r["surface"]} for key, label, r in keyed]
-    return ui.table({"y": "Season", "c": "Champion", "f": "Runner-up", "s": "Final"} | ({"u": "Surface"} if several else {}), rows)
+    return ui.table({"y": "Season", "c": "Champion", "f": "Runner-up", "s": "Final"} | ({"u": "Surface"} if several else {}), rows, first=10, what="champions")
 
 
-@callback(Output("tn-go", "href"), Input("tn-tour", "value"), Input("tn-name", "value"), Input("tn-season", "value"), State("tn-tour", "value"), prevent_initial_call=True)
-def go(_tour, name, season, tour):
-    """Another event or tour keeps the season, if there was an edition."""
+@callback(Output("tn-go", "href"), Input("tn-tour", "value"), Input("tn-name", "value"), Input("tn-season", "value"), State("tn-at", "data"), prevent_initial_call=True)
+def go(tour, other, season, at):
+    """Another event keeps the year if there was an edition. Men or women keeps event and year, and the page says so if there was none."""
+    name, key = at
     if dash.ctx.triggered_id == "tn-season":
         return link(tour, name, season)
-    name = counterpart(name, tour)
-    year = str(season or "")[:4]
-    return link(tour, name, year if any(str(r["season"]) == year for r in queries.editions(tour, name)) else None)
+    if dash.ctx.triggered_id == "tn-name":
+        return link(tour, other, key[:4] if any(str(r["season"]) == key[:4] for r in queries.editions(tour, other)) else None) if other else dash.no_update
+    return link(tour, counterpart(name, tour, key[:4]) or name, key[:4])
 
 
-# The list of champions opens at the season that is shown.
-clientside_callback("""season => {
-    const list = document.getElementById('tn-past'), row = list.querySelector('tr:has(.here)');
-    if (row) list.scrollTop = row.offsetTop - (list.clientHeight - row.offsetHeight) / 2;
-    return season;
-}""", Output("tn-past", "data-season"), Input("tn-season", "value"))
+# The name of the tab and of the bookmark, a moment after Dash has written its own.
+clientside_callback("at => { setTimeout(() => { const h = document.querySelector('h1'); if (h && location.pathname === '/tournaments') document.title = h.textContent + ' | TennisVis'; }, 60); return dash_clientside.no_update; }",
+                    Output("tn-at", "modified_timestamp"), Input("tn-at", "data"))
