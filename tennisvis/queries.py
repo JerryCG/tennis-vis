@@ -7,6 +7,7 @@ from threading import Lock
 from . import db, live
 
 TOUR = ("G", "F", "M", "O", "500", "250", "T", "D")     # tour-level matches, as counted in official records
+PRO = (*TOUR, "Q", "C", "I")                            # all professional levels: also qualifying, Challengers and ITF, but no exhibitions and no juniors
 BIG = ("G", "F", "M", "O")                              # the titles TennisVis has always counted
 OPEN_ERA = dt.date(1968, 4, 22)
 SLAMS = ("Australian Open", "Roland Garros", "Wimbledon", "US Open")
@@ -110,6 +111,11 @@ def year_before(tour):
     return dt.date.fromisoformat(live.newest(tour)) - dt.timedelta(days=365)
 
 
+def playing(p):
+    """Had a match in the year before the newest result."""
+    return bool(p["last_date"]) and p["last_date"] >= year_before(p["tour"])
+
+
 @cached
 def countries():
     """The codes of all countries that players come from."""
@@ -141,10 +147,16 @@ def rank_history(pid):
         union all select date, rank, points, kind from estimates where player_id=? order by date""", pid, pid)
 
 
+# The score of two players, wherever the site shows it: does this meeting count? Walkovers, exhibitions and juniors never do. For women every professional match counts,
+# as with the WTA. For men only matches at tour level count, as with the ATP. If two men never met there, all their professional matches do.
+_SCORED = f"""(a.status<>'W/O' and a.tier in {PRO} and (a.tier in {TOUR} or a.player_id like 'W%'
+    or not bool_or(a.status<>'W/O' and a.tier in {TOUR}) over(partition by a.player_id, a.opp_id)))"""
+
+
 @cached(keep=12)       # the largest results, up to a few MB each
 def career(pid):
-    """Every match of one player with opponent and event, oldest first."""
-    f = db.frame("""select a.*, e.name event, e.full_name, e.label, e.indoor, coalesce(e.counts and (a.round<>'F' or a.player_id in (champion_id, finalist_id) and a.opp_id in (champion_id, finalist_id)), false) counts, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand
+    """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent."""
+    f = db.frame(f"""select a.*, e.name event, e.full_name, e.label, e.indoor, coalesce(e.counts and (a.round<>'F' or a.player_id in (champion_id, finalist_id) and a.opp_id in (champion_id, finalist_id)), false) counts, o.name opp_name, o.ioc opp_ioc, o.hand opp_hand, {_SCORED} scored
         from apps a left join events e using(event_id) left join players o on o.player_id=a.opp_id
         where a.player_id=? order by a.start, a.round_no, a.match_num, a.event_id, a.opp_id""", pid)
     f["day"] = f.played.fillna(f.start)
@@ -266,10 +278,10 @@ def win_chance(a, b, surface=None, best_of=3):
 
 @cached
 def rivalries(pairs):
-    """{(a, b): (matches a won, matches b won)} for pairs of players who met."""
+    """{(a, b): (matches a won, matches b won)} for pairs of players with a meeting that counts."""
     ids = list(dict.fromkeys(p for two in pairs for p in two))
-    found = {(r["player_id"], r["opp_id"]): (r["won"], r["lost"]) for r in db.rows(f"""select player_id, opp_id, sum(won::int)::int won, sum((not won)::int)::int lost from apps
-        where status<>'W/O' and player_id in ({_marks(ids)}) and opp_id in ({_marks(ids)}) group by 1,2""", *ids, *ids)}
+    found = {(r["player_id"], r["opp_id"]): (r["won"], r["lost"]) for r in db.rows(f"""select player_id, opp_id, sum(won::int)::int won, sum((not won)::int)::int lost from
+        (select player_id, opp_id, won, {_SCORED} scored from apps a where player_id in ({_marks(ids)}) and opp_id in ({_marks(ids)})) where scored group by 1,2""", *ids, *ids)}
     return {two: found[two] for two in pairs if two in found}
 
 
@@ -304,12 +316,6 @@ def events_near(tour, day, surface, limit=4):
 
 
 @cached
-def meetings(a, b):
-    """How often a player beat another, and lost. Walkovers do not count, as on Head to Head."""
-    return db.rows("select count(*) filter(won) won, count(*) filter(not won) lost from apps where player_id=? and opp_id=? and status<>'W/O'", a, b)[0]
-
-
-@cached
 def latest_champions(limit=8):
     return db.rows("""select e.tour, e.name, e.label, e.surface, e.start, e.final_score, e.champion_id, p.name champion, p.ioc, e.finalist_id, q.name finalist, e.event_id
         from events e join players p on p.player_id=e.champion_id left join players q on q.player_id=e.finalist_id
@@ -328,16 +334,18 @@ def biggest_upsets(limit=8, days=120):
 
 # ---- match search ----
 
-EVENT_GROUPS = {"GS": "Grand Slams", "1000": "ATP / WTA 1000", "Finals": "Tour Finals", "Olympics": "Olympics", "500": "500", "250": "250", "Team": "Team events"}
+EVENT_GROUPS = {"GS": "Grand Slams", "1000": "1000 events", "Finals": "Tour Finals", "Olympics": "Olympics", "500": "500 events", "250": "250 events", "Team": "Team events"}
+LEVELS = {"tour": TOUR, "pro": PRO}      # any other level: everything, also exhibitions and juniors
 _GROUP_TIER = {"GS": "G", "1000": "M", "Finals": "F", "Olympics": "O", "500": "500", "250": "250", "Team": "D"}
 
 
 def records(pid, opponent=None, surface=None, event=None, round_=None, result=None, streak=None, start=None, end=None, level="tour"):
-    """Matches of a player that meet every condition, newest first. Works on the cached career, so it answers in milliseconds."""
+    """Matches of a player that meet every condition, newest first. Works on the cached career, so it answers in milliseconds.
+    A streak is a run among all matches, so with one the result does not matter."""
     f = career(pid)
     f = f[f.status != "W/O"] if streak else f
-    if level == "tour":
-        f = f[f.tier.isin(TOUR)]
+    if level in LEVELS:
+        f = f[f.tier.isin(LEVELS[level])]
     if start:
         f = f[f.day >= start]
     if end:
@@ -356,7 +364,7 @@ def records(pid, opponent=None, surface=None, event=None, round_=None, result=No
         f = f[f.event == event]
     if round_:
         f = f[finals(f) if round_ == "F" and not event else f["round"] == round_]
-    if result:
+    if result and not streak:
         f = f[f.won == result.lower().endswith("win")]
         if result.startswith("Tie-break"):       # decided in a tie-break
             f = f[f.score.fillna("").str.contains(r"7-6\S*$|\[\d+-\d+\]$")]

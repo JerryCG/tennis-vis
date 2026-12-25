@@ -74,7 +74,7 @@ def win_rates(f, since=None):
 
 def rivals(f, pid, limit=8):
     """Live bars: the most-played opponents, wins and losses. Each opens Head to Head. Only for a career with at least three opponents met more than once."""
-    g = f[(f.status != "W/O") & f.opp_id.notna()].groupby("opp_id").agg(n=("won", "size"), w=("won", "sum"), name=("opp_name", "first"), ioc=("opp_ioc", "first"), last=("day", "max")).reset_index()
+    g = f[f.scored & f.opp_id.notna()].groupby("opp_id").agg(n=("won", "size"), w=("won", "sum"), name=("opp_name", "first"), ioc=("opp_ioc", "first"), last=("day", "max")).reset_index()
     g = g[g.n > 1].sort_values(["n", "w"], ascending=False).head(limit)
     if len(g) < 3:
         return None
@@ -173,8 +173,8 @@ def elo_year(f):
 
 
 def lead(f, a, b):
-    """Who was ahead in a rivalry after every meeting. Above zero player a led, below it player b."""
-    f = f[f.status != "W/O"]
+    """Who was ahead in a rivalry after every meeting that counts. Above zero player a led, below it player b."""
+    f = f[f.scored]
     day, won = pd.DatetimeIndex(f.day), f.won.to_numpy()
     wins, losses = won.cumsum(), (~won).cumsum()
     gap = wins - losses

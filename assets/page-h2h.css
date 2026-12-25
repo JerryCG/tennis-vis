@@ -22,6 +22,7 @@
 .hh-swap:hover::before { rotate: 180deg; }
 .hh-story { margin: 15px 0 0; text-align: center; font-size: 18px; }
 .hh-sets { white-space: nowrap; }
+.hh-aside { margin: 4px 0 0; text-align: center; font-size: 16px; }        /* what the score leaves out */
 .hh-story:first-child { margin: 0 0 20px; color: var(--ink); }
 
 /* a name that opens the list of players */
@@ -31,7 +32,7 @@
 .hh-pick .dash-dropdown-clear { display: none; }
 .hh-pick .dash-dropdown-trigger-icon { flex: none; box-sizing: border-box; width: 30px; height: 30px; padding: 6px; border: 1px solid var(--edge); border-radius: 50%; fill: var(--gold); color: var(--gold); transition: transform .15s, border-color .2s, background-color .2s; }
 .hh-pick .dash-dropdown:hover .dash-dropdown-trigger-icon { border-color: var(--gold); background: var(--veil); }
-.hh-pick .dash-dropdown-content { min-width: min(370px, 92vw); font: 400 17px/1.4 var(--text); color: var(--ink); text-align: left; }
+.hh-pick .dash-dropdown-content { min-width: min(370px, 100vw - 2 * var(--side) - 34px); font: 400 17px/1.4 var(--text); color: var(--ink); text-align: left; }
 .hh-who .dash-dropdown-wrapper { display: flex; }
 .hh-who .dash-dropdown { flex: 0 1 auto; width: auto; min-height: 0; padding: 0; border: 0; border-radius: 10px; }
 .hh-who .dash-dropdown-trigger { display: block; min-height: 0; padding: 0; text-align: start; }        /* the button stays beside the last word */
@@ -64,6 +65,8 @@ a.hh-row > span { color: var(--link); } a.hh-row:hover { text-decoration: none; 
 .hh-meetings > div:not(.scroll) { display: contents; }        /* the button and the link share a line */
 .hh-meetings > a { display: inline-block; margin-top: 14px; font-size: 16px; } .hh-meetings > div:not(.scroll) + a { margin-left: 24px; }
 .hh-more { display: none; }     /* round and surface, on a phone only */
+.hh-off { margin-left: 12px; font-size: 15px; color: var(--muted); }        /* a meeting that does not count: quiet, but there */
+.hh-meetings table.data tr:has(.hh-off) td { color: var(--muted); } .hh-meetings tr:has(.hh-off) .hh-won { font-weight: 400; } .hh-meetings tr:has(.hh-off) .hh-won::before { background: none; box-shadow: inset 0 0 0 2px var(--side); }
 .hh-won { display: inline-flex; align-items: center; gap: 9px; font-weight: 600; }
 .hh-won::before { content: ""; width: 11px; height: 11px; border-radius: 50%; background: var(--side); }
 
@@ -80,7 +83,7 @@ a.hh-row > span { color: var(--link); } a.hh-row:hover { text-decoration: none; 
 .hh-groups .hh-row { --num: 2em; margin-top: 7px; font-size: 25px; }
 .hh-page .grid > .card { display: flex; flex-direction: column; } .hh-page .grid .hh-tape { flex: 1 1 auto; max-height: calc(var(--rows) * 62px); }        /* its rows fill a card as high as its neighbour */
 .hh-page .grid > .card > .note { margin-top: auto; padding-top: 14px; }
-.hh-elo { flex: 1 0 380px; min-height: 0; }
+.hh-elo { flex: 1 0 380px; min-height: 0; } .hh-page > .card > .hh-elo { height: 450px !important; }        /* beside another card, or alone: there it needs a height of its own, also on paper */
 
 /* ---- numbers side by side ---- */
 .hh-tape { width: 100%; border-collapse: collapse; margin-top: 8px; font-variant-numeric: tabular-nums; table-layout: fixed; }
@@ -116,12 +119,12 @@ a.hh-row > span { color: var(--link); } a.hh-row:hover { text-decoration: none; 
   .hh-meetings :is(th, td):nth-child(8) { display: none; } .hh-meetings table.data :is(th, td) { padding-inline: 7px; }
 }
 @media (max-width: 760px) {
-  .hh-side { display: grid; grid-row: span 4; grid-template-rows: subgrid; justify-items: start; gap: 0; } .hh-side:last-child { justify-items: end; }        /* the same lines on both sides, also under long names */
+  .hh-side { display: grid; grid-template-columns: minmax(0, 1fr); grid-row: span 4; grid-template-rows: subgrid; justify-items: start; gap: 0; } .hh-side:last-child { justify-items: end; }        /* the same lines on both sides, also under long names */
   .hh-side > img { width: 46px; }
   .hh-who { display: contents; } .hh-pick { align-self: end; width: 100%; margin-top: 10px; } .hh-who p { margin-top: 5px; font-size: 15px; } .hh-who p span { display: block; } .hh-who p span::first-letter { text-transform: uppercase; } .hh-who p .hh-comma { display: none; }
   .hh-who > a { padding: 9px 0; }
-  .hh-pick .dash-dropdown { font-size: 27px; } .hh-who .dash-dropdown-value { padding-inline-end: 38px; }
-  .hh-pick .dash-dropdown-value { overflow-wrap: anywhere; }
+  .hh-who .hh-pick { min-width: 0; } .hh-who .dash-dropdown { font-size: clamp(20px, 6.1vw, 25px); } .hh-who .dash-dropdown-value { padding-inline-end: 34px; overflow-wrap: break-word; }
+  .hh-who .dash-dropdown-trigger-icon { width: 27px; height: 27px; padding: 5px; margin-inline-start: -27px; } .hh-side:last-child .dash-dropdown-trigger-icon { margin-inline: 0 -27px; }
   .hh-sides { gap: 0 14px; } .hh-score { gap: 12px; } .hh-score b { font-size: min(128px, 33vw); }
   .hh-story { font-size: 17px; }
   .hh-page .hh-cuts { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 26px; } .hh-cuts .hh-row { padding: 4px 0; }
@@ -135,11 +138,15 @@ a.hh-row > span { color: var(--link); } a.hh-row:hover { text-decoration: none; 
   .hh-meetings .scroll { overflow: visible; } .hh-meetings thead { display: none; }
   .hh-meetings table, .hh-meetings tbody { display: block; }
   .hh-meetings > div:not(.scroll) + a, .hh-meetings > a { display: block; margin: 6px 0 -6px; padding: 9px 0; }
-  .hh-more { display: inline; color: var(--muted); }
+  .hh-more { display: inline; color: var(--muted); } .hh-off { margin: 0; font-size: inherit; } .hh-off::before { content: ", "; } .hh-off::first-letter { text-transform: lowercase; }
   .hh-meetings tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
   .hh-meetings table.data td { display: block; padding: 0; border: 0; white-space: normal; background: none !important; }
   .hh-meetings td:nth-child(5) { grid-area: 1 / 1; } .hh-meetings td:nth-child(6) { grid-area: 1 / 2; text-align: right; }
   .hh-meetings td:nth-child(2) { grid-area: 2 / 1; font-size: 15.5px; } .hh-meetings td:nth-child(1) { grid-area: 2 / 2; text-align: right; font-size: 15.5px; color: var(--muted) !important; }
   .hh-meetings td:nth-child(3), .hh-meetings td:nth-child(4), .hh-meetings td:nth-child(7), .hh-meetings td:nth-child(8) { display: none !important; }
 }
-@media print { .hh-swap, .hh-pick .dash-dropdown-trigger-icon, .hh-who > a { display: none; } }
+@media print {
+  .hh-swap, .hh-pick .dash-dropdown-trigger-icon, .hh-who > a { display: none; }
+  main:has(.hh-page) { padding-bottom: 0; }        /* no empty sheet at the end */
+  .hh-page .hh-score { grid-template-columns: 1fr 1fr; gap: 34px; }
+}

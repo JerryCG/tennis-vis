@@ -62,6 +62,39 @@ def test_a_streak_and_a_result_have_their_own_sentence():
     assert re.fullmatch(r"Rafael Nadal lost \d+ matches on clay", title(NADAL, None, "Clay", None, None, "Lose"))
 
 
+def test_a_streak_is_a_run_among_all_results():
+    """With the filter "Won" the streak was once every match he ever won."""
+    alone = queries.records(DJOKOVIC, streak="Longest Wins")
+    assert len(alone) == 43 and all(alone.won) and all(len(queries.records(DJOKOVIC, streak="Longest Wins", result=r)) == 43 for r in ("Win", "Lose"))
+    assert not queries.records(DJOKOVIC, streak="Longest Losses", result="Win").won.any()
+    body = page("records").layout(player=DJOKOVIC, result="Win", streak="Longest Wins")
+    assert by_id(body, "rec-result").value is None and by_id(body, "rec-result").disabled
+
+
+def test_the_level_is_named_if_it_matters():
+    """Sinner and Alcaraz also met at a Challenger, so the sentence says which matches it counts."""
+    records = page("records")
+
+    def said(a, b, level):
+        chosen = [a, b, *[None] * 7, level]
+        return words(records.summary(queries.records(*chosen), chosen)[0])
+    assert said("M206173", "M207989", "tour").endswith("against Carlos Alcaraz, at tour level")
+    assert said("W200003", "W200079", "pro") == "Justine Henin won 12 of 25 matches against Kim Clijsters, at all professional levels"
+    assert said(DJOKOVIC, NADAL, "tour") == "Novak Djokovic won 31 of 60 matches against Rafael Nadal"
+    assert set(records.LEVELS) == {"tour", "pro", "all"}
+
+
+@pytest.mark.parametrize("room,kind", [(16, "off"), (8, "tight")])
+def test_the_names_of_the_years_do_not_touch(room, kind):
+    """The chosen year always has its name. No other name stands in its place."""
+    f = queries.records("M100284")       # Connors, 1970 to 1996
+    first, last = int(f.season.min()), int(f.season.max())
+    for year in (None, first + 1, first + 11, last - 1):
+        columns = [x for x in walk(page("records").by_year(f[f.status != "W/O"], year)) if getattr(x, "className", "") == "rec-year"]
+        named = [i for i, x in enumerate(columns) if kind not in x.children[2].className.split()]
+        assert (year is None or year - first in named) and min(b - a for a, b in zip(named, named[1:], strict=False)) >= len(columns) / room
+
+
 def test_a_chosen_year_stays_among_the_others():
     f = queries.records(NADAL, FEDERER)
     chart = page("records").by_year(f[f.status != "W/O"], 2008)
@@ -75,7 +108,8 @@ def test_pages_of_matches():
     with site.server.test_request_context("/"):
         table, _, where, top, foot, chips, onward = records.search(1, "lite", NADAL, *NO_FILTER, "tour")
         last = records.search(9999, "lite", NADAL, *NO_FILTER, "tour")
-    assert len(table.children.children[1].children) == records.PAGE and where.startswith("51 to 100 of ")
+    rows = [x for x in walk(table) if type(x).__name__ == "Tr"][1:]
+    assert len(rows) == records.PAGE and [getattr(x, "className", None) == "rest" for x in rows] == [False] * records.SHORT + [True] * (records.PAGE - records.SHORT) and "Show 30 more" in words(table) and where.startswith("51 to 100 of ")
     assert [b.disabled for b in top] == [False, False] and [b.children for b in foot] == ["Newer", "Older"] and top[0].id != foot[0].id
     assert last[3][1].disabled and not last[3][0].disabled       # a page after the last one shows the last one
     assert "Djokovic v Nadal at Roland Garros" in words(chips) and "Who has the most" in words(onward)

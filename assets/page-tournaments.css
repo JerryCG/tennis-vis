@@ -52,6 +52,7 @@ span.tn-step { color: var(--context); border-color: var(--line); }
 .tn-near p { margin: 0; } .tn-near .flag { margin-right: .45em; }
 
 /* ---- groups, titles, past champions ---- */
+.tn-set { white-space: nowrap; }
 .tn-groups { display: grid; gap: 12px 40px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .tn-groups table { table-layout: fixed; }
 .tn-groups th:nth-child(2) { width: 22%; } .tn-groups th:nth-child(3) { width: 17%; } .tn-groups th:nth-child(4) { width: 21%; }
@@ -93,4 +94,4 @@ span.tn-step { color: var(--context); border-color: var(--line); }
   .tn-past td:nth-child(2) { font-weight: 600; }
   .tn-past td:nth-child(3):not(:empty)::before { content: "beat "; color: var(--muted); }
 }
-@media print { .tn-pick, .court .lede a { display: none; } }
+@media print { .tn-pick, .court .lede a[href="#champions"] { display: none; } }
