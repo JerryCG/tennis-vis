@@ -9,20 +9,23 @@
 import argparse
 import contextlib
 import json
+import os
 import shutil
 import sys
 import time
 from pathlib import Path
 
 
-def yield_memory():
-    """On Linux, make this process the first to be stopped if memory runs out, never the web server."""
+def visitors_first():
+    """On Linux, let the web server go first when the processor is busy, and stop this process first if memory runs out."""
     with contextlib.suppress(OSError):
         Path("/proc/self/oom_score_adj").write_text("1000")
+    with contextlib.suppress(OSError, AttributeError):
+        os.nice(19)
 
 
 def update(args):
-    yield_memory()
+    visitors_first()
     from . import live
     from .config import BASE
     from .pipeline import build, check, fetch

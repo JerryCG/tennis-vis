@@ -201,6 +201,21 @@
 
   /* ---- live charts ---- */
   const kinds = {}, alive = new Map(), answers = new Map();
+  /* A request can be lost while the server is being replaced: at every release, and now and then in between.
+     All requests of this site only read, so a lost one is asked again, for about eight seconds. */
+  const ask = window.fetch;
+  window.fetch = async (...given) => {
+    for (let wait = 500; ; wait *= 2) {
+      try {
+        const answer = await ask(...given);
+        if (wait > 4000 || ![502, 503, 504].includes(answer.status)) return answer;
+      } catch (e) {
+        if (wait > 4000 || e.name === 'AbortError') throw e;
+      }
+      await new Promise(done => setTimeout(done, wait));
+    }
+  };
+
   /* factory(el) builds the chart inside el and returns {update(data, first), resize(width, height), session(name), print(), destroy()}. Only update is required.
      print() draws everything at once, before paper: also what waits to be seen. */
   TV.chart = (kind, factory) => { kinds[kind] = factory; document.querySelectorAll(`[data-tv="${kind}"]`).forEach(mount); };

@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Start the site as Render does, in 512 MB, and visit every page. Linux only (needs systemd).
-# With EXPECT_REFRESH=1 it also waits for the background update to put new data live.
+# With EXPECT_REFRESH=1 it also waits for the background update to put new data live, while visitors ask for pages.
+# CPU=50% gives the server half a processor.
 # With TENNISVIS_RENEW=<MB> it also makes sure that the worker is replaced when it gets that large.
 set -euo pipefail
 export PORT=10000
 cleanup() { sudo systemctl stop tennisvis-test.service >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
-sudo systemd-run --unit tennisvis-test --collect --uid "$(id -u)" --working-directory "$PWD" \
+sudo systemd-run --unit tennisvis-test ${CPU:+-p CPUQuota=$CPU} -p OOMPolicy=continue --collect --uid "$(id -u)" --working-directory "$PWD" \
   -p MemoryMax=512M -p MemorySwapMax=0 -p MemoryAccounting=yes \
   -E PATH="$PATH" -E PORT="$PORT" -E TENNISVIS_RENEW="${TENNISVIS_RENEW:-400}" -E LD_LIBRARY_PATH="${LD_LIBRARY_PATH:-}" -E TENNISVIS_OFFLINE="${TENNISVIS_OFFLINE:-0}" \
   "$(command -v gunicorn)" --preload app:server
@@ -21,6 +22,7 @@ cat /tmp/health.json; memory
 
 if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   before=$(python -c "import json; print(json.load(open('/tmp/health.json'))['built'])")
+  python tests/visit.py "http://localhost:$PORT" --many 200 > /tmp/during.txt & visitors=$!
   for i in $(seq 60); do
     sleep 5
     now=$(curl -fsS -m 10 "localhost:$PORT/healthz" | python -c "import json, sys; print(json.load(sys.stdin)['built'])")
@@ -28,6 +30,8 @@ if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   done
   [ "$now" != "$before" ] || fail "the background update put no new data live"
   echo "updated: $before -> $now"; memory
+  wait $visitors || { cat /tmp/during.txt; fail "a page did not answer during the update"; }
+  echo "during the update: $(cat /tmp/during.txt)"; memory
 fi
 
 python tests/visit.py "http://localhost:$PORT" || fail "a page did not answer"
