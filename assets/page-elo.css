@@ -1,6 +1,5 @@
 /* Elo */
 .elo-bar .switch label, .elo-career .switch label { margin-right: 0; }     /* Dash adds 16 px */
-.elo-bar { padding-top: 18px; }
 .elo-bar .filters { margin: 0; }
 .card:has(.bars-list.quiet) .elo-beside { display: none; }     /* no room for the rankings, so do not promise them */
 .elo-how p { max-width: 72ch; }

@@ -1,6 +1,6 @@
 /* The ranking race. The height of a row follows the window, so ten bars and the timeline fit on one screen (rounded in chart-race.js). */
-.tv-race { --row: clamp(30px, calc((100vh - 350px) / 10), 58px); --axis: 30px; --names: 170px; --year: 170px; min-height: calc(var(--row) * 10 + 110px) !important; }
-.race-plot { position: relative; }
+.tv-race { --row: clamp(30px, calc((100vh - 376px) / 10), 58px); --axis: 30px; --names: 170px; --year: 170px; min-height: calc(var(--row) * 10 + 110px) !important; }
+.race-plot { position: relative; clip-path: inset(-4px -24px); }     /* a number of the axis that leaves does not leave the card */
 .race-axis { position: absolute; left: var(--names); right: 0; top: 0; bottom: 0; pointer-events: none; }
 .race-tick { position: absolute; left: 0; top: 0; bottom: 0; width: 0; will-change: transform, opacity; }
 .race-tick::after { content: ""; position: absolute; left: -.5px; top: 24px; bottom: 0; width: 1px; background: var(--edge); opacity: .75; }

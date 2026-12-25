@@ -6,12 +6,14 @@ The address contains the versions of the data and of the site, so browsers may k
 
 import datetime as dt
 import json
+import re
 
 from flask import Response, request
 
 from . import __version__, db, queries
 
 _feeds = {}
+_VERSUS = re.compile(r"\s+(?:v|vs|vs\.|versus|against)\s+", re.I)
 
 
 def plain(x):
@@ -66,6 +68,14 @@ def register(server):
 
 @feed("search")
 def search(q=""):
-    q = q.strip()
-    return [{"id": r["player_id"], "name": r["name"], "tour": r["tour"], "ioc": r["ioc"], "from": r["first_season"], "to": r["last_season"]}
-            for r in queries.search(q, None, 12)]
+    """What the finder shows, best first: a pair for "nadal v federer", then players, then tournaments. A tournament typed in full comes before the players."""
+    q = " ".join(q.split())[:80]
+    pair = _VERSUS.split(q, maxsplit=1)
+    if len(pair) == 2 and all(len(p.strip()) > 1 for p in pair):
+        a = next(iter(queries.search(pair[0], None, 1)), None)
+        b = a and next((r for r in queries.search(pair[1], a["tour"], 2) if r["player_id"] != a["player_id"]), None)
+        return [{"a": a["player_id"], "b": b["player_id"], "name": f"{a['name']} v {b['name']}", "tour": a["tour"]}] if b else []
+    players = [{"id": r["player_id"], "name": r["name"], "tour": r["tour"], "ioc": r["ioc"], "from": r["first_season"], "to": r["last_season"]} for r in queries.search(q, None, 12)]
+    events = [{"event": r["name"], "name": r["name"], "tour": r["tour"], "from": r["first"], "to": r["last"]} for r in queries.find_events(q)]
+    whole = any((r["name"].lower() + " ").startswith(q.lower() + " ") for r in events)
+    return events + players if whole else players + events

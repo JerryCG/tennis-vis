@@ -80,6 +80,12 @@ def meta():
     return db.current().meta
 
 
+def newest(tour):
+    """The day of the last result of a tour, Challengers included."""
+    through = meta()["through"][tour]
+    return max(through["tour"], through["challenger"])
+
+
 busy = threading.Event()        # a refresh is running: do not replace the worker now, or its successor would start a second one beside it
 _visit = float("-inf")          # when a visitor last asked for something
 

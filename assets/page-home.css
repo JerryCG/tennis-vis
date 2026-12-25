@@ -1,30 +1,43 @@
-/* Home. The hero is shorter than the shared one, so the network shows below it on a laptop screen. */
-.court.home-hero { padding-block: clamp(26px, 2vw, 34px) clamp(24px, 2vw, 32px); }
-.court.home-hero .title { font-size: clamp(58px, 10vw, 164px); }
-.court.home-hero h1 { margin-top: clamp(14px, 1.3vw, 20px); }
-.court.home-hero .lede { margin-top: 5px; max-width: none; text-wrap: balance; }
-.court.home-hero .hero-find { margin-top: 16px; }
+/* Home is a stage: the network in a pool of light, the name in one corner, what it shows in another, and the desk with the controls below.
+   The name is the lockup of the bar. Here it stands large, on every other page small, and it is never on a page twice. */
+main:has(.home) { padding-bottom: 0; }
+.home { position: relative; display: flex; flex-direction: column; height: calc(100svh - var(--bar-height)); min-height: 520px; padding-bottom: 18px; }
+.home::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--bar-height)) calc(50% - 50vw) 0; pointer-events: none;
+  background: radial-gradient(ellipse 64% 60% at 50% 46%, var(--stage) 0 30%, transparent 100%), radial-gradient(ellipse 44% 42% at 50% 44%, color-mix(in srgb, var(--gold) 8%, transparent), transparent 100%); }
+html[data-theme=day] .home::before { background: radial-gradient(ellipse 64% 60% at 50% 46%, var(--stage) 0 40%, transparent 100%); }
+.home > .tv-network { flex: 1 1 auto; }
+.home-caption { transition: opacity .35s; }
+.home-caption h1 { font-size: 33px; }
+.home-caption p { margin: 6px 0 0; font-size: 16px; line-height: 1.4; }
+.home-choice { display: flex; gap: 10px; }
+.brand { transition: gap .45s var(--ease); } .brand-mark { transition: width .45s var(--ease), height .45s var(--ease); } .brand b { transition: font-size .45s var(--ease); }
+body:has(.home) #menu { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; border-color: transparent; }
+body:has(.home) .brand em { display: block; }
 
-.home-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 10px 24px; margin-bottom: 12px; }
-.home-top .lede { margin: 0; max-width: 120ch; }
-.home-top > div:first-child { flex: 1 1 420px; min-width: 0; }
-.home-choice { display: flex; flex-wrap: wrap; gap: 10px; }
-.home-choice .switch label.dash-options-list-option { margin: 0; }
-.home-more { display: inline-block; margin-top: 12px; }
-
-.home-list { list-style: none; margin: 0; padding: 0; }
-.home-list li { display: flex; align-items: center; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 17px; line-height: 1.3; color: var(--muted); }
-.home-list li:first-child { border-top: 0; }
-.home-list li > div { min-width: 0; }
-.home-list li > .home-event { flex: none; margin-left: auto; text-align: right; font-size: 15.5px; }
-.home-list a { font-weight: 550; }
-.home-list p a { font-weight: 400; }
-.home-list p { margin: 1px 0 0; font-size: 15.5px; }
-.home-list b { flex: none; width: 62px; font: 800 27px/1 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
-.home-list li > .flag { flex: none; width: 30px; height: 30px; margin: 0; }
-.home-score { white-space: nowrap; }
-.home-keep { white-space: nowrap; margin-left: 2px; }
-.home-thanks { margin: 26px auto 0 !important; max-width: 76ch; text-align: center; }
-@media (max-width: 480px) { .home-list b { width: 50px; font-size: 23px; } .home-list li { gap: 10px; } }
-@media (max-width: 600px) { .home-choice .switch label { padding-inline: 11px; } .home-choice { gap: 8px; } .court.home-hero .lede { margin-top: 9px; } }
-@media (hover: none) { .home-hero kbd { display: none; } }
+@media (min-width: 901px) {
+  body:has(.home) #menu { pointer-events: none; }       /* the network reaches under the bar */
+  body:has(.home) #menu > * { pointer-events: auto; }
+  body:has(.home) .brand { align-self: flex-start; margin-top: 18px; gap: 18px; }
+  body:has(.home) .brand-mark { width: 86px; height: 86px; }
+  body:has(.home) .brand b { font-size: 56px; line-height: .88; }
+  .home > .tv-network { margin-top: -26px; }
+  .home-caption { position: absolute; z-index: 1; left: 0; bottom: 146px; width: 316px; pointer-events: none; }
+  .home:has(.net-dated) .home-caption { opacity: 0; }       /* the year takes its place */
+  .home-choice { position: absolute; z-index: 2; left: 0; bottom: 18px; }
+  .home .net-under { padding-left: 392px; }
+}
+@media (max-width: 900px) {
+  :root:has(.home) { --bar-height: 78px; }
+  body:has(.home) .brand-mark { width: 54px; height: 54px; }
+  body:has(.home) .brand em { font-size: 14.5px; }
+  .home { padding-top: 8px; }
+  .home-caption p { margin-top: 3px; }
+  .home-choice { margin: 12px 0 6px; }
+}
+@media (max-width: 600px) {
+  .home-caption h1 { font-size: 29px; }
+  .home-choice { gap: 8px; } .home-choice .switch { flex-wrap: nowrap; } .home-choice .switch label { padding-inline: 11px; white-space: nowrap; }
+  .home .net-under { flex-flow: row wrap; justify-content: flex-start; gap: 0 14px; margin-top: 4px; }
+  .home .net-key { display: contents; } .home .net-under > .net-open { margin-left: auto; height: 40px; padding: 0 16px; }
+  .home .net-key > span { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; color: var(--muted); }
+}

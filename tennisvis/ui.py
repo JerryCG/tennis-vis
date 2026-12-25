@@ -8,7 +8,7 @@ import dash
 import pandas as pd
 from dash import ALL, MATCH, Input, Output, State, callback, clientside_callback, dcc, html
 
-from . import feeds, queries
+from . import feeds, menu, queries
 from .charts import theme
 from .countries import country_name
 
@@ -110,9 +110,28 @@ def card(*children, wide=False, **kw):
     return html.Section(children, className="card wide" if wide else "card", **kw)
 
 
-def heading(title, lede=None):
-    """The band on top of every page."""
-    return html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="court")
+def trail(at):
+    """The small line above a title: the group of the page, and links to the other pages in it."""
+    group, pages = menu.siblings(at)
+    return group and html.Nav([html.Span(group, className="trail-group"), *[dcc.Link(name, href=href, id={"type": "near", "href": href}, className="here" if href == at else "") for name, href, *_ in pages]],
+                              className="trail", **{"aria-label": f"{group}, pages"})
+
+
+def heading(title, lede=None, at=None, *choice):
+    """The top of every page: its group, the title with one line about it, and at the right end what the whole page follows, usually men or women.
+    `at` is the address of the page, for the line that names its group."""
+    words = html.Div([html.H1(title), html.P(lede, className="lede") if lede else None], className="court-words")
+    return html.Div([trail(at), html.Div([words, html.Div(choice, className="court-choice") if choice else None], className="court-row")], className="court")
+
+
+def onward(*links):
+    """One quiet line at the foot of a page: where a visitor may want to go next. links: dcc.Link."""
+    return html.Nav([html.Span("Next"), *links], className="onward", **{"aria-label": "Where to go next"})
+
+
+def fold(label, *controls, **kw):
+    """Controls that are open on wide screens and wait behind one button on phones. See assets/10-core.js."""
+    return html.Div([html.Button(label, className="fold-button", type="button", **{"aria-expanded": "false"}), html.Div(controls, className="fold-body")], className="fold", **{"data-open": "false"}, **kw)
 
 
 def tile(label, value, sub=None):
@@ -122,16 +141,24 @@ def tile(label, value, sub=None):
     return html.Div(parts, className="tile")
 
 
-def table(columns, rows, numeric=(), id=None):
-    """Plain HTML table. columns: {key: heading}; rows: list of dicts."""
+def table(columns, rows, numeric=(), id=None, first=None, what="rows"):
+    """Plain HTML table. columns: {key: heading}; rows: list of dicts. With `first`, only so many rows show at first, and a button below shows all."""
+    cut = bool(first) and len(rows) > first + 2
+
     def cls(k):
         return "num" if k in numeric else None
 
     def cell(v):
         return "" if v is None or (isinstance(v, float) and pd.isna(v)) else v
     head = html.Thead(html.Tr([html.Th(h, className=cls(k), scope="col") for k, h in columns.items()]))
-    body = html.Tbody([html.Tr([html.Td(cell(r.get(k)), className=cls(k)) for k in columns]) for r in rows])
-    return html.Div(html.Table([head, body], className="data", **({"id": id} if id else {})), className="scroll", tabIndex=0)
+    body = html.Tbody([html.Tr([html.Td(cell(r.get(k)), className=cls(k)) for k in columns], className="rest" if cut and i >= first else None) for i, r in enumerate(rows)])
+    box = html.Div(html.Table([head, body], className="data", **({"id": id} if id else {})), className="scroll cut" if cut else "scroll", tabIndex=0)
+    return html.Div([box, show_all(len(rows), what)]) if cut else box
+
+
+def show_all(n, what="rows"):
+    """A button that opens the element before it: there the class "cut" hides everything with the class "rest". See assets/10-core.js."""
+    return html.Button(f"Show all {n:,} {what}", className="plain show-all", type="button", **{"aria-expanded": "false"})
 
 
 def table_view(columns, rows, numeric=(), label="Show the numbers"):
@@ -160,7 +187,8 @@ def numbers(fig):
 # ---- controls ----
 
 def tour_switch(id, value="M"):
-    return field("Tour", dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in TOUR_NAMES.items()], value=value, inline=True, className="switch"), "auto")
+    """Men or women, for the right end of the title row. The browser remembers the choice for the links to other pages, see assets/16-menu.js."""
+    return html.Div(dcc.RadioItems(id=id, options=[{"label": v, "value": k} for k, v in TOUR_NAMES.items()], value=value, inline=True, className="switch"), className="tour-choice", role="radiogroup", **{"aria-label": "Men or women"})
 
 
 def choice(id, options, value=None, placeholder=None, clearable=True, **kw):

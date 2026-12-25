@@ -15,7 +15,7 @@ NEW = 1500      # the rating of a new player, where the bars start
 def layout(tour=None, surface=None, **_):
     men, women = (queries.favourites(t, SINCE) for t in "MW")
     return html.Div([
-        ui.heading("Elo ratings", "A strength score that moves after every match: beating a strong opponent earns more than beating a weak one. Rankings count results of the past year, while Elo asks how good a player is now."),
+        ui.heading("Elo ratings", "How good a player is now: a score that moves after every match.", at="/elo"),
         html.Div(ui.filters(ui.tour_switch("elo-tour", tour if tour in START else "M"),
                             ui.field("Surface", dcc.RadioItems(id="elo-surface", options=list(SURFACES), value=surface if surface in SURFACES else "All", inline=True, className="switch"), "auto")), className="elo-bar"),
         html.Div([
@@ -29,6 +29,7 @@ def layout(tour=None, surface=None, **_):
             ui.card(html.H2("What a lead is worth"), html.P("Chance to win a best-of-three match against a player with a lower rating", className="note top"),
                     ui.live("bars", id="elo-chance", height=280, label="Chance to win by lead in rating points")),
             html.Section([html.H2("How it works"),
+                    html.P("Beating a strong opponent earns more than beating a weak one. Rankings count the results of the past year, while Elo asks how good a player is now."),
                     html.P(f"Everyone starts at {NEW}. After a match the winner takes points from the loser, and more when the win was unexpected. New players move faster: the largest possible change is 250 / (matches played + 5) to the power 0.4. "
                            "Walkovers, exhibitions and juniors do not count. A separate rating uses only the matches on each surface."),
                     html.P(f"In tour matches since {SINCE} between ranked players, the one with the higher rating won {men['elo']:.1f}% of the time for men and {women['elo']:.1f}% for women. The one with the better ranking won {men['rank']:.1f}% and {women['rank']:.1f}%. "

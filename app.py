@@ -8,13 +8,9 @@ import dash
 from dash import ALL, Dash, Input, Output, State, clientside_callback, dcc, html
 from flask import has_request_context, jsonify, request
 
-from tennisvis import __version__, feeds, live, ui
+from tennisvis import __version__, feeds, live, menu, ui
 from tennisvis.charts import theme
 from tennisvis.config import ATTRIBUTION
-
-NAV = [("Home", "/"), ("Dynamics", "/dynamics"), ("GeoTennis", "/geotennis"), ("Leaderboard", "/leaderboard"), ("Players", "/players"),
-       ("Head to Head", "/h2h"), ("Tournaments", "/tournaments"), ("Elo", "/elo"), (["Records", html.Span(" Search")], "/records"), (["Stats", html.Span(" Visualization")], "/stats"),
-       ("DSTennis", "/ds")]       # a second word in a span is left out where the bar is short
 
 app = Dash(__name__, use_pages=True, title="TennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},
@@ -47,7 +43,7 @@ app.index_string = """<!DOCTYPE html>
         <script>(function(){var s;try{s=JSON.parse(localStorage.getItem('tv-session'))}catch(e){}
         document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: light)').matches?'day':'night')})()</script>
         """ + theme.head() + """
-        <link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/assets/fonts/cormorant-garamond-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
         <link rel="preload" href="/assets/fonts/source-sans.woff2" as="font" type="font/woff2" crossorigin>
         {%css%}
     </head>
@@ -72,27 +68,39 @@ def icon(name):
     return html.I(className=f"icon {name}", style={"maskImage": image, "WebkitMaskImage": image})
 
 
+def page_link(page, **kw):
+    name, href, about, words = page
+    return dcc.Link([html.B(name, **{"data-words": words}), html.Span(about)], href=href, id={"type": "nav", "href": href}, **kw)
+
+
+def group(name, pages):
+    """One of the three menu groups: a button with a small panel. In the sheet on phones every panel is open and the name is only a heading. See assets/16-menu.js."""
+    panel = "menu-" + name.lower()
+    return html.Div([
+        html.Button(name, id={"type": "nav-group", "name": name}, className="group-button", **{"aria-expanded": "false", "aria-controls": panel}),
+        html.Div([html.Div(name, className="group-name"), *map(page_link, pages)], className="group-panel", id=panel),
+    ], className="group")
+
+
 def layout():
     if not has_request_context():       # Dash calls this once at import, before the server forks: open no database there
         return html.Div()
-    through = live.meta()["through"]
-    newest = max(through[t][k] for t in "MW" for k in ("tour", "challenger"))
     return html.Div([
         html.A("Skip to the content", href="#content", className="skip-link"),
         html.Header(id="menu", children=[
-            dcc.Link([html.Img(src=app.get_asset_url("logo.png"), alt=""), "TennisVis"], href="/", className="brand", title="Home"),
-            html.Nav([dcc.Link(name, href=href, id={"type": "nav", "href": href}) for name, href in NAV], className="links", **{"aria-label": "Main"}),
+            dcc.Link([html.Span(html.Img(src=app.get_asset_url("logo.png"), alt=""), className="brand-mark"),
+                      html.Span([html.Small("A Tennis Data Hub "), html.B("TennisVis"), html.Em(" made by Jerry Cheng")], className="brand-name")], href="/", className="brand", title="Home"),
+            html.Nav([*[group(*g) for g in menu.GROUPS], page_link(menu.ABOUT, className="group-about")], className="links", id="menu-pages", **{"aria-label": "Main"}),
             html.Button([icon("find"), html.Span("Find a player"), html.Kbd("/")], className="find", title="Find a player or page (/)", **{"aria-label": "Find a player or page"}),
             html.Button([icon("moon"), icon("sun")], className="session", **{"aria-label": "Switch between night and day session"}),
-            html.Button([icon("menu"), html.Span("Menu")], className="menu-button", **{"aria-label": "Menu", "aria-expanded": "false"}),
+            html.Button(icon("menu"), className="menu-button", **{"aria-label": "Menu", "aria-expanded": "false", "aria-controls": "menu-pages"}),
         ]),
         html.Main(dash.page_container, id="content"),
         html.Footer(className="site", children=[
-            html.Div(f"Results through {ui.day(newest)}."),
-            html.Div(ATTRIBUTION),
-            html.Div(["Men's rankings after 8 June 2026 are estimated from match results. ", dcc.Link("About the data", href="/about")]),
-            html.Div([f"TennisVis {__version__}, made with heart for tennis lovers by Jerry Cheng. Suggestions or comments: ",
-                      html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu")]),
+            html.P([html.Span(f"TennisVis {__version__}, made with heart for tennis lovers by Jerry Cheng.", className="footer-made"), html.Span([
+                dcc.Link("About the data", href="/about"), html.A("Code on GitHub", href="https://github.com/JerryCG/tennis-vis", target="_blank", rel="noopener"),
+                html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu", title="Suggestions or comments")], className="footer-links")]),
+            html.P(f"Men's results through {ui.day(live.newest('M'))}, women's through {ui.day(live.newest('W'))}. Men's rankings after 8 June 2026 are estimated from match results. {ATTRIBUTION}"),
         ]),
     ])
 
@@ -100,12 +108,18 @@ def layout():
 app.layout = layout
 
 clientside_callback(
-    """(path, ids) => ids.map(i => {
-        const at = i.href === '/' ? path === '/' : (path || '').startsWith(i.href) || (i.href === '/players' && (path || '').startsWith('/player/'));
-        return at ? 'active' : '';
-    })""",
-    Output({"type": "nav", "href": ALL}, "className"), Input("_pages_location", "pathname"), State({"type": "nav", "href": ALL}, "id"),
+    """(path, ids, groups) => {
+        const base = i => i.href === '/about' ? 'group-about' : '', at = i => (path || '').startsWith(i.href) || (i.href === '/players' && (path || '').startsWith('/player/'));
+        const here = ids.find(at), a = here && [...document.querySelectorAll('#menu .links a')].find(x => x.getAttribute('href').split('?')[0] === here.href), group = a && a.closest('.group');
+        const name = group && group.querySelector('button').textContent;
+        document.querySelectorAll('#menu .links a').forEach(x => x === a ? x.setAttribute('aria-current', 'page') : x.removeAttribute('aria-current'));
+        return [ids.map(i => (base(i) + (i === here ? ' active' : '')).trim()), groups.map(g => 'group-button' + (g.name === name ? ' active' : '')), ids.map(i => TV.mine(i.href))];
+    }""",
+    Output({"type": "nav", "href": ALL}, "className"), Output({"type": "nav-group", "name": ALL}, "className"), Output({"type": "nav", "href": ALL}, "href"), Input("_pages_location", "pathname"),
+    State({"type": "nav", "href": ALL}, "id"), State({"type": "nav-group", "name": ALL}, "id"),
 )
+# the pages beside this one, above its title, keep the choice between men and women too
+clientside_callback("ids => ids.map(i => TV.mine(i.href))", Output({"type": "near", "href": ALL}, "href"), Input({"type": "near", "href": ALL}, "id"))
 
 
 @server.before_request

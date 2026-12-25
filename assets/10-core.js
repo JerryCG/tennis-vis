@@ -51,6 +51,15 @@
     to.focus({ preventScroll: true }); to.scrollIntoView();
   });
 
+  /* ---- "Show all" and folded controls ---- see show_all() and fold() in tennisvis/ui.py */
+  document.addEventListener('click', e => {
+    const b = e.target.closest && e.target.closest('.show-all, .fold-button'); if (!b) return;
+    if (b.matches('.fold-button')) { const f = b.parentNode, to = f.dataset.open !== 'true'; f.dataset.open = String(to); b.setAttribute('aria-expanded', String(to)); return; }
+    const box = b.previousElementSibling, all = !box.classList.toggle('cut'); b.dataset.more = b.dataset.more || b.textContent;
+    b.textContent = all ? 'Show fewer' : b.dataset.more; b.setAttribute('aria-expanded', String(all));
+    if (!all && box.getBoundingClientRect().top < 0) box.scrollIntoView();
+  });
+
   /* ---- phones ---- one listener for the whole site: a page with data-small="<id of a dcc.Store>" hears when the screen becomes small or wide */
   const small = matchMedia('(max-width: 760px)');
   TV.small = () => small.matches;
@@ -191,6 +200,7 @@
   /* Screen readers: a group of choices and a dropdown carry the name that stands above them. */
   let named = 0;
   const nameChoices = () => document.querySelectorAll('.switch, .dash-checklist, .field .dash-dropdown[aria-labelledby]').forEach(el => {
+    if (el.closest('.tour-choice')) return;       // has its own name
     const field = el.closest('.field'), card = el.closest('section, .card');
     const name = field ? field.querySelector('label, .label') : card && card.querySelector('h2, h3') || document.querySelector('main h1');
     if (!name || el.contains(name)) return;
@@ -259,7 +269,7 @@
       for (const m of list) {
         if (m.type === 'attributes') { mount(m.target); continue; }
         gone = gone || m.removedNodes.length > 0;
-        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
+        m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches('[data-tv]')) mount(n); n.querySelectorAll('[data-tv]').forEach(mount); if (n.matches('.session') || n.querySelector('.session')) mark(); const here = n.querySelector('.trail a.here'); if (here && here.offsetLeft + here.offsetWidth > here.parentNode.clientWidth - 14) here.parentNode.scrollLeft = here.offsetLeft + here.offsetWidth + 44 - here.parentNode.clientWidth; choices = choices || !!n.querySelector('.switch, .dash-checklist, .dash-dropdown'); });
       }
       if (choices) nameChoices();
       if (gone) for (const el of [...alive.keys()]) if (!el.isConnected) drop(el);
@@ -289,7 +299,7 @@
     const buttons = speeds.map(s => {
       const b = TV.el('button', '', name(s)); b.type = 'button';
       if (o.span) b.title = `One year in ${+(o.span / (o.pace * s)).toFixed(1)} seconds`;
-      b.onclick = () => { speed = s; TV.store.set('speed-' + o.key, s); paint(); };
+      b.onclick = () => { speed = TV.small() && s === speed ? speeds[(speeds.indexOf(s) + 1) % speeds.length] : s; TV.store.set('speed-' + o.key, speed); paint(); };       // phones show only the chosen speed, and a tap goes to the next
       return b;
     });
     pace.append(TV.el('span', '', 'Speed'), ...buttons);

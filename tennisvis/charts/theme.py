@@ -14,26 +14,25 @@ import textwrap
 import plotly.graph_objects as go
 
 #            night      day
-TOKENS = {
-    "page": ("#121517", "#f2f5f7"),
-    "card": ("#212427", "#ffffff"),
-    "raised": ("#2c3034", "#e9eff3"),
-    "line": ("#363b40", "#dbe2e8"),
-    "edge": ("#545b63", "#aebac4"),
-    "ink": ("#f3f4f1", "#12202b"),
-    "muted": ("#abb4bc", "#4f5f6c"),
-    "sky": ("#87ceeb", "#0a5fa6"),          # links
-    "accent": ("#ffd701", "#0e4a80"),       # selected text and small headings: gold by night, court blue by day
-    "picked": ("#17405f", "#cfe4f7"),       # background of a selected control
-    "context": ("#69717a", "#a3afb9"),      # "everyone else" behind a highlighted series
+TOKENS = {      # the dark hall before a night match, and the same hall with the morning sun
+    "page": ("#0b0a08", "#f5efe2"),
+    "stage": ("#1a160f", "#fdf9ef"),        # the pool of light under the network
+    "card": ("#13110d", "#fffdf8"),
+    "raised": ("#1f1c15", "#f3ebda"),
+    "line": ("#2f2a1f", "#e8dec8"),         # hairlines inside a card
+    "edge": ("#776a4b", "#95835d"),         # borders of controls, axes
+    "ink": ("#f6f0e2", "#211a0e"),
+    "muted": ("#b5aa93", "#665a43"),
+    "gold": ("#dcb95e", "#8a6410"),         # the brand, small headings and the main button
+    "on-gold": ("#1a1509", "#fffaef"),      # text on it
+    "link": ("#e5cc8f", "#7a5807"),
+    "accent": ("#f4dc9b", "#6b4a00"),       # the text of what is selected, and the focus
+    "picked": ("#3a3019", "#f1e2ba"),       # its background
+    "context": ("#6e6858", "#b0a68f"),      # "everyone else" behind a highlighted series
     "won": ("#7fd68c", "#1b7a37"),
     "lost": ("#ff9c91", "#b3271e"),
-    "court": ("#0b0e10", "#125491"),        # masthead
-    "court2": ("#1a2126", "#0d4377"),
-    "bar": ("#000000", "#0b3b69"),          # navigation
 }
-GOLD = "#ffd700"        # the brand, the same in both sessions: title, active page, main button. Champions in the network.
-PAGE, CARD, RAISED, GRID, AXIS, INK, MUTED, SKY, CONTEXT = (TOKENS[k][0] for k in ("page", "card", "raised", "line", "edge", "ink", "muted", "sky", "context"))
+PAGE, CARD, RAISED, GRID, AXIS, INK, MUTED, CONTEXT = (TOKENS[k][0] for k in ("page", "card", "raised", "line", "edge", "ink", "muted", "context"))
 
 SERIES_PAIRS = [("#66c5cc", "#00897f"), ("#f89c74", "#d4500f"), ("#dcb0f2", "#9b4fd0"), ("#f6cf71", "#c08a00"),
                 ("#fe88b1", "#d6246e"), ("#c9db74", "#7a8a00"), ("#9eb9f3", "#2f66d8"), ("#87c55f", "#3f8a1f")]
@@ -69,7 +68,7 @@ def head():
         out += "".join(f"--s{n}:{v[i]};" for n, v in enumerate(SERIES_PAIRS, 1))
         out += "".join(f"--q{n}:{v[i]};" for n, v in enumerate(SEQUENTIAL_PAIRS, 1))
         return out + "".join(f"--slam-{k}:{v[i]};" for k, v in zip(("ao", "rg", "wc", "us"), SLAM_PAIRS.values(), strict=True))
-    return (f"<style>:root{{--gold:{GOLD};{block(0)}}}html[data-theme=day]{{{block(1)}}}</style>"
+    return (f"<style>:root{{{block(0)}}}html[data-theme=day]{{{block(1)}}}</style>"
             f"<script>window.TV_DAY={json.dumps(dict(pairs()), separators=(',', ':'))}</script>")
 
 

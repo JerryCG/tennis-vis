@@ -1,5 +1,7 @@
 /* Leaderboard. The filters stay in reach on a large screen, so that every board can be seen while it changes. */
-.lb-bar { position: relative; z-index: 20; margin: 0 calc(50% - 50vw); padding: 16px max(clamp(10px, 1.6vw, 28px), calc(50vw - 780px + clamp(10px, 1.6vw, 28px))) 0; background: var(--page); }
+.lb-bar { position: relative; z-index: 20; margin: 0 calc(50% - 50vw); padding: 12px var(--pad) 0; background: var(--page); animation: lb-dim linear both; animation-timeline: scroll(root); animation-range: 40px 140px; }
+@keyframes lb-dim { from { background: transparent; } }       /* nothing passes under it before the page is scrolled */
+.stack > .court + .lb-bar { margin-top: 2px; }
 .lb-bar .filters { margin: 0; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 .lb-bar .label b { margin-left: 8px; color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
 .lb-bar .switch label, .lb-head .switch label { margin-right: 0; }     /* Dash adds 16 px */
@@ -13,14 +15,15 @@
 @media (min-width: 1200px) and (min-height: 760px) { .lb-bar { position: sticky; top: var(--bar-height); } }
 
 .lb-none p { margin: 0 0 14px; font-size: 19px; color: var(--ink); }
-.lb-choose { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: clamp(18px, 2.4vw, 40px); }
+.lb-choose { display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: clamp(18px, 3vw, 48px); }
 .lb-choose > * { min-width: 0; }
-.lb-menu h2 { margin-bottom: 12px; }
+.lb-menu h2 { font-size: 24px; margin-bottom: 12px; }
 .switch.lb-pick { display: grid; gap: 2px; }
-.switch.lb-pick label { padding: 7px 12px; }
+.switch.lb-pick { padding: 0; border: 0; }
+.switch.lb-pick label { padding: 7px 14px; border-radius: 12px; }
 .lb-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 8px 20px; margin-bottom: 14px; }
 .lb-head p { margin: 0; }
-.lb-board #lb-name { font-size: clamp(25px, 2.7vw, 38px); font-weight: 800; font-stretch: 114%; line-height: 1.05; letter-spacing: -.01em; min-height: 1.05em; margin-bottom: 5px; }
+.lb-board #lb-name { font-size: clamp(30px, 2.8vw, 40px); line-height: 1; min-height: 1em; margin-bottom: 4px; }
 #lb-about { min-height: 1.5em; }
 @media (max-width: 900px) {
   .lb-choose { grid-template-columns: minmax(0, 1fr); }

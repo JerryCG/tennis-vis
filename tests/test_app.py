@@ -11,7 +11,7 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 import pytest
 
 import app as site
-from tennisvis import db, metrics, queries
+from tennisvis import db, feeds, metrics, queries
 from tennisvis.charts import compare
 
 MEN, WOMEN = ["M104925", "M104745", "M103819"], ["W200033", "W200414", "W216347"]
@@ -23,7 +23,7 @@ def page(name):
 
 
 @pytest.mark.parametrize("name,args", [
-    ("home", {}), ("dynamics", {}), ("geotennis", {}), ("leaderboard", {}), ("elo", {}), ("ds", {}), ("about", {}), ("stats", {}),
+    ("home", {}), ("latest", {}), ("dynamics", {}), ("geotennis", {}), ("leaderboard", {}), ("elo", {}), ("ds", {}), ("about", {}), ("stats", {}),
     ("stats", {"players": ",".join(WOMEN)}), ("records", {}), ("records", {"player": MEN[0], "opponent": MEN[1]}), ("records", {"player": NOBODY}),
     ("player", {"pid": MEN[0]}), ("player", {"pid": WOMEN[0]}), ("player", {"pid": LAVER}), ("player", {"pid": NOBODY}), ("player", {}),
     ("h2h", {}), ("h2h", {"a": WOMEN[0], "b": WOMEN[1]}), ("h2h", {"a": MEN[0], "b": MEN[0]}), ("h2h", {"a": NOBODY, "b": MEN[0]}),
@@ -287,6 +287,14 @@ def test_draws_of_every_group_stage():
             pass
 
 
+def test_the_finder_finds_more_than_players():
+    ask = feeds._feeds["search"].__wrapped__ if hasattr(feeds._feeds["search"], "__wrapped__") else feeds._feeds["search"]
+    first = {q: next(iter(json.loads(ask(q=q))), {}) for q in ("wimbledon", "french open", "rome", "nadal v federer", "swiatek vs. sabalenka", "sinner", "x v y", "")}
+    assert first["wimbledon"]["event"] == "Wimbledon" and first["french open"]["event"] == "Roland Garros" and first["rome"]["event"].startswith("Rome")
+    assert (first["nadal v federer"]["a"], first["nadal v federer"]["b"]) == ("M104745", "M103819") and first["swiatek vs. sabalenka"]["a"] == "W216347"
+    assert first["sinner"]["id"] == "M206173" and "event" not in first[""]
+
+
 def test_search_order():
     first = {q: next(iter(queries.search(q, None, 5)), {}).get("name") for q in ("li na", "wu", "will", "%%", "__")}
     assert first == {"li na": "Na Li", "wu": "Yibing Wu", "will": "Serena Williams", "%%": None, "__": None}
@@ -340,9 +348,9 @@ def test_an_address_that_names_something_twice(address):
 
 def test_ds_reads_its_address():
     with site.server.test_request_context("/"):
-        found = {getattr(x, "id", None): x for x in page("ds").layout(tour="W", min="200", y="log_rank", x="height", y2="titles", x2="ace,df,nonsense", show="W216347,M104925")._traverse()}
+        found = {str(getattr(x, "id", None)): x for x in page("ds").layout(tour="W", min="200", y="log_rank", x="height", y2="titles", x2="ace,df,nonsense", show="W216347,M104925")._traverse()}
         assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x", "y2", "x2", "show")] == ["W", 200, "log_rank", "height", "titles", ["ace", "df"], ["W216347"]]
-        found = {getattr(x, "id", None): x for x in page("ds").layout(tour="X", min="7", y="?", x2="none")._traverse()}
+        found = {str(getattr(x, "id", None)): x for x in page("ds").layout(tour="X", min="7", y="?", x2="none")._traverse()}
         assert [found[f"ds-{k}"].value for k in ("tour", "min", "y", "x2")] == ["M", 100, "win_pct", []]
 
 

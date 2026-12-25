@@ -75,6 +75,21 @@ def search(text="", tour=None, limit=40):
                    *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
 
 
+OTHER_NAMES = {"french open": "roland garros", "montreal": "canad", "toronto": "canad", "tour finals": "finals", "masters cup": "atp finals"}
+
+
+def find_events(text, limit=4):
+    """Tournaments whose name has a word beginning with each typed word: [{tour, name, first, last}]. The biggest first, men and women in turn."""
+    def words(s):
+        return s.lower().replace("'", "").replace("’", "").replace("-", " ").split()
+    typed = " ".join(words(text))
+    wanted = words(next((v for k, v in OTHER_NAMES.items() if len(typed) > 3 and k.startswith(typed)), typed))
+    if len(typed) < 3:
+        return []
+    found = [(i, tour, r) for tour in "MW" for i, r in enumerate(tournaments(tour)) if all(any(w.startswith(x) for w in words(r["name"])) for x in wanted)]
+    return [{"tour": tour, "name": r["name"], "first": r["first"], "last": r["last"]} for _, tour, r in sorted(found, key=lambda f: f[:2])[:limit]]
+
+
 @cached
 def player(pid):
     found = db.rows("select * from players where player_id=?", pid)

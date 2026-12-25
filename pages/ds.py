@@ -84,7 +84,7 @@ def layout(**given):
     def pickers(*fields):
         return html.Div(fields, className="filters")
     return html.Div([
-        ui.heading("DSTennis", "What goes with winning? Simple regressions across players, one dot for each."),
+        ui.heading("DSTennis", "What goes with winning? Simple regressions across players, one dot for each.", at="/ds"),
         dcc.Store(id="ds-small"), html.Div(id="ds-go", hidden=True),
         ui.card(ui.filters(ui.tour_switch("ds-tour", tour), html.Div([html.Div("At least this many matches with statistics", className="label"), switch("ds-min", {int(n): n for n in LEAST}, least)], className="field auto"),
                            ui.field("Point out players", dcc.Dropdown(id="ds-show", options=options, value=shown, multi=True, placeholder="Type a name"), "wide"))),

@@ -41,14 +41,14 @@ def band(p):
              "Born": ui.day(p["dob"]) + (f", {p['birthplace']}" if p["birthplace"] else "") if p["dob"] else None,
              "Height": f"{p['height']} cm" if p["height"] else None, "Plays": plays(p), "Turned pro": p["turned_pro"]}
     longest = max(len(w) for w in p["name"].split())
-    return html.Div(html.Div([
+    return html.Div([ui.trail("/players"), html.Div([
         html.Img(src=f"/assets/flags/{p['ioc']}.svg", alt="", className="pl-flag", width=176, height=176) if p["ioc"] else html.Div("".join(w[0] for w in p["name"].split()[:3]), className="pl-flag none", **{"aria-hidden": "true"}),
         html.Div([html.H1(p["name"], style={"--len": max(longest, 6)}),
                   html.P(f"{ui.flag_name(p['ioc'])}, {ui.TOUR_NAMES[p['tour']].lower()}’s tennis {career_years(p)}".strip(), className="pl-who")], className="pl-name"),
         html.Dl([html.Div([html.Dt(k), html.Dd(v)]) for k, v in facts.items() if v], className="pl-facts"),
         html.Div([dcc.Link("Head to Head", href=ui.url("/h2h", a=pid), className="pl-go first"), dcc.Link("All matches", href=ui.url("/records", player=pid), className="pl-go"),
                   dcc.Link("Compare statistics", href=ui.url("/stats", players=pid), className="pl-go"), html.Button("Find another player", className="find pl-go")], className="pl-links"),
-    ], className="pl-card"), className="court pl-band")
+    ], className="pl-card")], className="court pl-band")
 
 
 def before_lists(p):
@@ -185,7 +185,7 @@ TIPS = html.Div(id="pl-tips", hidden=True)
 def page(pid):
     p = queries.player(pid) if pid else None
     if not p:
-        return html.Div([html.Div([html.H1("Player not found"), html.P("Search for a name instead.", className="lede"), finder()], className="court"), html.Div(entrances(), className="grid")], className="stack")
+        return html.Div([html.Div([ui.trail("/players"), html.H1("Player not found"), html.P("Search for a name instead.", className="lede"), finder()], className="court"), html.Div(entrances(), className="grid")], className="stack")
     f = queries.career(pid)
     tour = f[f.tier.isin(queries.TOUR)]
     won = queries.titles_of(pid)
@@ -251,7 +251,7 @@ def entrances():
 
 @queries.cached(keep=1)
 def index():
-    return html.Div([html.Div([html.H1("Players"), html.P("Results, rankings, titles and rivals of every player, men and women, since 1877.", className="lede"), finder()], className="court"),
+    return html.Div([html.Div([ui.trail("/players"), html.H1("Players"), html.P("Results, rankings, titles and rivals of every player, men and women, since 1877.", className="lede"), finder()], className="court"),
                      html.Div(entrances(), className="grid")], className="stack")
 
 

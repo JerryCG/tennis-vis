@@ -29,10 +29,10 @@
 
 /* factors as buttons: one click puts a factor in or out */
 .ds-pills { display: flex; flex-wrap: wrap; gap: 7px; }
-.ds-pills label { display: inline-flex; align-items: center; margin: 0; padding: 7px 14px; border-radius: 20px; background: var(--raised); color: var(--ink); font-size: 16px; line-height: 1.3; cursor: pointer; transition: background-color .15s; }
-.ds-pills label:hover { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); }
-.ds-pills label:has(input:checked) { background: var(--picked); color: var(--accent); font-weight: 600; }
-.ds-pills label:has(input:disabled) { color: var(--context); background: none; box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.ds-pills label { display: inline-flex; align-items: center; margin: 0; padding: 6px 15px; border: 1px solid var(--edge); border-radius: 20px; color: var(--ink); font-size: 16px; line-height: 1.3; cursor: pointer; transition: background-color .2s, border-color .2s; }
+.ds-pills label:hover { background: var(--veil); border-color: var(--gold); }
+.ds-pills label:has(input:checked) { background: var(--picked); border-color: var(--picked); color: var(--accent); font-weight: 600; }
+.ds-pills label:has(input:disabled) { color: var(--context); background: none; border-color: var(--line); cursor: default; }
 .ds-pills label:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 1px; }
 .ds-pills input { position: absolute; opacity: 0; pointer-events: none; }
 #ds-page .switch label { margin: 0; }

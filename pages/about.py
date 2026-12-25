@@ -56,7 +56,7 @@ def layout(**_):
                 [out("D3", "https://d3js.org"), " (ISC) draws the moving charts. ", out("Plotly", "https://plotly.com/python/"), " (MIT) draws the others, and ", out("Dash", "https://dash.plotly.com"), " (MIT) runs the pages."],
                 ["Map shapes: ", out("Natural Earth", "https://www.naturalearthdata.com"), " (public domain), through ", out("world-atlas", "https://github.com/topojson/world-atlas"), " (ISC)."],
                 ["Flags: ", out("circle-flags", "https://github.com/HatScripts/circle-flags"), " (MIT)."],
-                ["Fonts: ", out("Archivo", "https://github.com/Omnibus-Type/Archivo"), " and ", out("Source Sans 3", "https://github.com/adobe-fonts/source-sans"), " (SIL Open Font License)."],
+                ["Fonts: ", out("Cormorant Garamond", "https://github.com/CatharsisFonts/Cormorant"), ", ", out("Archivo", "https://github.com/Omnibus-Type/Archivo"), " and ", out("Source Sans 3", "https://github.com/adobe-fonts/source-sans"), " (SIL Open Font License)."],
                 [out("Full licence texts", "/assets/LICENCES.txt"), "."])),
             ui.card(html.H2("Questions and mistakes"), html.P(["Found a mistake, or miss something? ", out("Tell me on GitHub", "https://github.com/JerryCG/tennis-vis/issues"), ", or write to ", html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu"), "."]),
                     html.P(["The code is open too: ", out("JerryCG/tennis-vis", "https://github.com/JerryCG/tennis-vis"), "."]), html.P(dcc.Link("Back to the home page", href="/"))),

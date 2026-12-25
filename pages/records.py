@@ -47,7 +47,7 @@ def layout(player="M104925", opponent=None, event=None, surface=None, round=None
     chosen = {"player": player, "opponent": opponent, "event": event, "surface": surface, "round": round if round in ROUNDS else None, "result": result if result in RESULTS else None,
               "streak": streak if streak in STREAKS else None, "start": start, "end": end, "level": level if level in ("tour", "all") else "tour"}
     return html.Div([
-        ui.heading("Records Search", "Every match of a player, filtered any way you like."),
+        ui.heading("Records Search", "Every match of a player, filtered any way you like.", at="/records"),
         html.Div([html.Span("Try"), *[html.Button(label, id={"type": "rec-example", "i": i}, className="rec-example", n_clicks=0) for i, (label, _) in enumerate(EXAMPLES)]], className="rec-examples"),
         html.Section([html.Div(form(**chosen), id="rec-form"), html.Button("Reset filters", id="rec-reset", className="plain", n_clicks=0)], className="card rec-card"),
         html.Section(id="rec-summary", className="card rec-summary"),

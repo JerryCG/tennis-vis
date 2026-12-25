@@ -1,8 +1,8 @@
 /* Records Search: examples, grouped filters, the answer in large numbers, and the table of matches. */
 .rec-examples { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .rec-examples > span { padding-right: 4px; }
-.rec-example { padding: 7px 14px; border: 0; border-radius: 99px; background: var(--raised); color: var(--ink); font-size: 16px; line-height: 1.3; white-space: nowrap; cursor: pointer; transition: background-color .15s; }
-@media (hover: hover) { .rec-example:hover { background: color-mix(in srgb, var(--ink) 14%, var(--raised)); } }
+.rec-example { padding: 6px 16px; border: 1px solid var(--line); border-radius: 99px; background: none; color: var(--ink); font-size: 16px; line-height: 1.35; white-space: nowrap; cursor: pointer; transition: background-color .2s, border-color .2s; }
+@media (hover: hover) { .rec-example:hover { background: var(--veil); border-color: var(--gold); } }
 
 .rec-card { position: relative; }
 #rec-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.1fr); gap: 20px 40px; }
@@ -11,20 +11,20 @@
 .rec-fields .field.wide { grid-column: 1 / -1; }
 .rec-group:last-child .rec-fields { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); }
 .rec-fields .dash-datepicker, .rec-fields .dash-datepicker-input-wrapper { width: 100%; }
-#rec-reset { position: absolute; right: clamp(14px, 1.4vw, 22px); top: clamp(10px, 1vw, 16px); min-height: 32px; padding: 3px 14px; }
+#rec-reset { position: absolute; right: clamp(14px, 1.4vw, 22px); top: clamp(10px, 1vw, 16px); min-height: 34px; padding: 3px 16px; }
 
 /* ---- the answer ---- */
-.rec-summary h2 { font-size: clamp(21px, 2vw, 28px); margin-bottom: 14px; }
+.rec-summary h2 { font-size: clamp(27px, 2.5vw, 36px); margin-bottom: 14px; }
 .rec-none { margin: 0; font-size: 19px; }
 .rec-answer { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 48px; align-items: start; }
 .rec-answer > :only-child { grid-column: 1 / -1; max-width: 640px; }
 .rec-top { display: flex; flex-wrap: wrap; gap: 10px clamp(26px, 3.4vw, 54px); font-size: 17px; }
-.rec-big { font: 800 clamp(38px, 3.7vw, 54px)/1 var(--display); font-stretch: 108%; letter-spacing: -.02em; color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rec-big { font: 600 clamp(46px, 4.4vw, 64px)/.95 var(--title); color: var(--ink); font-variant-numeric: lining-nums; white-space: nowrap; }
 .rec-share { height: 14px; margin: 16px 0 14px; border-radius: 4px; background: var(--lost); overflow: hidden; }
 .rec-share i { display: block; height: 100%; background: var(--won); box-shadow: 3px 0 0 var(--card); transition: width .6s var(--ease); }
 .rec-small { display: flex; flex-wrap: wrap; gap: 8px 34px; margin: 0; }
 .rec-small dt { font-size: 15px; line-height: 1.3; }
-.rec-small dd { margin: 0; font: 700 22px/1.25 var(--display); color: var(--ink); font-variant-numeric: tabular-nums; }
+.rec-small dd { margin: 0; font: 600 27px/1.15 var(--title); color: var(--ink); font-variant-numeric: lining-nums; }
 
 /* won up, lost down, one column a year */
 .rec-chart { container-type: inline-size; }
@@ -65,7 +65,7 @@
 @media (max-width: 1100px) { .rec-answer { grid-template-columns: minmax(0, 1fr); } }
 
 @media (max-width: 760px) {
-  .rec-examples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * clamp(10px, 1.6vw, 28px)); padding-inline: clamp(10px, 1.6vw, 28px); }
+  .rec-examples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--side)); padding-inline: var(--side); }
   .rec-examples::-webkit-scrollbar { display: none; }
   #rec-form { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .rec-pager { gap: 8px; }

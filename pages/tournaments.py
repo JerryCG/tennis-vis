@@ -221,7 +221,7 @@ def page(tour, name, season):
     surface = {"Hard": " on hard court", None: ""}.get(now["surface"], f" on {str(now['surface']).lower()}")
     about = [now["label"] + surface] + ([f"{entrants(matches)} players"] if entrants(matches) else []) + [f"from {ui.day(now['start'])}".replace(" ", "\u00a0")]
     return html.Div([
-        ui.heading(f"{name} {label}", f"{ui.TOUR_NAMES[tour]}'s singles. {', '.join(about)}."),
+        ui.heading(f"{name} {label}", f"{ui.TOUR_NAMES[tour]}'s singles. {', '.join(about)}.", at="/tournaments"),
         chooser(tour, name, key, known, keyed, at),
         html.Section([board(now, final), facts(now, rows, matches), medal(name, matches)], className="card tn-final") if now["champion_id"] else None,
         *draw(name, label, matches),

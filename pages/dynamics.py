@@ -28,9 +28,7 @@ def as_week(text):
 
 def layout(tour=None, week=None, **_):
     today = dt.date.today()
-    band = ui.heading("Dynamics", "Who led the rankings, when, and how the great careers grew.")
-    band.className += " dyn-band"
-    band.children.append(html.Div(switch("dyn-tour", ui.TOUR_NAMES, tour if tour in ui.TOUR_NAMES else "M"), className="dyn-tour", role="group", **{"aria-label": "Tour"}))
+    band = ui.heading("Dynamics", "Who led the rankings, when, and how the great careers grew.", "/dynamics", ui.tour_switch("dyn-tour", tour if tour in ui.TOUR_NAMES else "M"))
     return html.Div([
         band,
         ui.card(html.Div([html.H2("Ranking race"), html.P(id="race-note", className="note")], className="dyn-head"),

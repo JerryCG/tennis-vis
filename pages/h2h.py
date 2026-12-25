@@ -160,7 +160,7 @@ def layout(a=None, b=None, **_):
 def page(a, b, asked):
     """asked: the address, if it does not name these two players."""
     pa, pb = queries.player(a), queries.player(b) if b else None
-    head = ui.heading("Head to Head", "Every meeting of two players, and who the ratings would favour today.")
+    head = ui.heading("Head to Head", "Every meeting of two players, and who the ratings would favour today.", at="/h2h")
     go_to = dcc.Location(id="h2h-go", refresh="callback-nav")
     both = bool(pa and pb and a != b and a[0] == b[0])
     pick = pickers(a if pa else None, b if pb else None, both, asked)
