@@ -1,15 +1,41 @@
-/* Latest: two lists under the two Top 10s. */
-.new-more { display: inline-block; margin-top: 14px; }
-.new-list { list-style: none; margin: 0; padding: 0; }
-.new-list li { display: flex; align-items: center; gap: 16px; padding: 11px 0; border-top: 1px solid var(--line); font-size: 17px; line-height: 1.3; color: var(--muted); }
-.new-list li:first-child { border-top: 0; }
-.new-list li > div { min-width: 0; }
-.new-list li > .new-event { flex: none; margin-left: auto; text-align: right; font-size: 16px; }
-.new-list a { font-weight: 550; color: var(--ink); }
-.new-list p a, .new-event a { font-weight: 400; color: inherit; }
-.new-event a { color: var(--link); }
-.new-list p { margin: 1px 0 0; font-size: 16px; }
-.new-list b { flex: none; width: 66px; font: 600 33px/1 var(--title); color: var(--gold); font-variant-numeric: lining-nums; }
-.new-list li > .flag { flex: none; width: 30px; height: 30px; margin: 0; }
-.new-keep { white-space: nowrap; margin-left: 2px; }
-@media (max-width: 480px) { .new-list b { width: 54px; font-size: 28px; } .new-list li { gap: 11px; } }
+/* Latest: both Top 10s, and below them who won. In one column the champions come first. The parts of two neighbours stand on the same lines. */
+.new-page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.new-page > .card { display: grid; grid-template: subgrid / minmax(0, 1fr); grid-row: span 3; row-gap: 0; }
+.new-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+.new-head a { flex: none; font-size: 16px; }
+.new-page .note.top { margin-bottom: 14px; }
+.new-list { container-type: inline-size; list-style: none; margin: 0; padding: 0; }
+.new-list li { --row: flex; position: relative; display: var(--row); align-items: center; gap: 0 16px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 16px; line-height: 1.35; }
+.new-list li:last-child { padding-bottom: 0; }
+.new-list p { margin: 1px 0 0; }
+.new-list b { flex: none; width: 52px; font: 600 30px/1 var(--title); color: var(--gold); font-variant-numeric: lining-nums; }
+.new-list .flag { flex: none; width: 30px; height: 30px; margin: 0; }
+.new-who { min-width: 0; }
+.new-name { font: 600 23px/1.1 var(--title); color: var(--ink); }
+.new-name::after { content: ""; position: absolute; inset: 1px -8px 0; }       /* the whole row opens the winner, except the other links in it */
+.new-list p a, .new-event a { position: relative; z-index: 1; }
+.new-list p a { color: var(--ink); }
+.new-event { flex: none; margin-left: auto; text-align: right; }
+.new-keep { white-space: nowrap; }
+@container (max-width: 500px) {      /* narrow: where and when stand below */
+  .new-list li { --row: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 0 14px; }
+  .new-list li:has(b) { grid-template-columns: auto auto minmax(0, 1fr); gap: 0 12px; }
+  .new-list li > b, .new-list li > .flag { grid-row: span 2; }
+  .new-list .flag { margin-top: 2px; }
+  .new-event { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 0; text-align: left; }
+}
+@container (max-width: 380px) {      /* on phones the flag of an upset goes below its number */
+  .new-list li:has(b) { grid-template: auto auto / 48px minmax(0, 1fr); }
+  .new-list li > b { grid-area: 1 / 1; font-size: 27px; }
+  .new-list li > b + .flag { grid-area: 2 / 1; width: 22px; height: 22px; margin: 0; }
+  .new-list li > b ~ .new-who { grid-area: 1 / 2; } .new-list li > b ~ .new-event { grid-area: 2 / 2; }
+}
+@media print, (min-width: 860px) {      /* all rows: only one column is short of room */
+  .new-list.cut .rest { display: var(--row); }
+  .new-page .show-all { display: none; }
+}
+@media (max-width: 859px) {
+  .new-page { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .new-page #champions { order: -1; }
+  .new-head { align-items: center; } .new-head a { padding: 8px 0; }
+}

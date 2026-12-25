@@ -29,21 +29,21 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-foot .tv-speed > span { display: none; }
 .net-foot .tv-head::before { box-shadow: 0 0 18px 3px color-mix(in srgb, var(--gold) 40%, transparent); }
 .net-under { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 42px; margin-top: 10px; }
-.net-key.tv-key { gap: 4px 20px; margin: 0; color: var(--muted); }
+.net-key.tv-key { gap: 4px 18px; margin: 0; color: var(--muted); }
 .net-key.tv-key i { width: 11px; height: 11px; border-radius: 50%; }
 .net-open { flex: none; height: 42px; padding: 0 20px; border: 1px solid var(--edge); border-radius: 99px; background: none; color: var(--ink); font-size: 16px; font-weight: 500; cursor: pointer; transition: background-color .2s, border-color .2s; }
 .net-open:hover { border-color: var(--gold); background: var(--veil); }
 .net-open[aria-expanded=true] { background: var(--picked); color: var(--accent); }
 
 /* ---- the champions, over the side of the stage ---- */
-.net-side { position: absolute; z-index: 5; right: 0; top: 34px; bottom: 126px; width: 348px; border: 1px solid var(--rim); border-radius: var(--radius); background: color-mix(in srgb, var(--net-side) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--shade);
+.net-side { position: absolute; z-index: 5; right: 0; top: 34px; bottom: 126px; width: 348px; display: flex; flex-direction: column; border: 1px solid var(--rim); border-radius: var(--radius); background: color-mix(in srgb, var(--net-side) 92%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: var(--lift);
   visibility: hidden; opacity: 0; transform: translateX(26px); transition: opacity .3s, transform .4s var(--ease), visibility .3s; }
 .net-listing .net-side { visibility: visible; opacity: 1; transform: none; transition: opacity .3s, transform .4s var(--ease), visibility 0s; }
-.net-panel { height: 100%; padding: 20px 14px 40px 20px; mask-image: linear-gradient(#000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.net-panel { flex: 1 1 auto; min-height: 0; padding: 20px 14px 40px 20px; mask-image: linear-gradient(#000 calc(100% - 44px), transparent); -webkit-mask-image: linear-gradient(#000 calc(100% - 44px), transparent); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .net-shut { position: absolute; z-index: 1; right: 12px; top: 12px; width: 40px; height: 40px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--muted); font-size: 27px; line-height: 1; cursor: pointer; }
 .net-shut:hover { background: var(--veil); color: var(--ink); }
 .net-panel h3 { font-size: 27px; font-weight: 600; margin: 0; line-height: 1.05; }
-.net-panel h3 a { color: var(--ink); }
+.net-panel h3 a { display: block; margin: -5px 0; padding: 5px 0; color: var(--ink); }
 .net-sub { color: var(--muted); margin: 3px 0 12px; font-size: 16px; line-height: 1.3; font-variant-numeric: tabular-nums; }
 .net-list { position: relative; list-style: none; margin: 0; padding: 0; }
 .net-list li { position: absolute; left: 0; right: 0; top: 0; height: 44px; transition: transform .45s var(--ease), opacity .3s; }
@@ -56,8 +56,9 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-who > span:first-child { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .net-bar { position: relative; display: block; height: 4px; margin-top: 5px; overflow: hidden; }
 .net-bar i { position: absolute; inset: 0; transform-origin: 0 0; transform: scaleX(0); transition: transform .45s var(--ease); }
-.net-more { display: block; width: fit-content; margin-top: 12px; padding: 6px 0; color: var(--link); font-size: 16px; }
-.net-back { display: inline-flex; align-items: center; gap: 8px; margin: -4px 0 18px -8px; padding: 5px 14px 5px 8px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
+.net-way:not(:empty) { flex: none; margin: 0 14px 0 20px; border-top: 1px solid var(--line); }
+.net-way a { display: block; padding: 12px 0 13px; font-size: 16px; }
+.net-back { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; margin: -8px 0 12px -8px; padding: 0 14px 0 8px; border: 0; border-radius: 99px; background: none; color: var(--muted); font-size: 16px; cursor: pointer; }
 .net-back::before { content: ""; width: 8px; height: 8px; margin: 0 1px 0 4px; border: solid currentColor; border-width: 0 0 1.5px 1.5px; transform: rotate(45deg); }
 .net-back:hover { background: var(--veil); color: var(--ink); }
 .net-head { display: flex; align-items: center; gap: 14px; }
@@ -69,19 +70,24 @@ html[data-theme=day] .tv-network { --net-rim: var(--s4); --net-great: #d3222a; -
 .net-each b { font: 600 27px/1 var(--title); color: var(--ink); font-variant-numeric: lining-nums; }
 .net-each .none { opacity: .38; }
 .net-titles { list-style: none; margin: 0; padding: 0; font-size: 16px; line-height: 1.25; }
-.net-titles li { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 0 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+.net-titles li { display: grid; grid-template-columns: 36px 26px minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
 .net-titles li[hidden] { display: none; }
+.net-titles li > :not(.net-beat, .net-where) { grid-row: span 2; }
 .net-titles b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
-.net-where { display: flex; align-items: center; gap: 8px; color: var(--ink); }
-.net-beat { grid-column: 2; color: var(--muted); }
+.net-where { color: var(--ink); }
+.net-beat { color: var(--muted); }
 
 @media (max-width: 1100px) { .net-year { font-size: 72px; } }      /* clear of the champions */
-@media (max-width: 899px) {     /* a sheet from below: the network stays in sight above it */
-  .net-side { position: fixed; z-index: 45; left: 0; right: 0; top: auto; bottom: 0; width: auto; height: min(56dvh, 520px); border-width: 1px 0 0; border-radius: 26px 26px 0 0; background: var(--net-side); transform: translateY(40px); }
+@media (max-width: 899px) {     /* a sheet from below, as high as it needs: the network stays in sight above it */
+  .net-side { position: fixed; z-index: 45; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: min(56dvh, 520px); border-width: 1px 0 0; border-radius: 26px 26px 0 0; background: var(--net-side); box-shadow: var(--shade); transform: translateY(40px); }
   .net-panel { padding: 20px var(--side) 24px; }
+  .net-way:not(:empty) { margin: 0 var(--side); }
+  .net-key.tv-key { display: grid; grid-template-columns: repeat(3, auto); }
 }
-@media (max-width: 600px) {
-  .net-year { font-size: 46px; top: 2px; bottom: auto; }
-  .net-under { flex-direction: column; align-items: flex-start; }
-  .net-key.tv-key { gap: 2px 14px; font-size: 15px; } .net-key.tv-key span { gap: 6px; } .net-key.tv-key i { width: 10px; height: 10px; }
+@media (max-width: 600px) {     /* the stage reaches almost to the edges, the button is as wide as the page */
+  .net-stage { margin-inline: calc(8px - var(--side)); min-height: 240px; }
+  .net-year { font-size: 46px; left: 8px; top: 2px; bottom: auto; }
+  .net-under { flex-direction: column; align-items: stretch; gap: 8px; margin-top: 4px; }
+  .net-key.tv-key { justify-content: space-between; gap: 0 10px; font-size: 15px; } .net-key.tv-key span { gap: 6px; } .net-key.tv-key i { width: 10px; height: 10px; }
 }
+@media print { .net-open, .net-shut, .net-back { display: none; } }
