@@ -57,7 +57,7 @@ TennisMyLife (daily)    ──►  data/live   built on each machine, not in git
 
 ## Data and licence
 
-The code is under the [MIT licence](LICENSE). The fonts, flags, map shapes and D3 in `assets/` have [their own open licences](assets/LICENCES.txt). The data is different: it is for **non-commercial use only**.
+The code is under the [MIT licence](LICENSE). The fonts, flags, map shapes and D3 in `assets/` have [their own open licences](assets/LICENCES.txt). The logos of the four Grand Slam tournaments belong to the tournaments and are not covered by any of these. The data is different: it is for **non-commercial use only**.
 
 - Matches, players and rankings to June 2026 come from [Jeff Sackmann / Tennis Abstract](https://github.com/JeffSackmann), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `data/base` is a changed version under the same licence ([details](data/README.md)).
 - Later results come from [TennisMyLife](https://stats.tennismylife.org). They are downloaded by each running copy and are not part of this repository.

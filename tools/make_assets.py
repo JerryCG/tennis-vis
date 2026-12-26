@@ -4,7 +4,7 @@ Packages (unpacked side by side in one folder): d3 7.9.2 (ISC), world-atlas 2.0.
 is public domain), circle-flags 2.8.3 (MIT), @fontsource-variable/archivo 5.3.1,
 @fontsource-variable/source-sans-3 5.3.2 and @fontsource/cormorant-garamond (OFL 1.1).
 The font of the four characters in the site's name, assets/fonts/guozili-noto-serif-sc-600.woff2, is not
-made here and stays as it is. It was cut by hand, see NAME_FONT below.
+made here and stays as it is. It was cut by hand, see NAME_FONT below. The logos in assets/slams are not made here either.
 Usage: python tools/make_assets.py <folder with the unpacked packages>
 """
 
@@ -41,6 +41,13 @@ NAME_FONT = """==== Noto Serif SC 2.02, only the four characters 果子狸の of
 © 2017-2023 Adobe (http://www.adobe.com/). Noto is a trademark of Google Inc.
 This Font Software is licensed under the SIL Open Font License, Version 1.1. The text of the licence stands above, with the other fonts.
 assets/fonts/guozili-noto-serif-sc-600.woff2 was cut from NotoSerifSC-VF.ttf at weight 600 with fontTools (subset, then instancer)."""
+SLAM_LOGOS = """==== The logos of the four Grand Slam tournaments (assets/slams) ====
+
+These logos are not open source, and the licences in this repository do not cover them. The names and logos are
+trademarks of the tournaments and their organisers: Tennis Australia (Australian Open), the Fédération Française
+de Tennis (Roland-Garros), the All England Lawn Tennis Club (Wimbledon) and the United States Tennis Association
+(US Open). The site shows them only to say which tournament is meant. It is not connected with the tournaments
+or endorsed by them."""
 
 
 def disc(code):
@@ -104,7 +111,7 @@ def main(src):
     for name, file in (("D3 7.9.2", "d3/LICENSE"), ("world-atlas 2.0.2 (map data: Natural Earth, public domain)", "world-atlas/LICENSE"), ("circle-flags 2.8.3", "circle-flags/LICENSE.md"),
                        ("Archivo", "archivo/LICENSE"), ("Cormorant Garamond", "cormorant-garamond/LICENSE"), ("Source Sans 3", "source-sans-3/LICENSE")):
         licences.append(f"==== {name} ====\n\n" + (src / file).read_text(encoding="utf-8").strip())
-    (ASSETS / "LICENCES.txt").write_text("\n\n\n".join([*licences, NAME_FONT]) + "\n", encoding="utf-8", newline="\n")
+    (ASSETS / "LICENCES.txt").write_text("\n\n\n".join([*licences, NAME_FONT, SLAM_LOGOS]) + "\n", encoding="utf-8", newline="\n")
     print(sum(f.stat().st_size for d in ("flags", "fonts", "geo") for f in (ASSETS / d).iterdir()) // 1024 + (ASSETS / "00-d3.min.js").stat().st_size // 1024, "KB in assets")
 
 

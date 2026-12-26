@@ -53,11 +53,12 @@ def layout(**_):
                         ". They were merged, cleaned and extended with ratings. Results after that come from ", out("TennisMyLife", "https://stats.tennismylife.org"), "."]),
                 html.P("Results before 1980 that the archive lacks, and the birthplaces of players, come from earlier versions of this site, which had them from Tennis Abstract and the ATP Tour. A few early Grand Slam finals were added by hand from Wikipedia."),
                 html.P(["The data is for non-commercial use only. The code is free to use under the ", out("MIT licence", "https://github.com/JerryCG/tennis-vis/blob/main/LICENSE"), "."]),
-                html.Details([html.Summary("Open-source parts and fonts"), html.Ul([html.Li(x) for x in (
+                html.Details([html.Summary("Open-source parts, fonts and logos"), html.Ul([html.Li(x) for x in (
                     [out("D3", "https://d3js.org"), " (ISC) draws the moving charts, ", out("Plotly", "https://plotly.com/python/"), " (MIT) the others, and ", out("Dash", "https://dash.plotly.com"), " (MIT) runs the pages."],
                     ["The map shapes are from ", out("Natural Earth", "https://www.naturalearthdata.com"), " (public domain), through ", out("world-atlas", "https://github.com/topojson/world-atlas"), " (ISC)."],
                     ["The flags are ", out("circle-flags", "https://github.com/HatScripts/circle-flags"), " (MIT)."],
                     ["The fonts are ", out("Cormorant Garamond", "https://github.com/CatharsisFonts/Cormorant"), ", ", out("Source Sans 3", "https://github.com/adobe-fonts/source-sans"), ", ", out("Archivo", "https://github.com/Omnibus-Type/Archivo"), " and, for the four characters of the name, ", out("Noto Serif SC", "https://github.com/notofonts/noto-cjk"), " (all SIL Open Font License)."],
+                    ["The logos of the four Grand Slam tournaments are trademarks of the tournaments. They only show which tournament is meant: this site is not connected with the tournaments or endorsed by them."],
                     [out("The full licence texts", "/assets/LICENCES.txt"), "."])])])),
         section("made",
                 html.P("TennisVis is made with heart for tennis lovers by Jerry Cheng. Its moving charts follow those he made with Flourish for the first version, and are now drawn by the site itself."),

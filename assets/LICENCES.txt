@@ -353,3 +353,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 © 2017-2023 Adobe (http://www.adobe.com/). Noto is a trademark of Google Inc.
 This Font Software is licensed under the SIL Open Font License, Version 1.1. The text of the licence stands above, with the other fonts.
 assets/fonts/guozili-noto-serif-sc-600.woff2 was cut from NotoSerifSC-VF.ttf at weight 600 with fontTools (subset, then instancer).
+
+
+==== The logos of the four Grand Slam tournaments (assets/slams) ====
+
+These logos are not open source, and the licences in this repository do not cover them. The names and logos are
+trademarks of the tournaments and their organisers: Tennis Australia (Australian Open), the Fédération Française
+de Tennis (Roland-Garros), the All England Lawn Tennis Club (Wimbledon) and the United States Tennis Association
+(US Open). The site shows them only to say which tournament is meant. It is not connected with the tournaments
+or endorsed by them.

@@ -93,7 +93,8 @@ def test_every_font_has_its_licence():
     assert fonts == {f.name for f in (root / "assets/fonts").iterdir()}
     for family in re.findall(r"==== (Archivo|Cormorant Garamond|Source Sans 3|Noto Serif SC)", licences):
         assert family in code
-    assert len(set(re.findall(r"^==== (.+?) ====$", licences, re.M))) == 7
+    assert len(set(re.findall(r"^==== (.+?) ====$", licences, re.M))) == 8
+    assert licences.rstrip().endswith(code.split('SLAM_LOGOS = """')[1].split('"""')[0])
 
 
 def test_a_chart_keeps_its_place():
