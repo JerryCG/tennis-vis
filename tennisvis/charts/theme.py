@@ -32,33 +32,26 @@ TOKENS = {      # the dark hall before a night match, and the same hall with the
     "won": ("#7fd68c", "#1b7a37"),
     "lost": ("#ff9c91", "#b3271e"),
 }
-PAGE, CARD, RAISED, GRID, AXIS, INK, MUTED, CONTEXT = (TOKENS[k][0] for k in ("page", "card", "raised", "line", "edge", "ink", "muted", "context"))
+CARD, RAISED, GRID, AXIS, INK, MUTED, CONTEXT = (TOKENS[k][0] for k in ("card", "raised", "line", "edge", "ink", "muted", "context"))
 
 SERIES_PAIRS = [("#66c5cc", "#00897f"), ("#f89c74", "#d4500f"), ("#dcb0f2", "#9b4fd0"), ("#f6cf71", "#c08a00"),
                 ("#fe88b1", "#d6246e"), ("#c9db74", "#7a8a00"), ("#9eb9f3", "#2f66d8"), ("#87c55f", "#3f8a1f")]
 SERIES = [n for n, _ in SERIES_PAIRS]
-TEAL, ORANGE, LILAC, YELLOW, PINK, LIME, BLUE, GREEN = SERIES
+TEAL, ORANGE = SERIES[:2]
 MAX_PLAYERS = len(SERIES)   # a ninth colour would not be distinguishable
 
-SURFACE_COLORS = {"Hard": BLUE, "Clay": ORANGE, "Grass": GREEN, "Carpet": CONTEXT}
 SLAM_PAIRS = {"Australian Open": ("#1e8fd5", "#1583c7"), "Roland Garros": ("#d0622b", "#b9501d"), "Wimbledon": ("#84b118", "#5f8408"), "US Open": ("#5a86bd", "#2c5488")}
-SLAM_COLORS = {k: n for k, (n, _) in SLAM_PAIRS.items()}
 
 # little to much: near the card colour first
 SEQUENTIAL_PAIRS = [("#263a3f", "#e4f3f3"), ("#2b4b51", "#cbe8e8"), ("#315d64", "#aedadb"), ("#387078", "#8dcacb"), ("#41848c", "#67b7b8"),
                     ("#4c99a1", "#3fa2a3"), ("#58aeb6", "#1b8b8b"), ("#74cfd6", "#00706f"), ("#a4e6ea", "#00524f")]
-SEQUENTIAL = [n for n, _ in SEQUENTIAL_PAIRS]
-# worse, even, better
-DIVERGING_PAIRS = [("#d9764a", "#e08a5f"), ("#3b4147", "#eef1f3"), ("#3fa3ab", "#57b0b1")]
-DIVERGING = [n for n, _ in DIVERGING_PAIRS]
 
 FONT = "'Source Sans 3', 'Segoe UI', system-ui, sans-serif"
-DISPLAY = "Archivo, 'Arial Narrow', system-ui, sans-serif"
 
 
 def pairs():
     """Every night colour with its day partner."""
-    return [*TOKENS.values(), *SERIES_PAIRS, *SLAM_PAIRS.values(), *SEQUENTIAL_PAIRS, *DIVERGING_PAIRS]
+    return [*TOKENS.values(), *SERIES_PAIRS, *SLAM_PAIRS.values(), *SEQUENTIAL_PAIRS]
 
 
 def head():
@@ -83,8 +76,8 @@ def player_colors(names):
     return {n: SERIES[i] for i, n in enumerate(names[:MAX_PLAYERS])}
 
 
-def style(fig: go.Figure, *, title=None, x=None, y=None, height=420, legend=None, percent=None) -> go.Figure:
-    """Apply the shared layout. `percent` formats that axis ("x" or "y") as a percentage."""
+def style(fig: go.Figure, *, x=None, height=420, legend=None) -> go.Figure:
+    """Apply the shared layout."""
     if legend is None:
         legend = sum(1 for t in fig.data if t.showlegend is not False and t.name) > 1
     axis = dict(gridcolor=GRID, gridwidth=1, linecolor=AXIS, zerolinecolor=AXIS, tickcolor=AXIS,
@@ -92,8 +85,7 @@ def style(fig: go.Figure, *, title=None, x=None, y=None, height=420, legend=None
     fig.update_layout(
         template="none", height=height, paper_bgcolor=CARD, plot_bgcolor=CARD, colorway=SERIES,
         font=dict(family=FONT, color=INK, size=15),
-        title=dict(text=title, x=0, xref="paper", xanchor="left", font=dict(family=DISPLAY, size=17, color=INK)) if title else None,
-        margin=dict(l=8, r=16, t=(84 if legend else 52) if title else (44 if legend else 16), b=8),
+        margin=dict(l=8, r=16, t=44 if legend else 16, b=8),
         showlegend=legend,
         legend=dict(orientation="h", x=0, xanchor="left", y=1.0, yanchor="bottom", traceorder="normal", font=dict(color=INK, size=14)),
         hoverlabel=dict(bgcolor=RAISED, bordercolor=AXIS, font=dict(family=FONT, color=INK, size=14)),
@@ -103,10 +95,6 @@ def style(fig: go.Figure, *, title=None, x=None, y=None, height=420, legend=None
     fig.update_yaxes(**axis)
     if x is not None:
         fig.update_xaxes(title_text=x)
-    if y is not None:
-        fig.update_yaxes(title_text=y)
-    if percent:
-        getattr(fig, f"update_{percent}axes")(tickformat=".0%")
     fig.update_traces(marker_cornerradius=4, selector=dict(type="bar"))
     return fig
 
@@ -119,33 +107,4 @@ def empty(message="No matches for this selection.", height=420) -> go.Figure:
     style(fig, height=height, legend=False)
     fig.update_xaxes(visible=False)
     fig.update_yaxes(visible=False)
-    return fig
-
-
-def bars(categories, series, *, colors=None, fmt="{:,.0f}", title=None, y=None, height=420, labels=None):
-    """Grouped bars: series is {name: values}. Values are written on the bars while they still fit."""
-    colors = colors or player_colors(list(series))
-    show = len(series) * len(categories) <= 24 if labels is None else labels
-    fig = go.Figure()
-    for name, values in series.items():
-        text = ["" if v is None or v != v else fmt.format(v) for v in values]
-        fig.add_bar(x=list(categories), y=[None if v is None or v != v else v for v in values], name=name, marker_color=colors[name], text=text,
-                    textposition="outside" if show else "none", textfont=dict(color=INK, size=14), cliponaxis=False,
-                    hovertemplate="%{x}<br><b>%{text}</b> " + name + "<extra></extra>")
-    style(fig, title=title, y=y, height=height)
-    fig.update_xaxes(showgrid=False)
-    return fig
-
-
-def ranked(labels, values, *, fmt="{:,.0f}", title=None, color=None, height=None, texts=None, custom=None, hover=None, x=None):
-    """Horizontal bars, best on top, value at the end of each bar."""
-    color = color or SERIES[0]
-    text = texts or [fmt.format(v) for v in values]
-    fig = go.Figure(go.Bar(x=list(values), y=list(labels), orientation="h", marker_color=color, text=text, textposition="outside",
-                           textfont=dict(color=INK, size=14), cliponaxis=False, customdata=custom,
-                           hovertemplate=hover or "%{y}: <b>%{text}</b><extra></extra>"))
-    style(fig, title=title, x=x, height=height or 60 + 34 * len(values) + (30 if title else 0), legend=False)
-    fig.update_yaxes(autorange="reversed", showgrid=False, tickfont=dict(color=INK, size=14), ticksuffix="  ")
-    top = max(values, default=1)
-    fig.update_xaxes(showticklabels=False, showgrid=False, zeroline=False, ticks="", showline=False, range=[0, top * (1.1 + 0.034 * max(map(len, text), default=3))])     # room for the text at narrow widths
     return fig

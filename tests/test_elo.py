@@ -52,7 +52,3 @@ def test_matches_rated_in_parts_equal_one_long_run(monkeypatch):
             assert state[surface][f"M{p}"][4].date() == max(rows[i][3] or rows[i][4] for i in mine if p in pairs[i])
     assert con.execute("select count(*), count(distinct rid) from elo_rows").fetchone() == (5000, 5000)
     con.close()
-
-
-def test_expected_is_symmetric():
-    assert elo.expected(1700, 1500) + elo.expected(1500, 1700) == 1

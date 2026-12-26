@@ -5,11 +5,6 @@ D national teams, Q tour qualifying, C challenger / WTA 125, I ITF and futures, 
 unofficial, J junior.
 """
 
-TIERS = {
-    "G": "Grand Slam", "F": "Tour Finals", "M": "1000", "O": "Olympics", "500": "500", "250": "250",
-    "T": "Other tour event", "D": "Team event", "Q": "Tour qualifying", "C": "Challenger / WTA 125",
-    "I": "ITF / Futures", "E": "Exhibition", "J": "Junior",
-}
 TITLE_TIERS = ("G", "F", "M", "O", "500", "250", "T")
 TOUR_TIERS = (*TITLE_TIERS, "D")
 

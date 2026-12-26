@@ -63,4 +63,4 @@ def lines(tour="", players="", by="year", count="slams"):
         notes.append(f"No title yet: {', '.join(none)}.")
     if early:
         notes.append("1000 events are counted from 1990.")
-    return {"by": by, "count": count, "events": list(events), "players": rows, "note": " ".join(notes)}
+    return {"by": by, "events": list(events), "players": rows, "note": " ".join(notes)}

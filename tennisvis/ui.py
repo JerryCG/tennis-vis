@@ -166,7 +166,7 @@ def tile(label, value, sub=None):
     return html.Div(parts, className="tile")
 
 
-def table(columns, rows, numeric=(), id=None, first=None, what="rows"):
+def table(columns, rows, numeric=(), first=None, what="rows"):
     """Plain HTML table. columns: {key: heading}; rows: list of dicts. With `first`, only so many rows show at first, and a button below shows all."""
     cut = bool(first) and len(rows) > first + 2
 
@@ -177,7 +177,7 @@ def table(columns, rows, numeric=(), id=None, first=None, what="rows"):
         return "" if v is None or (isinstance(v, float) and pd.isna(v)) else v
     head = html.Thead(html.Tr([html.Th(h, className=cls(k), scope="col") for k, h in columns.items()]))
     body = html.Tbody([html.Tr([html.Td(cell(r.get(k)), className=cls(k)) for k in columns], className="rest" if cut and i >= first else None) for i, r in enumerate(rows)])
-    box = html.Div(html.Table([head, body], className="data", **({"id": id} if id else {})), className="scroll cut" if cut else "scroll", tabIndex=0)
+    box = html.Div(html.Table([head, body], className="data"), className="scroll cut" if cut else "scroll", tabIndex=0)
     return html.Div([box, show_all(len(rows), what)]) if cut else box
 
 
@@ -189,24 +189,6 @@ def show_all(n, what="rows"):
 def table_view(columns, rows, numeric=(), label="Show the numbers"):
     """The accessible twin of a chart: same data, as a table, folded away by default."""
     return html.Details([html.Summary(label), table(columns, rows, numeric)], className="table-view")
-
-
-def numbers(fig):
-    """The table twin of a bar chart, read from the figure itself so the two cannot disagree."""
-    traces = [t for t in fig.data if t.type == "bar"]
-    if not traces:
-        return None
-    flat = traces[0].orientation == "h"
-    names = {str(i): (t.name or "Value") for i, t in enumerate(traces)}
-    out = {}
-    for i, t in enumerate(traces):
-        labels, values = (t.y, t.x) if flat else (t.x, t.y)
-        shown = t.text if t.text is not None else [None] * len(values)
-        for k, v, s in zip(labels, values, shown, strict=False):
-            v = s if s not in (None, "") else (f"{v:,.1f}".removesuffix(".0") if isinstance(v, (int, float)) and pd.notna(v) else "")
-            out.setdefault(str(k), {"_": str(k)})[str(i)] = v
-    rows = list(out.values())
-    return table_view({"_": ""} | names, rows[::-1] if flat else rows, numeric=set(names))
 
 
 # ---- controls ----

@@ -56,8 +56,7 @@
     /* The parts of a row that change with the data but do not move. */
     function dress(it, r) {
       it.row = r;
-      const slot = r.slot || data.slot || 1; it.li.style.setProperty('--c', `var(--s${slot})`); it.li.dataset.slot = slot;
-      it.li.classList.toggle('faded', !!r.faded);
+      const slot = data.slot || 1; it.li.style.setProperty('--c', `var(--s${slot})`); it.li.dataset.slot = slot;
       it.place.textContent = r.place || ''; it.note.textContent = r.note || '';
       it.said.textContent = [r.text || text(r.value), r.note, ...(facts(r) || []).map(f => `${f[0]} ${f[1]}`)].filter(Boolean).join(', ');
       const sig = r.parts ? data.keys.map(k => k.slot).join() : '';

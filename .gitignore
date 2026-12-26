@@ -4,6 +4,9 @@ __pycache__/
 *.py[cod]
 .build/
 
+# Temporary files of DuckDB, when a question of the site needs more memory than it may use
+.tmp/
+
 # Downloaded source data: large, and TennisMyLife files may not be redistributed
 data/raw/
 

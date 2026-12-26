@@ -6,7 +6,6 @@ One worker serves the same files from its start to its end. New data comes with 
 
 import os
 import threading
-from functools import lru_cache
 
 import duckdb
 
@@ -45,7 +44,6 @@ def configure(factory):
     global _factory, _store
     with _lock:
         _factory, _store = factory, None
-        _cached.cache_clear()
 
 
 def current() -> Store:
@@ -59,15 +57,7 @@ def current() -> Store:
     return _store
 
 
-@lru_cache(maxsize=256)
-def _cached(version, sql, params):
-    return tuple(current().rows(sql, params))
-
-
-def rows(sql, *params, cache=False):
-    """Run a query. With cache=True the result is remembered until the data changes; do not modify it."""
-    if cache:
-        return list(_cached(current().version, sql, params))
+def rows(sql, *params):
     return current().rows(sql, params)
 
 

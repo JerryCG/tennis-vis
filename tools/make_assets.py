@@ -16,7 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from tennisvis.countries import ISO3, NAMES  # noqa: E402
+from tennisvis.countries import ISO3, NAMES
 
 ASSETS = ROOT / "assets"
 # ISO 3166 alpha-3 to alpha-2, where it is not simply the first two letters.

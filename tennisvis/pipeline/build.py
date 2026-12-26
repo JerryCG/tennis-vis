@@ -22,7 +22,6 @@ from ..countries import to_ioc
 from . import archive, common, derive, legacy, ranks, tiers, tml
 from .names import proper, repair
 
-TABLES = ["apps", "events", "seasons", "ratings", "players", "estimates"]
 WORK = RAW / "_work"
 
 
@@ -133,6 +132,7 @@ def assemble():
     common.load_maps(con)
     meta = finish(con, new, new / "recent", fresh=[], source="archive")
     replace_folder(new, BASE)
+    shutil.rmtree(WORK, ignore_errors=True)
     return meta
 
 
@@ -272,7 +272,7 @@ def _meta(con, s, source, calibration):
     }
 
 
-def build_live(out=None):
+def build_live():
     """Merge the downloaded TennisMyLife files into the recent seasons and write data/live/<stamp>."""
     # The web server has 512 MB for everything, so DuckDB gets little and spills to disk if it must.
     con = common.connect(threads=1, memory="100MB")
@@ -289,7 +289,7 @@ def build_live(out=None):
         tables.append(f"select * from recent_{tour}")
     con.execute(f"create or replace table recent as {' union all by name '.join(tables)}")
     con.execute("drop table recent_M; drop table recent_W")
-    out = Path(out or LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S"))
+    out = LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     meta = finish(con, BASE, out, fresh, "archive + TennisMyLife", known["calibration"])
     meta["merge"] = counts
     (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")

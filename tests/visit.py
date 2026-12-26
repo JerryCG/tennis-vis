@@ -13,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from tennisvis import menu  # noqa: E402
+from tennisvis import menu
 
 URL = sys.argv[1].rstrip("/")
 PAGES = [("/", ""), *[(page[1], "") for _, pages in menu.GROUPS for page in pages], (menu.ABOUT[1], "")]       # every address of the menu

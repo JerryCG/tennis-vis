@@ -87,10 +87,10 @@ def rivals(f, pid, limit=8):
     return data
 
 
-def _note(fig, x, y, text, first, last, up=True):
+def _note(fig, x, y, text, first, last):
     """A short label at one point of a line, kept inside the chart."""
     at = (pd.Timestamp(x) - first) / max(last - first, pd.Timedelta(days=1))
-    fig.add_annotation(x=x, y=y, text=text, showarrow=False, yshift=16 if up else -16, xanchor="left" if at < 0.22 else "right" if at > 0.78 else "center", font=dict(color=theme.INK, size=14))
+    fig.add_annotation(x=x, y=y, text=text, showarrow=False, yshift=16, xanchor="left" if at < 0.22 else "right" if at > 0.78 else "center", font=dict(color=theme.INK, size=14))
 
 
 def rank_line(h):

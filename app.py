@@ -85,7 +85,7 @@ def group(name, pages):
 
 
 def news():
-    """How new everything is, for the foot of every page. Right after a deployment there are no estimates yet."""
+    """How new everything is, for the foot of every page. The base alone has no estimates."""
     end, estimated = ui.day(OFFICIAL_END), live.meta()["through"]["M"].get("estimated ranking")
     return f"{ui.results()} " + (f"Men's rankings after {end} are estimated from match results." if estimated else f"The newest rankings are of {end}.")
 

@@ -101,8 +101,7 @@
   const listeners = new Set();
   TV.session = () => root.dataset.theme === 'day' ? 'day' : 'night';
   TV.onSession = fn => { listeners.add(fn); return () => listeners.delete(fn); };
-  /* The value of a colour token in the current session: TV.css('ink'). Night colours sent by Python go through TV.tint. */
-  TV.css = name => getComputedStyle(root).getPropertyValue('--' + name).trim();
+  /* Night colours sent by Python go through TV.tint. */
   const DAY = window.TV_DAY || {};
   const hex2 = n => Number(n).toString(16).padStart(2, '0');
   TV.tint = c => {
@@ -329,10 +328,10 @@
 
   /* ---- timeline: play, scrub and set the speed. Shared by the race, the lines and the map ----
      o = {frames, marks: [[position, text]], label(t) for screen readers, pace: frames per second at 1x,
-          span: frames in a year, speeds, key: remembers the speed, loop, onTime(t, playing)}
+          span: frames in a year, key: remembers the speed, onTime(t, playing)}
      Positions are fractions of frames, so charts can draw between two lists. */
   TV.timeline = (host, o) => {
-    const speeds = o.speeds || [0.25, 0.5, 1, 2, 4], last = () => Math.max(0, o.frames - 1);
+    const speeds = [0.25, 0.5, 1, 2, 4], last = () => Math.max(0, o.frames - 1);
     let t = 0, playing = false, seen = true, raf = 0, before = 0, speed = TV.store.get('speed-' + o.key, 1), resume = false, finger = null;
     if (!speeds.includes(speed)) speed = 1;
     const bar = TV.el('div', 'tv-timeline');
@@ -368,7 +367,7 @@
       const dt = Math.max(0, Math.min(0.1, (now - before) / 1000));      // the first frame can be older than the click
       before = now;
       let to = t + dt * o.pace * speed;
-      if (to >= last()) { if (o.loop) to = 0; else playing = false; }
+      if (to >= last()) playing = false;
       move(to); run();
     };
     const run = () => { if (playing && seen && !document.hidden && !raf) raf = requestAnimationFrame(step); };

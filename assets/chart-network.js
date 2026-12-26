@@ -400,7 +400,7 @@
       }
       while (cursor > 0 && wins[cursor - 1].at > at) { const w = wins[--cursor]; w.who.n--; w.who.per[w.slam]--; hubs[w.slam].n--; w.who.news = 0; }
       const y = String(Math.max(data.first, Math.ceil(start() + t - 1e-4))), next = year.textContent !== y; if (next) year.textContent = y;
-      if (play !== playing) { playing = play; stage.classList.toggle('playing', play); if (play) over = null; }
+      if (play !== playing) { playing = play; if (play) over = null; }
       if (play || !done()) timeline(true); if (!play && done()) later(); else clearTimeout(restAt);
       if (cursor !== was) { fame(); if (!play && begun && TV.reduced()) finish(); else stir(); } else if (play) run();
       if (cursor !== was || next) fillPanel();       // the list says up to which year it counts

@@ -86,8 +86,8 @@ def layout(tour=None, board=None, years=None, surface=None, level=None, least=No
 
 # The quick choices move the slider, and "Other years" shows it.
 clientside_callback(
-    "(span, years) => [span !== 'other', span === 'other' ? dash_clientside.no_update : span.split('-').map(Number)]",
-    Output("lb-other", "hidden"), Output("lb-years", "value"), Input("lb-span", "value"), State("lb-years", "value"), prevent_initial_call=True)
+    "span => [span !== 'other', span === 'other' ? dash_clientside.no_update : span.split('-').map(Number)]",
+    Output("lb-other", "hidden"), Output("lb-years", "value"), Input("lb-span", "value"), prevent_initial_call=True)
 # The address keeps the choices, so a link or the back button brings them back. Another board is a new step.
 clientside_callback(
     """(tour, board, years, surface, level, least, show, min, max) => {

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Start the site as Render does, in 512 MB, and visit every page. Linux only (needs systemd).
 # With EXPECT_REFRESH=1 the server also updates itself: before it opens, and between two workers in a quiet moment. Visitors who come meanwhile must only wait.
+# With it, at the end, the server also gets a broken source and must go on with the data it has.
 # CPU=50% gives the server half a processor.
-# At the end, it gets a broken source and must go on with the data it has.
 # With TENNISVIS_RENEW=<MB> it also makes sure that the worker is replaced when it gets that large.
 set -euo pipefail
 export PORT=10000

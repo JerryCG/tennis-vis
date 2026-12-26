@@ -1,5 +1,6 @@
 """The latest answers to browsers, kept as the compressed bytes that went out. One takes about 7 KB, where the same page as Python
-objects takes up to 2 MB, and to send it again costs almost nothing. New data makes new keys, so the old ones are never found again."""
+objects takes up to 2 MB, and to send it again costs almost nothing. A new day makes new keys. New data comes with a new
+worker (live.py), which starts without answers."""
 
 import datetime as dt
 import hashlib

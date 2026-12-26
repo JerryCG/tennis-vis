@@ -1,5 +1,4 @@
 /* Elo */
-.elo-page .switch label { margin-right: 0; }     /* Dash adds 16 px */
 .stack > .elo-surface + * { margin-top: 12px; }
 .elo-page .grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr)); }
 .elo-boards > .card { display: grid; grid-row: span 4; grid-template-rows: subgrid; row-gap: 0; }        /* the rows of both boards stand side by side */

@@ -66,7 +66,7 @@ def _named(rows, **columns):
     a table of all 94,000 players for every join, which takes 15 MB or more and longer than asking for the few that are needed."""
     columns = {new: asked.split(".") for new, asked in columns.items()}
     ids = {r[key] for r in rows for key, _ in columns.values()} - {None}
-    who = {r["player_id"]: r for r in db.rows("select player_id, name, ioc, dob from players where player_id in (select unnest(?::text[]))", list(ids))}
+    who = {r["player_id"]: r for r in db.rows("select player_id, name, ioc from players where player_id in (select unnest(?::text[]))", list(ids))}
     return [r | {new: who[r[key]][what] if r[key] in who else None for new, (key, what) in columns.items()} for r in rows]
 
 
@@ -81,7 +81,7 @@ def search(text="", tour=None, limit=40):
     where a whole name counts ten times: "wu" finds Yibing Wu before Bart Wuyts, and "will" still finds Serena Williams before a Will nobody knows."""
     words = text.translate(_TYPED).split() or [""]
     has = ["contains(n, strip_accents(lower(?)))" for _ in words]
-    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season, dob from (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players)
+    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season from (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players)
         where {" and ".join([*has, "(?::text is null or tour=?)"])}
         order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name, player_id limit ?""",
                    *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
@@ -148,14 +148,14 @@ def players(ids):
 @cached
 def ratings(pid):
     """{surface: row}; 'All' is the overall rating."""
-    return {r["surface"]: r for r in db.rows("select surface, rating, played, peak, peak_date, last_date from ratings where player_id=?", pid)}
+    return {r["surface"]: r for r in db.rows("select surface, rating, played, last_date from ratings where player_id=?", pid)}
 
 
 @cached
 def rank_history(pid):
-    """Weekly ranks as a frame with date, rank, points, kind. Estimated men's lists follow the official ones."""
-    return db.frame("""select date, rank, points, 'official' kind from ranks where player_id=?
-        union all select date, rank, points, kind from estimates where player_id=? order by date""", pid, pid)
+    """Weekly ranks as a frame with date, rank, kind. Estimated men's lists follow the official ones."""
+    return db.frame("""select date, rank, 'official' kind from ranks where player_id=?
+        union all select date, rank, kind from estimates where player_id=? order by date""", pid, pid)
 
 
 # The score of two players, wherever the site shows it: does this meeting count? Walkovers, exhibitions and juniors never do. For women every professional match counts,
@@ -167,12 +167,12 @@ _SCORED = f"""(a.status<>'W/O' and a.tier in {PRO} and (a.tier in {TOUR} or a.pl
 @cached(keep=12)       # up to 1 MB each
 def career(pid):
     """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent, as in _SCORED."""
-    data = db.current()         # the same data for all three questions, also when newer data arrives in between
+    data = db.current()
     f = data.frame("select * from apps where player_id=? order by start, round_no, match_num, event_id, opp_id", [pid])
     # Three small questions: as one with joins it takes 60 MB, and two visitors can ask at the same time.
-    e = data.frame("""select event_id, name event, full_name, label, indoor, counts, champion_id, finalist_id from events
+    e = data.frame("""select event_id, name event, label, counts, champion_id, finalist_id from events
         where event_id in (select unnest(?::text[]))""", [f.event_id.unique().tolist()]).set_index("event_id").reindex(f.event_id).reset_index(drop=True)
-    o = data.frame("select player_id, name opp_name, ioc opp_ioc, hand opp_hand from players where player_id in (select unnest(?::text[]))",
+    o = data.frame("select player_id, name opp_name, ioc opp_ioc from players where player_id in (select unnest(?::text[]))",
                  [f.opp_id.unique().tolist()]).set_index("player_id").reindex(f.opp_id).reset_index(drop=True)
     final = ((e.champion_id == pid) | (e.finalist_id == pid)) & ((e.champion_id == f.opp_id) | (e.finalist_id == f.opp_id))
     e["counts"] = e.counts & ((f["round"] != "F") | final)
@@ -207,7 +207,7 @@ def nearest_list(tour, day):
 @cached
 def ranking(tour, day, top=100):
     """One list with player details."""
-    return db.rows("""select t.rank, t.points, t.kind, p.player_id, p.name, p.ioc, p.dob, p.elo, p.birthplace, p.lat, p.lon from
+    return db.rows("""select t.rank, t.points, t.kind, p.player_id, p.name, p.ioc, p.dob, p.elo from
         (select player_id, rank, points, 'official' kind from top where tour=? and date=? union all
          select player_id, rank, points, kind from estimates where tour=? and date=?) t
         join players p using(player_id) where t.rank<=? order by t.rank, p.name""", tour, day, tour, day, top)
@@ -236,7 +236,7 @@ def weeks_at_top(tour, first=1900, last=2100):
 def slam_titles(tour, open_era=True):
     return _named(db.rows("""select champion_id player_id, name slam, season, start, final_score, finalist_id from events
         where tour=? and tier='G' and counts and champion_id is not null and start>=? order by start, name""", tour, OPEN_ERA if open_era else dt.date(1800, 1, 1)),
-                  name="player_id.name", ioc="player_id.ioc", dob="player_id.dob", finalist="finalist_id.name")
+                  name="player_id.name", ioc="player_id.ioc", finalist="finalist_id.name")
 
 
 BOARDS = {
@@ -262,9 +262,9 @@ def elo_now(tour, surface="All", limit=100, days=365):
     """Current ratings of players with 20 rated matches, at least five of them in the last `days` days."""
     return db.rows("""with active as (select player_id from apps where season>=2025 and status<>'W/O' and player_id like ?
               and start >= (select max(last_date) from ratings) - ?::int group by 1 having count(*)>=5),
-            r as materialized (select player_id, rating, played, peak, last_date from ratings
+            r as materialized (select player_id, rating, peak, last_date from ratings
               where surface=? and played>=20 and player_id like ? and player_id in (select player_id from active) order by rating desc limit ?)
-        select r.player_id, p.name, p.ioc, p.dob, r.rating, r.played, r.peak, r.last_date, p.rank_now, p.rank_kind
+        select r.player_id, p.name, p.ioc, p.dob, r.rating, r.peak, r.last_date, p.rank_now, p.rank_kind
         from r join (select * from players where player_id in (select player_id from r)) p using(player_id) order by r.rating desc""", tour + "%", days, surface, tour + "%", limit)
 
 
@@ -312,14 +312,14 @@ def rivalries(pairs):
 @cached
 def tournaments(tour):
     """Tournaments with at least five editions, the biggest first."""
-    return db.rows("""select name, count(*) n, min(season) first, max(season) last, mode(tier) tier from events
+    return db.rows("""select name, count(*) n, min(season) first, max(season) last from events
         where tour=? and counts and champion_id is not null group by name having count(*)>=5
-        order by case arg_max(tier,start) when 'G' then 1 when 'F' then 2 when 'M' then 3 when 'O' then 4 when '500' then 5 when '250' then 6 else 7 end, n desc""", tour)
+        order by case arg_max(tier,start) when 'G' then 1 when 'F' then 2 when 'M' then 3 when 'O' then 4 when '500' then 5 when '250' then 6 else 7 end, n desc, last desc, name""", tour)
 
 
 @cached
 def editions(tour, name):
-    return _named(db.rows("""select event_id, season, start, surface, label, final_score, draw_size, champion_id, finalist_id from events
+    return _named(db.rows("""select event_id, season, start, surface, label, final_score, champion_id, finalist_id from events
         where tour=? and name=? and counts order by start desc, season desc""", tour, name), champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
 
 
@@ -338,7 +338,7 @@ def events_near(tour, day, surface, limit=4):
 
 @cached
 def latest_champions(limit=8):
-    return _named(db.rows("""select tour, name, label, surface, start, final_score, champion_id, finalist_id, event_id from events
+    return _named(db.rows("""select tour, name, label, start, final_score, champion_id, finalist_id from events
         where counts and season>=2025 and champion_id is not null
         order by start desc, case tier when 'G' then 1 when 'F' then 2 when 'M' then 3 else 4 end, name, tour limit ?""", limit),
                   champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
@@ -417,7 +417,7 @@ def finals(f):
 def features(tour, minimum=100):
     """One row per player: rates at tour level since 1991, titles, best ranking and Elo of the whole career, and body data.
     `minimum`: matches with statistics. Serve and return come only from those, matches won, tie-breaks and deciding sets from all tour matches."""
-    return db.frame(f"""select p.name, p.height, p.hand, p.backhand, p.best_rank, p.slams, p.titles, p.elo_peak, s.* exclude(player_id), s.player_id from (
+    return db.frame(f"""select p.name, p.height, p.best_rank, p.slams, p.titles, p.elo_peak, s.* exclude(player_id), s.player_id from (
           select player_id, sum(wins+losses)::int matches, 100.0*sum(wins)/sum(wins+losses) win_pct, 100.0*sum(ace)/sum(svpt) ace, 100.0*sum(df)/sum(svpt) df,
             100.0*sum(first_in)/sum(svpt) first_in, 100.0*sum(first_won)/sum(first_in) first_won, 100.0*sum(second_won)/sum(svpt-first_in) second_won,
             100.0*(sum(opp_svpt)-sum(opp_first_won+opp_second_won))/sum(opp_svpt) return_won,
@@ -461,7 +461,7 @@ def quarter_lists(tour):
 @cached(keep=8)
 def bracket(event_id):
     """Matches of one event, winner first, in round order, with how they ended and the ratings before them."""
-    return _named(db.rows("""select round, round_no, match_num, score, status, best_of, minutes, sets, opp_sets, player_id, opp_id, seed, opp_seed, entry, opp_entry, elo, opp_elo
+    return _named(db.rows("""select round, match_num, score, status, best_of, minutes, sets, opp_sets, player_id, opp_id, seed, opp_seed, entry, opp_entry, elo, opp_elo
         from apps where event_id=? and won order by round_no, match_num""", event_id), name="player_id.name", opp_name="opp_id.name", ioc="player_id.ioc", opp_ioc="opp_id.ioc")
 
 
@@ -500,9 +500,9 @@ def title_board(tour, first, last, surface=None, open_era=False):
 
 
 @cached
-def played_seasons(tour, surface=None):
-    """The seasons with tour matches, on one surface or on any."""
-    return [r["season"] for r in db.rows(f"select distinct season from seasons where player_id like ? and tier in {TOUR} and wins>0 and (?::text is null or surface=?) order by 1", tour + "%", surface, surface)]
+def played_seasons(tour):
+    """The seasons with tour matches."""
+    return [r["season"] for r in db.rows(f"select distinct season from seasons where player_id like ? and tier in {TOUR} and wins>0 order by 1", tour + "%")]
 
 
 # ---- names ----

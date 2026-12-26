@@ -10,11 +10,6 @@ import numpy as np
 START = 1500.0
 
 
-def expected(a, b):
-    """Chance that a player rated `a` beats one rated `b`."""
-    return 1.0 / (1.0 + 10.0 ** ((np.asarray(b) - np.asarray(a)) / 400.0))
-
-
 def run(winner, loser, n_players, state=None):
     """Rate matches in order. winner/loser: integer codes below n_players.
 

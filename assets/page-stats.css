@@ -1,6 +1,6 @@
 /* Stats Visualization: the players, the filters and an index stand beside the charts. On small screens they wait in a sheet, and only the names stay on top. */
 .st-page { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 40px; align-items: start; }
-.stack > .court + .st-page, .stack > .st-page { margin-top: 20px; }
+.stack > .st-page { margin-top: 20px; }
 .st-main { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr)); min-width: 0; }
 .st-side { position: sticky; top: calc(var(--bar-height) + 14px); z-index: 30; display: grid; gap: 22px; max-height: calc(100dvh - var(--bar-height) - 28px); margin-left: -4px; padding: 2px 4px 4px; overflow-y: auto; scrollbar-width: thin; }
 .st-side h2 { margin: 0 0 8px; font-size: 24px; line-height: 1.1; }
@@ -143,7 +143,7 @@ table.st-versus { width: 100%; border-collapse: separate; border-spacing: 4px; f
 
 @media (max-width: 1099px) {
   .st-page { display: block; }
-  .stack > .court + .st-page, .stack > .st-page { margin-top: 8px; }
+  .stack > .st-page { margin-top: 8px; }
   .st-strip { position: sticky; top: var(--bar-height); z-index: 20; display: flex; align-items: center; gap: 10px; margin: 0 calc(-1 * var(--side)) 12px; padding: 7px var(--side); background: color-mix(in srgb, var(--page) 92%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); border-bottom: 1px solid var(--line); }
   #st-strip { flex: 1; min-width: 0; display: flex; gap: 14px; padding-right: 16px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, #000 calc(100% - 16px), transparent); color: var(--ink); font-weight: 550; line-height: 1.4; white-space: nowrap; }
   #st-strip > span { display: inline-flex; align-items: center; gap: 7px; }

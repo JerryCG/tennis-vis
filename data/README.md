@@ -2,7 +2,7 @@
 
 | Folder | In git | What it is |
 | --- | --- | --- |
-| `base/sealed` | yes | Seasons before 2025, and all official ranking lists |
+| `base/sealed` | yes | Seasons before 2025, all official ranking lists, and what every update starts from: the matches of the archive since 2025, the facts about players and the ratings at the end of 2024 |
 | `base/recent` | yes | Seasons from 2025 to June 2026, players and ratings, from the archive alone |
 | `live` | no | The same tables as `base/recent`, extended with TennisMyLife results. Built by `python -m tennisvis update` |
 | `raw` | no | Downloads |

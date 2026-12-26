@@ -190,7 +190,6 @@ main { flex: 1 0 auto; width: 100%; max-width: var(--wide); margin: 0 auto; padd
 .field.auto { flex: 0 1 auto; }
 .field > label, .field > .label { display: block; font-size: 15px; line-height: 1.3; margin: 0 0 5px 2px; color: var(--muted); }
 .field > :is(label, .label):last-child { margin-bottom: 47px; }       /* menus and calendars come a moment later than the page: keep their place */
-.slider { padding: 14px 12px 0; }
 
 /* on phones the filters wait behind one button */
 .fold-button { display: none; }

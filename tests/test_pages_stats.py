@@ -8,7 +8,7 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 
 import pytest
 
-import app as site  # noqa: F401  (registers the pages)
+import app as site
 from tennisvis import db, live, metrics, queries
 
 NADAL, FEDERER, DJOKOVIC, SWIATEK = "M104745", "M103819", "M104925", "W216347"

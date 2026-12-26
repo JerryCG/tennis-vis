@@ -16,7 +16,7 @@ LEADERS = {"Grand Slam": ("slams", "Most Grand Slam titles"), "Olympics": ("olym
 OF = {"M": "men’s", "W": "women’s"}
 NEAR = 3        # an edition so many years away may stand for the one that was asked for
 SAME = [("ATP Finals", "WTA Finals"), ("Canada Masters", "Canadian Open")]      # one event, two names
-SLOTS = {"Hard": 7, "Clay": 2, "Grass": 8}      # the colours of the surfaces, as in theme.SURFACE_COLORS
+SLOTS = {"Hard": 7, "Clay": 2, "Grass": 8}      # the colours of the surfaces
 SET = re.compile(r"(\d+)-(\d+)(?:\((\d+)\))?")
 FAMILY = {"de", "del", "della", "di", "da", "dos", "du", "van", "von", "der", "den", "ten", "ter", "le", "la", "el", "al", "ul", "o", "o'hara", "ugo"}      # a family name begins at these words
 

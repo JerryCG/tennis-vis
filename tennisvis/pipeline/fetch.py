@@ -84,35 +84,34 @@ def _run(jobs, workers=4, limit=float("inf")):
     return got
 
 
-def fetch_live(year: int | None = None, folder: Path = RAW_TML, limit=float("inf")) -> dict:
+def fetch_live(limit=float("inf")) -> dict:
     """Current TennisMyLife results. A new season's files may not exist yet, so 404 is allowed."""
-    year = year or dt.date.today().year
     names = ["ATP_Database.csv", "ongoing_tourneys.csv", "challenger_ongoing_tourneys.csv", "wta_ongoing_tourneys.csv"]
-    for y in range(RECENT_FROM, year + 1):
+    for y in range(RECENT_FROM, dt.date.today().year + 1):
         names += [f"{y}.csv", f"{y}_challenger.csv", f"{y}_wta.csv", f"atp_quali/{y}_atp_quali.csv"]
-    status = _run({n: (TML_URL + n, folder / n) for n in names}, limit=limit)
+    status = _run({n: (TML_URL + n, RAW_TML / n) for n in names}, limit=limit)
     gone = [f"{RECENT_FROM}.csv", f"{RECENT_FROM}_wta.csv", "ATP_Database.csv"]
     if lost := [n for n in gone if status[n] == "missing"]:
         raise RuntimeError(f"TennisMyLife no longer serves {lost}; check {TML_URL} before rebuilding")
     return status
 
 
-def state(folder: Path = RAW_TML) -> str:
+def state() -> str:
     """The downloaded files with their sizes and dates, to see whether a build has used them all."""
-    files = {p.relative_to(folder).as_posix(): p.stat() for p in folder.rglob("*.csv")}
+    files = {p.relative_to(RAW_TML).as_posix(): p.stat() for p in RAW_TML.rglob("*.csv")}
     return "\n".join(f"{name} {s.st_size} {int(s.st_mtime)}" for name, s in sorted(files.items()))
 
 
-def fetch_archive(folder: Path = RAW_ARCHIVE) -> dict:
+def fetch_archive() -> dict:
     """The pinned archive (about 465 MB). Files already present at the right size are skipped."""
     api = f"https://huggingface.co/api/datasets/{ARCHIVE_REPO}/tree/{ARCHIVE_REVISION}?recursive=true&limit=1000"
     with urllib.request.urlopen(urllib.request.Request(api, headers={"User-Agent": AGENT}), timeout=60) as r:
         tree = json.load(r)
     want = {x["path"]: x["size"] for x in tree if x["type"] == "file" and "doubles" not in x["path"]
             and (x["path"].startswith(("atp/", "wta/")) or x["path"] in ("LICENSE", "README.md"))}
-    have = {p for p, size in want.items() if (folder / p).exists() and (folder / p).stat().st_size == size}
+    have = {p for p, size in want.items() if (RAW_ARCHIVE / p).exists() and (RAW_ARCHIVE / p).stat().st_size == size}
     base = f"https://huggingface.co/datasets/{ARCHIVE_REPO}/resolve/{ARCHIVE_REVISION}/"
-    status = dict.fromkeys(have, "unchanged") | _run({p: (base + p, folder / p) for p in want if p not in have}, 6)
-    if bad := [p for p, size in want.items() if (folder / p).stat().st_size != size]:
+    status = dict.fromkeys(have, "unchanged") | _run({p: (base + p, RAW_ARCHIVE / p) for p in want if p not in have}, 6)
+    if bad := [p for p, size in want.items() if (RAW_ARCHIVE / p).stat().st_size != size]:
         raise RuntimeError(f"wrong size after download: {bad[:5]}")
     return status

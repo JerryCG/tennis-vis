@@ -91,7 +91,7 @@ def lists(tour, surface, shown=ROWS):
     now, best = queries.elo_now(tour, surface, 50), queries.elo_peaks(tour, surface, 50)
     top = max([r["peak"] for r in best[:1]] + [r["rating"] for r in now[:1]], default=None)      # one scale for both boards
     through = live.meta()["through"][tour]
-    guessed, official = through.get("estimated ranking"), ui.day(through["ranking"])       # right after a deploy there are only official lists
+    guessed, official = through.get("estimated ranking"), ui.day(through["ranking"])       # estimates exist only for men, and not in the base alone
     kind = {"digits": 0, "plain": True, "base": NEW, "top": top, "step": STEP, "numbered": True}
     strong = moving.bars(now[:shown], "rating", slot=1, **kind, note=lambda r: f"ranked {rank(r, guessed)}" if r["rank_now"] or guessed else "",
                          tip=lambda r: [["in the ranking (estimated)" if guessed else f"in the ranking of {official}", rank(r, guessed)], ["best rating", f"{r['peak']:.0f}" if r["peak"] else "–"], ["years old", ui.age(r["dob"]) or "–"], ["last match", ui.day(r["last_date"])]])

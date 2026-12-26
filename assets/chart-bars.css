@@ -38,8 +38,6 @@ html[data-theme=day] .bars-list :is(li, .bars-seg)[data-slot="4"] { --on: var(--
 
 .tv-bars > .note { color: var(--muted); }
 
-.bars-list li.faded { --c: var(--context) !important; }
-.bars-list li.faded { --on: var(--ink); }
 .bars-list li.new, .bars-list li.new *, .bars-list.still, .bars-list.still * { transition: none !important; }
 [data-dash-is-loading=true] > .bars-list { opacity: .6; transition: opacity .2s .3s; }
 @media (hover: hover) {

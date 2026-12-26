@@ -23,11 +23,11 @@ def test_opens_lazily_and_returns_dicts():
     assert db.rows("select count(*) n, any_value(v) v from t where i >= ?", 1) == [{"n": 2, "v": 3}]
 
 
-def test_cache_is_not_served_after_the_data_changes():
+def test_new_data_is_served_after_configure():
     q = "select count(*) n from t"
-    assert db.rows(q, cache=True)[0]["n"] == 3
+    assert db.rows(q)[0]["n"] == 3
     db.configure(lambda: make(5))
-    assert db.rows(q, cache=True)[0]["n"] == 5
+    assert db.rows(q)[0]["n"] == 5
 
 
 def test_many_readers_at_once():
