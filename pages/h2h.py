@@ -3,7 +3,6 @@ from dash import Input, Output, State, callback, dcc, html
 
 from tennisvis import live, metrics, queries, ui
 from tennisvis.charts import career as charts
-from tennisvis.config import OFFICIAL_END
 
 GREAT = {
     "M": (("M206173", "M207989"), ("M104925", "M104745"), ("M104925", "M103819"), ("M104745", "M103819"), ("M101948", "M101736"), ("M101414", "M101222"), ("M100437", "M100581"), ("M100029", "M100016")),
@@ -109,8 +108,8 @@ def tale(pa, pb):
             better = 0 if plain or x is None or y is None or x == y else 1 if (x < y) == low else -1
             rows.append((label, show(x) if x or x == 0 else "–", show(y) if y or y == 0 else "–", better))
 
-    def weeks(p):
-        return next((w["official"] for w in queries.weeks_at_top(p["tour"]) if w["player_id"] == p["player_id"]), 0)
+    def weeks(p, kind="official"):
+        return next((w[kind] for w in queries.weeks_at_top(p["tour"]) if w["player_id"] == p["player_id"]), 0)
 
     def share(p):
         return 100 * p["wins"] / (p["wins"] + p["losses"]) if p["wins"] + p["losses"] else None
@@ -126,7 +125,9 @@ def tale(pa, pb):
     add("Best Elo rating", pa["elo_peak"], pb["elo_peak"])
     early = [p["name"] for p in (pa, pb) if unranked(p)]
     lists = f"{'the lists began' if pa['tour'] == 'M' else 'our lists begin'} in {charts.LISTS[pa['tour']]}"
-    note = f" Rankings are left out: {lists}, after the best years of {' and '.join(early)}." if early else f" Rankings are from the official lists, to {ui.day(OFFICIAL_END)}." if pa["rank_now"] or pb["rank_now"] else ""
+    note = f" Rankings are left out: {lists}, after the best years of {' and '.join(early)}." if early else f" Rankings are from the official lists, to {ui.official_end(pa['tour'])}." if pa["rank_now"] or pb["rank_now"] else ""
+    if note and not early and (weeks(pa, "guess") or weeks(pb, "guess")):
+        note += " Estimated weeks are not counted."
     return rows, f"The better number is in colour.{note}"
 
 

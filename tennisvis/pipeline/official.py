@@ -1,0 +1,197 @@
+"""The official ranking lists after the end of the archive, from the tours themselves -> data/official/ranks.parquet (committed).
+
+Women: every list since the last one we hold, from the WTA's site. Men: the list in the ATP's ranking PDF, which only ever holds the newest one,
+so a week that nobody fetched is missing, and ranks.fill() estimates it. The rankings pages of the ATP refuse programs: do not work around that.
+
+Run it on a computer with data/live, never on the server:  uv run --with pypdf python -m tennisvis rankings
+"""
+
+import collections
+import csv
+import datetime as dt
+import difflib
+import json
+import re
+import time
+
+import pyarrow as pa
+import pyarrow.compute as pc
+import pyarrow.parquet as pq
+
+from ..config import OFFICIAL, RAW
+from .common import MAPS
+from .fetch import download
+from .names import key, norm
+
+RAW_OFFICIAL = RAW / "official"
+WTA_URL = "https://api.wtatennis.com/tennis/players/ranked?page={page}&pageSize=100&type=rankSingles&sort=asc&metric=SINGLES&at={day}"
+ATP_URL = "https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf"
+PAUSE = 0.6             # seconds between two requests
+WEEK = dt.timedelta(days=7)
+SCHEMA = pa.schema([("tour", pa.string()), ("player_id", pa.string()), ("date", pa.date32()), ("rank", pa.int16()), ("points", pa.int32())])
+# "5  Medvedev, Daniil 4220 510 ...", "2345 T Luo, Jun Hao (CHN) 1 ...": a T marks equal points, and some players have no country
+LINE = re.compile(r"^\s*(\d+)\s+(?:T\s+)?(\D+?),\s*(\D*?)\s*(?:\(([A-Z]{3})\))?\s+(\d+)\s+\d+\s+\d")
+
+
+# ---- reading: each list becomes rows of (rank, points, name, country, birthday) ----
+
+def women(day):
+    """The WTA's list of a Monday, or None if none came out on it."""
+    rows, page = [], 0
+    while True:
+        file = RAW_OFFICIAL / "wta" / f"{day}_{page:02}.json"
+        if not file.exists():
+            download(WTA_URL.format(page=page, day=day), file)
+            time.sleep(PAUSE)
+        got = json.loads(file.read_text(encoding="utf-8"))
+        if page == 0 and (not got or got[0]["rankedAt"][:10] != str(day)):
+            file.unlink()           # it may still come out
+            return None
+        for r in got:
+            who = r["player"] or {}         # once, on 27 July 2026, somebody had no name
+            born = who.get("dateOfBirth")
+            rows.append((r["ranking"], r["points"], " ".join((who.get("fullName") or "").split()), who.get("countryCode") or None, dt.date.fromisoformat(born[:10]) if born else None))
+        if len(got) < 100:
+            return rows
+        page += 1
+
+
+def men(file):
+    """(the Monday, the rows) of the ATP's PDF."""
+    import pypdf  # only here: the server does not have it
+    pages = [p.extract_text() for p in pypdf.PdfReader(file).pages]
+    day = dt.datetime.strptime(re.search(r"^([A-Z][a-z]{2} \d{1,2}, \d{4})", pages[0], re.M)[1], "%b %d, %Y").date()
+    found = [LINE.match(line) for page in pages for line in page.splitlines()]
+    return day, [(int(m[1]), int(m[5]), f"{m[3]} {m[2]}".strip(), m[4], None) for m in found if m]
+
+
+# ---- who is who ----
+
+def _letters(name):
+    """The letters in the order of the alphabet, without the e of an umlaut: "Joel Schwärzler" and "Joel Schwaerzler" are equal, and "Soonwoo Kwon" and "Kwon Soon Woo" too."""
+    return "".join(sorted(re.sub(r"(?<=[aou])e", "", norm(name).replace(" ", ""))))
+
+
+def _alike(a, b):
+    """The same family name in two spellings: "Sobolieva" and "Soboleva"."""
+    return difflib.SequenceMatcher(None, norm(a).split()[-1], norm(b).split()[-1]).ratio() > 0.8
+
+
+class Link:
+    """From a name on an official list to a player id, or None. `people`: rows of player_id, name, dob, ioc, last_date, rank_now of one tour."""
+
+    def __init__(self, people, by_hand=()):
+        self.by_hand = dict(by_hand)
+        self.name, self.letters, self.born, self.land = (collections.defaultdict(list) for _ in range(4))
+        for p in people:
+            p = p | {"key": key(p["name"]), "now": bool(p["rank_now"] or p["last_date"] and p["last_date"].year >= 2023)}
+            self.name[p["key"]].append(p)
+            self.letters[_letters(p["name"])].append(p)
+            self.land[p["ioc"]].append(p)
+            if p["dob"]:
+                self.born[p["dob"]].append(p)
+
+    def __call__(self, name, ioc, dob):
+        if name in self.by_hand or not name:
+            return self.by_hand.get(name)
+        words, own = set(key(name).split()), key(name)
+
+        def one(found, strict=True):
+            """The only one who fits: with the same birthday, or without one to compare, who played lately. Of namesakes, the one with the same country."""
+            same = [p for p in found if dob and p["dob"] and abs((p["dob"] - dob).days) <= 2]
+            found = same or [p for p in found if p["now"] and not (strict and dob and p["dob"])]
+            if len(found) > 1:
+                found = [p for p in found if p["ioc"] == ioc]
+            return found[0]["player_id"] if len(found) == 1 else None
+
+        def longer(p):
+            """One name has all words of the other: "Daniel Merida" and "Daniel Merida Aguilar"."""
+            theirs = set(p["key"].split())
+            return len(words & theirs) >= 2 and (words <= theirs or theirs <= words)
+        home, born = self.land[ioc], self.born[dob] if dob else []
+        return one(self.name[own]) or one([p for p in self.letters[_letters(name)] if p["ioc"] == ioc]) or one([p for p in home if longer(p)]) \
+            or one([p for p in born if words & set(p["key"].split()) or p["ioc"] == ioc and _alike(name, p["name"])]) \
+            or one([p for p in home if p["key"] == own], strict=False)          # a birthday can be wrong in one of the sources
+
+
+def link(tour, day, rows, who):
+    """The rows with player ids, for the table. Raises if a list does not look like one, or if somebody of its Top 100 is unknown."""
+    ranks, points = [r[0] for r in rows], [r[1] for r in rows]
+    if day.weekday() or len(rows) < 1000 or ranks[0] != 1 or ranks != sorted(ranks) or points != sorted(points, reverse=True) or any(r > n for n, r in enumerate(ranks, 1)):
+        raise ValueError(f"The list of {day} ({tour}) is not a whole ranking list: {len(rows)} rows. Has the source changed?")
+    out, seen, lost = [], set(), []
+    for rank, pts, *person in rows:
+        pid = who(*person)
+        if pid is None or pid in seen:
+            lost.append((rank, person[0], person[1], pid and f"already used: {pid}"))
+            continue
+        seen.add(pid)
+        out.append((tour, pid, day, rank, pts))
+    if any(rank <= 100 for rank, *_ in lost):
+        raise ValueError(f"Nobody known for {[x for x in lost if x[0] <= 100]} on the list of {day}. Add them to {MAPS / 'official_links.csv'}.")
+    return out, lost
+
+
+# ---- the table ----
+
+def held():
+    """The lists that we have."""
+    return pq.read_table(OFFICIAL, schema=SCHEMA) if OFFICIAL.exists() else SCHEMA.empty_table()
+
+
+def add(rows):
+    """Put lists into the file. A list that is there already is replaced."""
+    new = pa.table(dict(zip(SCHEMA.names, map(list, zip(*rows, strict=True)), strict=True)), schema=SCHEMA)
+    lists, old = {(r[0], r[2]) for r in rows}, held()
+    for tour, day in lists:
+        old = old.filter(pc.invert(pc.and_(pc.equal(old["tour"], tour), pc.equal(old["date"], pa.scalar(day, pa.date32())))))
+    OFFICIAL.parent.mkdir(parents=True, exist_ok=True)
+    table = pa.concat_tables([old, new]).sort_by([("tour", "ascending"), ("player_id", "ascending"), ("date", "ascending")])
+    part = OFFICIAL.with_suffix(".part")
+    pq.write_table(table, part, compression="zstd", compression_level=19)
+    part.replace(OFFICIAL)
+
+
+def update(store, since, again=False, say=print):
+    """Fetch the lists that came out after those we hold, or with `again` link the downloaded files once more, after a change of official_links.csv.
+    store: the data being served, for the names. since: the last lists of the archive.
+    Each list is saved at once, and a tour that fails does not stop the other. Returns (number of lists saved, [what failed])."""
+    with open(MAPS / "official_links.csv", encoding="utf-8") as f:
+        by_hand = list(csv.DictReader(f))
+    linker = {tour: Link(store.rows("select player_id, name, dob, ioc, last_date, rank_now from players where tour=?", [tour]),
+                         {r["name"]: tour + r["player_id"] for r in by_hand if r["tour"] == tour}) for tour in "MW"}
+    have = held()
+    days = {tour: set(have.filter(pc.equal(have["tour"], tour))["date"].to_pylist()) for tour in "MW"}
+    saved, failed = [], []
+
+    def keep(tour, day, rows):
+        got, lost = link(tour, day, rows, linker[tour])
+        add(got)
+        saved.append((tour, day))
+        say(f"{'ATP' if tour == 'M' else 'WTA'} {day}: {len(got):,} of {len(rows):,} players. Best one unknown: {lost[0][:3] if lost else 'none'}")
+
+    def atp():
+        if again:
+            for file in sorted((RAW_OFFICIAL / "atp").glob("20*.pdf")):
+                keep("M", *men(file))
+            return
+        file = RAW_OFFICIAL / "atp" / "newest.pdf"
+        download(ATP_URL, file)
+        day, rows = men(file)
+        if day not in days["M"]:
+            file.replace(file.with_name(f"{day}.pdf"))      # first of all: next week the ATP no longer has it
+            keep("M", day, rows)
+
+    def wta():
+        day = (since if again else max(days["W"], default=since)) + WEEK
+        while day <= dt.date.today():
+            if (not again or (RAW_OFFICIAL / "wta" / f"{day}_00.json").exists()) and (rows := women(day)):
+                keep("W", day, rows)
+            day += WEEK
+
+    for name, fetch in (("ATP", atp), ("WTA", wta)):
+        try:
+            fetch()
+        except Exception as e:
+            failed.append(f"{name}: {type(e).__name__}: {e}")
+    return len(saved), failed

@@ -10,7 +10,7 @@ from flask import has_request_context, jsonify, request
 
 from tennisvis import __version__, answers, feeds, live, menu, ui
 from tennisvis.charts import theme
-from tennisvis.config import ATTRIBUTION, OFFICIAL_END
+from tennisvis.config import ATTRIBUTION
 
 app = Dash(__name__, use_pages=True, title="果子狸のTennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},
@@ -85,9 +85,9 @@ def group(name, pages):
 
 
 def news():
-    """How new everything is, for the foot of every page. The base alone has no estimates."""
-    end, estimated = ui.day(OFFICIAL_END), live.meta()["through"]["M"].get("estimated ranking")
-    return f"{ui.results()} " + (f"Men's rankings after {end} are estimated from match results." if estimated else f"The newest rankings are of {end}.")
+    """How new everything is, for the foot of every page."""
+    guessed = ui.guessed_weeks()
+    return f"{ui.results()} {ui.rankings()}" + (f" Men's rankings {'' if guessed.startswith('since') else 'of '}{guessed} are estimated." if guessed else "")
 
 
 def layout():
@@ -107,7 +107,7 @@ def layout():
         html.Footer(className="site", children=[
             html.P([html.Span(f"TennisVis {__version__}, made with heart for tennis lovers by Jerry Cheng.", className="footer-made"), html.Span([
                 dcc.Link("About the data", href="/about"), html.A("Code on GitHub", href="https://github.com/JerryCG/tennis-vis", target="_blank", rel="noopener"),
-                html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu", title="Suggestions or comments")], className="footer-links")]),
+                html.A("chengguojerry@gmail.com", href="mailto:chengguojerry@gmail.com", title="Suggestions or comments")], className="footer-links")]),
             html.P(f"{news()} {ATTRIBUTION}"),
         ]),
     ], className="hall")

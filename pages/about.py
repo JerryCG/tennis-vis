@@ -1,8 +1,8 @@
 import dash
 from dash import html
 
-from tennisvis import live, ui
-from tennisvis.config import ESTIMATES, OFFICIAL_END
+from tennisvis import live, queries, ui
+from tennisvis.config import ARCHIVE_END, ESTIMATES
 
 dash.register_page(__name__, path="/about", name="About the data", title="About the data | 果子狸のTennisVis")
 SECTIONS = {"new": "How new it is", "coverage": "What it covers", "estimated": "What is estimated", "sources": "Sources and licences", "made": "Who made it"}
@@ -25,8 +25,10 @@ def layout(**_):
     meta = live.meta()
     men, women = meta["through"]["M"], meta["through"]["W"]
     dates = [{"w": name, "m": ui.day(men.get(k)) or "none", "f": ui.day(women.get(k)) or "none"} for k, name in (
-        ("tour", "Tour matches"), ("challenger", "Challengers and WTA 125"), ("itf", "ITF events"), ("ranking", "Official rankings"), ("estimated ranking", "Estimated rankings"))]
-    last = max(live.newest("M"), live.newest("W"))
+        ("tour", "Tour matches"), ("challenger", "Challengers and WTA 125"), ("itf", "ITF events"), ("ranking", "Official rankings"))]
+    if weeks := queries.guessed_weeks():
+        dates.append({"w": "Estimated rankings", "m": ui.day(weeks[-1][1]), "f": "none"})
+    last, guessed = max(live.newest("M"), live.newest("W")), ui.guessed_weeks()
     text = [
         html.P(f"{meta['matches']:,} matches from the first Wimbledon in 1877 to {ui.day(last)}, and the names of {meta['players']:,} men and women.", className="about-lead"),
         section("new", html.P("The newest result or list of each kind:"), ui.table({"w": "", "m": "Men", "f": "Women"}, dates),
@@ -43,16 +45,20 @@ def layout(**_):
             Countries="In GeoTennis each player counts for the last country they played for, in all years.",
             Elo=["Every match but walkovers, exhibitions and juniors moves the ratings. The chance of winning a match comes from the gap between two ratings, scaled to fit results since 2015. ", ui.mine("How Elo works", "/elo#how"), "."])),
         section("estimated",
-                html.P(f"The open archive of official rankings ends on {ui.day(OFFICIAL_END)}. After that the men's Top 100 is rebuilt from match results: each player's last known points, plus the points won since, minus those that are older than 52 weeks. As on the tour, the best 18 results count, and the Slams and most 1000 events are always among them. "
+                html.P(f"{'Only some of the men’s lists: those ' + ('' if guessed.startswith('since') else 'of ') + guessed + '. We could not get the official ones. ' if guessed else 'At the moment every ranking list here is official. '}"
+                       "Where a week has no official list, the men's Top 100 is rebuilt from match results: each player's last known points, plus the points won since, minus those that are older than 52 weeks. As on the tour, the best 18 results count, and the Slams and most 1000 events are always among them. "
                        "Whenever a match record states a player's ranking, that place is corrected."),
                 html.P(f"We estimated the lists of June 2025 to May 2026 too and compared them with the official ones. {ui.how_sure()} Places 1 to {ESTIMATES['sure']} were right on every list. That is why a ~, which means about, stands before places {ESTIMATES['sure'] + 1} to 50, and later places are shown as a range."),
                 html.P(f"On average {ESTIMATES['exact']} of 100 places in the Top 100 were exact, and nearly all others were at most three places off. The end of a season is harder, because few matches state a ranking then: on such lists {ESTIMATES['few']} of 100 were exact."),
-                html.P(f"Women's rankings are not estimated, so they stop on {ui.day(OFFICIAL_END)}.")),
+                html.P("The first real test came with the official list of 28 December 2026. Our last estimate was two weeks older: its Top 30 was right, about 80 of 100 places were exact, and nearly all others were at most three places off.") if guessed else None,
+                html.P("Women's rankings are never estimated.")),
         section("sources",
                 html.P(["Matches, players and rankings to June 2026 come from ", out("Jeff Sackmann / Tennis Abstract", "https://github.com/JeffSackmann"), ", licensed ", out("CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"),
                         ". They were merged, cleaned and extended with ratings. Results after that come from ", out("TennisMyLife", "https://stats.tennismylife.org"), "."]),
                 html.P("Results before 1980 that the archive lacks, and the birthplaces of players, come from earlier versions of this site, which had them from Tennis Abstract and the ATP Tour. A few early Grand Slam finals were added by hand from Wikipedia."),
-                html.P(["The data is for non-commercial use only. The code is free to use under the ", out("MIT licence", "https://github.com/JerryCG/tennis-vis/blob/main/LICENSE"), "."]),
+                html.P(["The official rankings after ", ui.day(ARCHIVE_END), " come from the tours: the men's from the ", out("ATP’s ranking document", "https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf"), ", the women's from the ", out("WTA’s site", "https://www.wtatennis.com/rankings/singles"),
+                        ". They belong to ATP Tour, Inc. and WTA Tour, Inc. No open licence covers them. This site is not connected with either tour or endorsed by them."]) if max(queries.official_end(t) for t in "MW") > ARCHIVE_END else None,
+                html.P(["Nothing here is sold and there are no ads. The site only draws tennis numbers for people who love tennis, and its data is for non-commercial use only. The code is free to use under the ", out("MIT licence", "https://github.com/JerryCG/tennis-vis/blob/main/LICENSE"), "."]),
                 html.Details([html.Summary("Open-source parts, fonts and logos"), html.Ul([html.Li(x) for x in (
                     [out("D3", "https://d3js.org"), " (ISC) draws the moving charts, ", out("Plotly", "https://plotly.com/python/"), " (MIT) the others, and ", out("Dash", "https://dash.plotly.com"), " (MIT) runs the pages."],
                     ["The map shapes are from ", out("Natural Earth", "https://www.naturalearthdata.com"), " (public domain), through ", out("world-atlas", "https://github.com/topojson/world-atlas"), " (ISC)."],
@@ -63,7 +69,7 @@ def layout(**_):
         section("made",
                 html.P("TennisVis is made with heart for tennis lovers by Jerry Cheng. Its moving charts follow those he made with Flourish for the first version, and are now drawn by the site itself."),
                 html.P("Special thanks to my best friend Jerry Zhang for suggestions."),
-                html.P(["Found a mistake, or have an idea? Write to ", html.A("chengguo@uchicago.edu", href="mailto:chengguo@uchicago.edu"), ", or tell me on ", out("GitHub", "https://github.com/JerryCG/tennis-vis"), ", where the code is too."])),
+                html.P(["Found a mistake, or have an idea? Write to ", html.A("chengguojerry@gmail.com", href="mailto:chengguojerry@gmail.com"), ", or tell me on ", out("GitHub", "https://github.com/JerryCG/tennis-vis"), ", where the code is too."])),
     ]
     return html.Div([
         ui.heading("About the data", "Where the numbers come from, and how far you can trust them."),

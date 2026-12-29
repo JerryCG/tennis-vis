@@ -21,14 +21,14 @@ def block(title, link, note, *body, name):
 
 
 def top_ten(tour, name):
-    """The ten best as bars. An estimated list says so and how far to trust it, and the page about the data says how it is made. An old official list leads to the ratings of today."""
+    """The ten best as bars. An estimated list says so and how far to trust it, and the page about the data says how it is made."""
     through = live.meta()["through"][tour]
     estimated = through.get("estimated ranking")
     day = estimated or through["ranking"]
     rows = [r for r in queries.ranking(tour, queries.nearest_list(tour, ui.as_date(day)), 10) if r["points"]]
     data = moving.bars(rows, "points", slot=1 if tour == "M" else 3, step=40, numbered=True, tip=lambda r: [["points", f"{r['points']:,}"], ["Elo rating", f"{r['elo']:.0f}" if r["elo"] else "–"]])
     note = ["Ranking points, ", dcc.Link("estimated", href="/about#estimated"), " from results to ", whole(f"{ui.day(day)}. "), ui.how_sure(short=True)] if estimated else \
-        ["The last official list, ", whole(f"{ui.day(day)}. "), dcc.Link("Strongest now, by Elo", href=ui.url("/elo", tour=tour), className="new-keep")]
+        ["The newest official list, ", whole(f"{ui.day(day)}. "), dcc.Link("Strongest now, by Elo", href=ui.url("/elo", tour=tour), className="new-keep")]
     title = f"{ui.TOUR_NAMES[tour]}’s Top 10"
     return block(title, dcc.Link("The full Top 100", href=ui.url("/dynamics", tour=tour) + "#top100"), note, ui.live("bars", data=data, height=400, label=f"{title}, ranking points"), name=name)
 

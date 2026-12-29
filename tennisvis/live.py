@@ -55,14 +55,15 @@ def builds():
 def views(recent):
     s, r = (BASE / "sealed").as_posix(), Path(recent).as_posix()
 
-    def union(*files):
-        return " union all by name ".join(f"select * from read_parquet('{f}')" for f in files)
+    def union(*files, where=""):
+        return " union all by name ".join(f"select * from read_parquet('{f}') {where}" for f in files)
+    newer = [f"{r}/ranks.parquet"] if (Path(recent) / "ranks.parquet").exists() else []        # the lists after the archive. The base alone has none
     return {
         "apps": union(f"{s}/apps_m.parquet", f"{s}/apps_w.parquet", f"{r}/apps.parquet"),
         "events": union(f"{s}/events.parquet", f"{r}/events.parquet"),
         "seasons": union(f"{s}/seasons.parquet", f"{r}/seasons.parquet"),
-        "ranks": union(f"{s}/ranks_m.parquet", f"{s}/ranks_w.parquet"),
-        "top": union(f"{s}/top.parquet"),
+        "ranks": union(f"{s}/ranks_m.parquet", f"{s}/ranks_w.parquet", *newer),
+        "top": union(f"{s}/top.parquet", *newer, where="where rank<=100"),
         "ratings": union(f"{r}/ratings.parquet"),
         "players": union(f"{r}/players.parquet"),
         "estimates": union(f"{r}/estimates.parquet"),

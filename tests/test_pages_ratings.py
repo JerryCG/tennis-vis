@@ -113,7 +113,7 @@ def test_only_active_players_play_today():
 def test_a_place_says_how_sure_it_is():
     h2h = page("h2h")
     one = {**queries.player("M206173"), "rank_now": 2, "rank_kind": "official"}
-    assert h2h.standing(one) == "No. 2 on 8 Jun 2026" and h2h.standing({**one, "rank_kind": "estimated"}).endswith("(estimated)") and h2h.standing({**one, "rank_now": None}).startswith("2018 to ")
+    assert h2h.standing(one) == f"No. 2 on {ui.official_end('M')}" and h2h.standing({**one, "rank_kind": "estimated"}).endswith("(estimated)") and h2h.standing({**one, "rank_now": None}).startswith("2018 to ")
     assert "our lists begin in 1987" in words(build("h2h", a="W200293", b="W200259")) and "the lists began" not in words(build("h2h", a="W200293", b="W200259"))
 
 

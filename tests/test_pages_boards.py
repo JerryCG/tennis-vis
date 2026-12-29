@@ -6,7 +6,7 @@ import json
 import pytest
 from test_app import page, site, texts
 
-from tennisvis import queries
+from tennisvis import queries, ui
 
 NOW = dt.date.today().year
 ALL = [1877, NOW]
@@ -97,7 +97,7 @@ def test_leaderboard_says_what_it_shows():
     assert board("wins", "W", (2000, 2010), "Clay", "GS")["about"] == "Women, at Grand Slams, on clay, 2000 to 2010"
     assert board("win_pct", years=(1968, NOW))["about"] == "Men, Open Era, at least 300 matches"
     assert "22 Apr 1968" in board("wins", years=(1968, NOW))["notes"]
-    assert "8 Jun 2026" in board("weeks")["notes"] and "1987" in board("weeks", "W")["notes"]
+    assert ui.official_end("M") in board("weeks")["notes"] and "1987" in board("weeks", "W")["notes"]
 
 
 def test_the_notes_are_true():

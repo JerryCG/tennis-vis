@@ -11,7 +11,7 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
+from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, OFFICIAL, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
 
 AGENT = "data-updater/1.0"        # deliberately generic: do not name the project or its owner here
 
@@ -33,7 +33,7 @@ def download(url: str, dest: Path, *, retries=3, timeout=60, end=float("inf")) -
                     if time.monotonic() > end:
                         raise TimeoutError("too slow")
             body = b"".join(parts)
-            if dest.suffix == ".csv" and body.lstrip()[:1] == b"<":     # kept, it would never be replaced: the source answers 304 to our newer date
+            if dest.suffix in (".csv", ".json", ".pdf") and body.lstrip()[:1] == b"<":     # kept, it would never be replaced: the source answers 304 to our newer date
                 raise OSError("a web page instead of the file")
             if length and not r.headers.get("Content-Encoding") and int(length) != len(body):
                 raise OSError(f"short read: {len(body)} of {length} bytes")
@@ -97,8 +97,8 @@ def fetch_live(limit=float("inf")) -> dict:
 
 
 def state() -> str:
-    """The downloaded files with their sizes and dates, to see whether a build has used them all."""
-    files = {p.relative_to(RAW_TML).as_posix(): p.stat() for p in RAW_TML.rglob("*.csv")}
+    """The downloaded files and the official lists with their sizes and dates, to see whether a build has used them all."""
+    files = {p.relative_to(RAW_TML).as_posix(): p.stat() for p in RAW_TML.rglob("*.csv")} | {p.name: p.stat() for p in [OFFICIAL] if p.exists()}
     return "\n".join(f"{name} {s.st_size} {int(s.st_mtime)}" for name, s in sorted(files.items()))
 
 

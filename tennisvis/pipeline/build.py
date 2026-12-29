@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
-from ..config import BASE, LIVE, RAW, RECENT_FROM
+from ..config import BASE, LIVE, OFFICIAL, RAW, RECENT_FROM
 from ..countries import to_ioc
 from . import archive, common, derive, legacy, ranks, tiers, tml
 from .names import proper, repair
@@ -189,15 +189,16 @@ def finish(con, base, out, fresh, source, calibration=None):
     derive.seasons(con, "apps", "seasons")
     con.execute("drop table if exists elo_rows; drop table if exists score_parts; drop table if exists one; drop table if exists before")
 
-    con.execute(f"create or replace view ranks as select * from {_pq(s / 'ranks_m.parquet')} union all select * from {_pq(s / 'ranks_w.parquet')}")
-    guess = ranks.estimate(con)
-    if guess is None:
-        guess = pa.table({"tour": pa.array([], pa.string()), "player_id": pa.array([], pa.string()), "date": pa.array([], pa.date32()),
-                          "rank": pa.array([], pa.int16()), "points": pa.array([], pa.int32()), "kind": pa.array([], pa.string())})
-    con.register("guess", guess)
+    newer = [OFFICIAL] if source != "archive" and OFFICIAL.exists() else []       # the base is the archive alone
+    lists = [s / "ranks_m.parquet", s / "ranks_w.parquet", *newer]
+    con.execute(f"create or replace view ranks as {' union all '.join(f'select tour, player_id, date, rank, points from {_pq(f)}' for f in lists)}")
+    con.register("guess", ranks.fill(con))
     con.execute("create or replace table estimates as select * from guess")
     _players(con, s, fresh)
 
+    out.mkdir(parents=True, exist_ok=True)
+    for file in newer:          # a copy, so that a build always shows the lists it was made with
+        shutil.copy(file, out / "ranks.parquet")
     for name, order in (("apps", "player_id, start, round_no, match_num"), ("events", "start, event_id"), ("seasons", "all"),
                         ("ratings", "player_id, surface"), ("players", "tour, weight desc, player_id"), ("estimates", "date, rank")):
         _write(con, f"select * from {name} order by {order}", out / f"{name}.parquet", 40_000)
@@ -221,10 +222,11 @@ def _players(con, s, fresh):
         t as (select champion_id player_id, count(*)::int2 titles, count(*) filter(tier='G')::int2 slams, count(*) filter(tier='M')::int2 masters
             from ev where counts and champion_id is not null group by 1),
         r as (select player_id, min(rank) best_rank, min_by(date,(rank,date)) best_rank_date, count(*) filter(rank=1)::int2 weeks_no1 from ranks group by 1),
-        latest as (select tour, max(date) d from ranks group by 1), latest_guess as (select max(date) d from estimates),
+        latest as (select tour, max(date) d from ranks group by 1),
+        guess as (select * from estimates where date=(select max(date) from estimates) and date>(select d from latest where tour='M')),
         now as (select player_id, rank, 'official' kind from ranks join latest l on l.tour=ranks.tour and l.d=ranks.date
-              where ranks.tour='W' or not exists (select 1 from estimates) or rank>100
-            union all select player_id, rank, kind from estimates, latest_guess where date=d),
+              where ranks.tour='W' or not exists (select 1 from guess) or rank>100
+            union all select player_id, rank, kind from guess),
         e as (select player_id, round(rating)::int2 elo, round(peak)::int2 elo_peak, peak_date elo_peak_date, played, last_date from ratings where surface='All')
         select p.*, coalesce(c.wins,0) wins, coalesce(c.losses,0) losses, coalesce(c.all_wins,0) all_wins, coalesce(c.all_losses,0) all_losses,
           c.first_season, c.last_season, coalesce(t.titles,0) titles, coalesce(t.slams,0) slams, coalesce(t.masters,0) masters,
@@ -263,7 +265,8 @@ def _meta(con, s, source, calibration):
             "itf": one(f"select max({day}) from apps where player_id like '{tour}%' and tier='I'")[0],
             "ranking": one(f"select max(date) from ranks where tour='{tour}'")[0],
         }
-    through["M"]["estimated ranking"] = one("select max(date) from estimates")[0]
+    guess = one("select max(date) from estimates")[0]         # only if it is newer than the official lists
+    through["M"]["estimated ranking"] = guess if guess and guess > through["M"]["ranking"] else None
     old = sum(one(f"select count(*) from {_pq(s / f'apps_{t}.parquet')} where won")[0] for t in "mw")
     return {
         "source": source, "built": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"), "through": through,
@@ -289,6 +292,7 @@ def build_live():
         tables.append(f"select * from recent_{tour}")
     con.execute(f"create or replace table recent as {' union all by name '.join(tables)}")
     con.execute("drop table recent_M; drop table recent_W")
+    ranks.on_matches(con, " union all ".join(f"select player_id, date, rank, points from {_pq(f)} where tour='W'" for f in (BASE / "sealed" / "ranks_w.parquet", OFFICIAL) if f.exists()))
     out = LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     meta = finish(con, BASE, out, fresh, "archive + TennisMyLife", known["calibration"])
     meta["merge"] = counts

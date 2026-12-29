@@ -6,7 +6,6 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import queries, ui
 from tennisvis.charts import moving
-from tennisvis.config import OFFICIAL_END
 
 dash.register_page(__name__, name="Leaderboard", title="Leaderboard: the best at everything | 果子狸のTennisVis")
 FIRST = 1877
@@ -158,7 +157,7 @@ def week_bars(tour, years, more):
     if any(r["guess"] for r in rows):
         more |= {"parts": {"official": ("Official lists", 4), "guess": ("Estimated", 4)},
                  "text": lambda r: f"{r['official']} + {r['guess']}" if r["official"] and r["guess"] else f"{r['guess']} est." if r["guess"] else str(r["official"])}
-    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([[f"estimated weeks since {OFFICIAL_END:%b %Y}", r["guess"]]] if r["guess"] else [])], **more)
+    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([["estimated weeks", r["guess"]]] if r["guess"] else [])], **more)
 
 
 def stat_bars(kind, tour, years, surface, level, least, n, more):
@@ -201,10 +200,10 @@ def notes(kind, tour, years, level, guessed=False):
         out.append("The 500 and 250 levels exist since 2009.")
     if kind == "weeks":
         out.append("A list counts until the next one, and the 2020 freeze is left out.")
-        out.append(f"The last official list is from {ui.day(OFFICIAL_END)}." + (" Striped weeks after it are estimated." if guessed else "") if men
-                   else f"Our lists run from Jan 1987 to {ui.day(OFFICIAL_END)}, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
+        out.append(f"The last official list is from {ui.official_end(tour)}." + (f" Striped weeks are estimated, {ui.guessed_weeks()}." if guessed else "") if men
+                   else f"Our lists run from Jan 1987 to {ui.official_end(tour)}, so most weeks of Martina Navratilova and all of Chris Evert’s are missing.")
     elif kind == "top10":
-        out.append("Needs ranking lists, which began in 1973." if men else f"Needs ranking lists, and ours for women begin in 1987{f' and end on {ui.day(OFFICIAL_END)}' if last >= 2026 else ''}.")
+        out.append("Needs ranking lists, which began in 1973." if men else "Needs ranking lists, and ours for women begin in 1987.")
     elif kind in STARTS and kind not in TITLES:
         out.append(f"These numbers start in {STARTS[kind]['M']} for men and {STARTS[kind]['W']} for women, so earlier players are missing or incomplete."
                    + ("" if men or "ace" not in kind or first >= 2016 else " Many women’s matches before 2016 have none."))

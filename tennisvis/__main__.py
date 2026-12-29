@@ -3,6 +3,7 @@
   update   download new results, rebuild the recent seasons, check them   (about half a minute)
   status   what data is being served and how fresh it is
   check    run every data check on the data being served
+  rankings fetch the official lists that came out since the last ones we hold   (weekly, on a computer; uv run --with pypdf)
   base     rebuild the committed base from the archive   (rarely needed; downloads 465 MB the first time)
 """
 
@@ -68,6 +69,15 @@ def check_all(args):
     return bool(bad)
 
 
+def rankings(args):
+    from . import live
+    from .config import ARCHIVE_END
+    from .pipeline import official
+    n, failed = official.update(live.open_store(), ARCHIVE_END, again=args.again)
+    print(*(f"FAILED: {x}" for x in failed), f"{n} lists saved in {official.OFFICIAL.relative_to(official.OFFICIAL.parents[2]).as_posix()}." + (" Now run: update --force --no-download" if n else ""), sep="\n")
+    return bool(failed)
+
+
 def base(args):
     from .pipeline import build, fetch
     if not args.no_download:
@@ -87,6 +97,9 @@ def main():
     u.add_argument("--no-download", action="store_true", help="use the files already downloaded")
     u.set_defaults(run=update)
     sub.add_parser("status").set_defaults(run=status)
+    c = sub.add_parser("rankings")
+    c.add_argument("--again", action="store_true", help="link the downloaded lists once more, after a change of official_links.csv")
+    c.set_defaults(run=rankings)
     c = sub.add_parser("check")
     c.add_argument("--fresh-days", type=int, default=None, help="also fail if the newest result is older than this")
     c.set_defaults(run=check_all)

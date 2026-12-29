@@ -2,9 +2,10 @@
 
 | Folder | In git | What it is |
 | --- | --- | --- |
-| `base/sealed` | yes | Seasons before 2025, all official ranking lists, and what every update starts from: the matches of the archive since 2025, the facts about players and the ratings at the end of 2024 |
+| `base/sealed` | yes | Seasons before 2025, the official ranking lists to 8 June 2026, and what every update starts from: the matches of the archive since 2025, the facts about players and the ratings at the end of 2024 |
 | `base/recent` | yes | Seasons from 2025 to June 2026, players and ratings, from the archive alone |
-| `live` | no | The same tables as `base/recent`, extended with TennisMyLife results. Built by `python -m tennisvis update` |
+| `official` | yes | Official ranking lists after 8 June 2026, from the ATP and the WTA. Made by `python -m tennisvis rankings` |
+| `live` | no | The same tables as `base/recent`, extended with TennisMyLife results and the lists in `official`. Built by `python -m tennisvis update` |
 | `raw` | no | Downloads |
 
 ## Licence of `base`
@@ -15,12 +16,18 @@ Changes made here: men and women merged into one format, tournament names and le
 
 TennisMyLife files, and anything built from them, must not be committed.
 
+## Rights in `official`
+
+`data/official` is not under the licence above. The lists belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. They are here only to draw tennis statistics, not for commercial use, and this project is not connected with the tours or endorsed by them.
+
+Women have every list since 15 June 2026. The ATP's document only holds the newest list, so men have the weeks in which somebody fetched it, the first being 28 December 2026.
+
 ## Main tables
 
 - `apps`: one row per player per match, so every match appears twice. Score is always written winner first. Statistics of the opponent start with `opp_`.
 - `events`: one row per tournament edition, with champion and final score.
 - `seasons`: totals per player, season, level and surface.
-- `ranks`, `top`, `estimates`: official lists, their Top 100, and estimated men's lists after June 2026.
+- `ranks`, `top`, `estimates`: official lists, their Top 100, and estimated men's lists for the weeks without an official one.
 - `ratings`: latest and highest Elo per player, overall and by surface.
 - `players`: profile, totals and current rank.
 

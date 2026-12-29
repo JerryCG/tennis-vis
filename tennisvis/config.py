@@ -9,6 +9,7 @@ RAW_ARCHIVE = RAW / "sackmann"
 RAW_TML = RAW / "tml"
 BASE = ROOT / "data" / "base"        # built from the CC BY-NC-SA archive, committed
 LIVE = ROOT / "data" / "live"        # built from TennisMyLife files, never committed
+OFFICIAL = ROOT / "data" / "official" / "ranks.parquet"       # ranking lists after the end of the archive, from the tours, committed
 
 RECENT_FROM = 2025                   # seasons that newer files may still change; older ones are sealed
 # No need to move it every year: an update with the seasons of ten more years was tested in 100 MB for DuckDB, and a sealed season loses what TennisMyLife adds to it.
@@ -18,9 +19,9 @@ ARCHIVE_REPO = "Aneeshers/tennis-sackmann-archive"
 ARCHIVE_REVISION = "8ac86f7c62889b5d5c4cfec4c6403edcb8c5d993"
 TML_URL = "https://stats.tennismylife.org/data/"  # robots.txt allows /data/, not /api/
 
-OFFICIAL_END = dt.date(2026, 6, 8)      # the last official ranking lists in the archive. assets/chart-map.js holds the same day
+ARCHIVE_END = dt.date(2026, 6, 8)       # the last ranking lists in the archive. Later ones come from the tours: tennisvis/pipeline/official.py
 
-# How sure the men's lists after that day are. Measured with tennisvis/pipeline/ranks.py on all official lists from 16 June 2025 to 25 May 2026:
+# How sure the estimated men's lists are. Measured with tennisvis/pipeline/ranks.py on all official lists from 16 June 2025 to 25 May 2026:
 # each was estimated from the last list half a year or less before, knowing nothing that came later. Measure again after a change of the estimate.
 # Every page that says how sure an estimate is takes the numbers from here, through ui.how_sure().
 ESTIMATES = {
@@ -31,6 +32,6 @@ ESTIMATES = {
 }
 
 ATTRIBUTION = (
-    "Match and ranking data: Jeff Sackmann / Tennis Abstract (CC BY-NC-SA 4.0) and "
-    "TennisMyLife. Non-commercial use only."
+    "Matches: Jeff Sackmann / Tennis Abstract (CC BY-NC-SA 4.0) and TennisMyLife. Rankings: Jeff Sackmann, ATP Tour and WTA. "
+    "Made for tennis lovers, not for commercial use, and not connected with the ATP or the WTA."
 )

@@ -109,7 +109,7 @@ def people(tour, country=None, active=True, order="rank", text="", limit=25):
     words, rank, elo = text.translate(_TYPED).split(), *(("rank_now", "elo") if active else ("best_rank", "elo_peak"))
     by = {"rank": f"{rank} nulls last", "elo": f"{elo} desc nulls last", "titles": "titles desc, slams desc", "slams": "slams desc, titles desc"}[order]
     has = ["contains(n, strip_accents(lower(?)))"] * len(words)
-    return db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates)),
+    return db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')),
           named as (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=?))
         select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
         from named left join newest using(player_id) where {" and ".join(["true", *has])}
@@ -153,7 +153,7 @@ def ratings(pid):
 
 @cached
 def rank_history(pid):
-    """Weekly ranks as a frame with date, rank, kind. Estimated men's lists follow the official ones."""
+    """Weekly ranks as a frame with date, rank, kind. Estimated men's lists stand where there is no official one."""
     return db.frame("""select date, rank, 'official' kind from ranks where player_id=?
         union all select date, rank, kind from estimates where player_id=? order by date""", pid, pid)
 
@@ -196,6 +196,19 @@ def titles_of(pid):
 @cached
 def list_dates(tour):
     return [r["date"] for r in db.rows("select date from top where tour=? union select date from estimates where tour=? order by 1", tour, tour)]
+
+
+@cached
+def official_end(tour):
+    """The day of the newest official list."""
+    return db.rows("select max(date) d from top where tour=?", tour)[0]["d"]
+
+
+@cached
+def guessed_weeks():
+    """The first and the last day of each row of estimated men's lists between two official ones, or after them."""
+    return [(r["first"], r["last"]) for r in db.rows("""with o as (select distinct date from top where tour='M')
+        select min(date) as first, max(date) as last from (select date, (select count(*) from o where o.date<e.date) n from (select distinct date from estimates) e) group by n order by 1""")]
 
 
 def nearest_list(tour, day):

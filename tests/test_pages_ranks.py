@@ -12,7 +12,7 @@ import pytest
 import app as site
 from tennisvis import queries, ui
 from tennisvis.charts.lines import lines
-from tennisvis.config import OFFICIAL_END as OFFICIAL
+from tennisvis.config import ARCHIVE_END
 
 TOURS = pytest.mark.parametrize("tour", ["M", "W"])
 
@@ -84,14 +84,15 @@ def test_ten_rows_first(tour):
 
 
 def test_estimated_lists_say_so_once():
-    ranking, newest = page("dynamics").ranking, queries.list_dates("M")[-1]
-    assert "Official list of 8 Jun 2026" in str(ranking("M", str(OFFICIAL))) and "Estimated" not in str(ranking("M", str(OFFICIAL)))
-    if newest > OFFICIAL:
-        assert str(ranking("M", None)).count("Estimated") == 1 and "8 Jun 2026" in str(ranking("M", None))
-        assert ui.how_sure() in str(ranking("M", None)) and "/about#estimated" in str(ranking("M", None))      # how sure it is, where it is read
+    ranking = page("dynamics").ranking
+    for tour, day in (("M", ARCHIVE_END), ("M", queries.official_end("M")), ("W", queries.official_end("W"))):
+        shown = str(ranking(tour, str(day)))
+        assert f"Official list of {ui.day(day)}" in shown and "Estimated" not in shown and "~" not in shown
+    for _, day in queries.guessed_weeks():
+        shown = str(ranking("M", str(day)))
+        assert shown.count("Estimated") == 1 and ui.how_sure() in shown and "/about#estimated" in shown      # how sure it is, where it is read
+    if queries.list_dates("M")[-1] > queries.official_end("M"):
         assert ui.how_sure(short=True) in str(page("latest").top_ten("M", "men"))
-    assert "~" not in str(ranking("M", str(OFFICIAL)))
-    assert "Estimated" not in str(ranking("W", None))
 
 
 def test_players_keep_their_colours_in_both_views():

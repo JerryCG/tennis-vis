@@ -26,7 +26,7 @@ cat /tmp/health.json; memory
 if [ "${EXPECT_REFRESH:-0}" = "1" ]; then
   built() { curl -fsS -m 120 "localhost:$PORT/healthz" | python -c "import json, sys; print(json.load(sys.stdin)['built'])"; }
   asked() { log | grep -c "making room for a build" || true; }
-  grep -q '"estimated ranking":"2' /tmp/health.json || fail "the server opened without the newest data"
+  grep -q '"checked":"2' /tmp/health.json || fail "the server opened without the newest data"
   log | grep "prepare:" || true
 
   rm -f data/live/built-from              # as if there were new results

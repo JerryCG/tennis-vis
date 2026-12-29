@@ -9,7 +9,7 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 import pytest
 
 import app as site
-from tennisvis import db, queries
+from tennisvis import db, queries, ui
 
 DJOKOVIC, SWIATEK, SERENA, LAVER, BORG = "M104925", "W216347", "W200033", "M100029", "M100437"
 NAVRATILOVA, EVERT, GRAF, VENUS, NADAL = "W200293", "W200259", "W200414", "W200748", "M104745"
@@ -77,7 +77,8 @@ def test_the_numbers_of_the_head():
 
 def test_a_ranking_says_its_day():
     text = words(pages().page(SWIATEK))
-    assert "Official list, 8 Jun 2026" in text and "The official lists end on 8 Jun 2026." in text
+    day = ui.official_end("W")
+    assert f"Official list, {day}" in text and f"The newest official list is of {day}." in text
 
 
 def test_what_the_lists_do_not_hold():
@@ -127,6 +128,8 @@ def test_estimates_are_never_called_official(pid):
     place, about = pages().standing(queries.player(pid), ranks)
     guess = ranks.kind.iloc[-1] == "estimated"
     assert guess == ("/about#estimated" in str(about)) and ("Official" in str(about)) == (ranks.kind.iloc[-1] == "official") and place
+    old = (ranks.kind != "official").any()
+    assert ("Dotted" in pages().about_lists(queries.player(pid), ranks, True)) == old == bool(queries.guessed_weeks())
 
 
 def test_a_small_career_is_a_small_page():
@@ -196,7 +199,7 @@ def names(table):
 def test_the_list_begins_with_the_best_of_now():
     table, count, last, note, _ = listed()
     top = [r["name"] for r in queries.ranking("M", queries.list_dates("M")[-1], 5)]
-    assert names(table)[:5] == top and len(names(table)) == 25 and "men playing now" in count and not last and "8 Jun 2026" in note
+    assert names(table)[:5] == top and len(names(table)) == 25 and "men playing now" in count and not last and ui.official_end("M") in note
 
 
 def test_a_typed_name_looks_in_all_years():

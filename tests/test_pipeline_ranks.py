@@ -1,6 +1,5 @@
 """The estimated men's rankings: the rules of the tour, and late 2025 foretold from the list of June 2025."""
 
-import datetime as dt
 
 import duckdb
 import pandas as pd
@@ -103,10 +102,20 @@ def test_without_anything_new_there_is_no_estimate(season):
     assert ranks.estimate(season, since=JUNE) is None
 
 
+def test_the_second_week_of_a_slam_has_no_list_of_its_own(season):
+    """The official list of 19 January 2026 was good for two weeks."""
+    con = season.cursor()
+    for table in ("recent", "events", "apps"):
+        con.execute(f"create or replace temp view {table} as select * from all_{table} where start<='2026-01-27'")
+    con.execute("create or replace temp view ranks as select * from lists where date<='2026-01-19'")
+    assert ranks.estimate(con, since="2026-01-19") is None
+
+
 def test_estimated_places_are_marked():
     """In the data that is served, no man of the estimated Top 100 is called official."""
     store = live.open_store()
-    guess = {r["player_id"]: r for r in store.rows("select * from estimates where date=(select max(date) from estimates)")}
+    guess = {r["player_id"]: r for r in store.rows("select * from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')")}
     top = store.rows("select player_id, rank_now, rank_kind from players where tour='M' and rank_now<=100")
     assert all((r["rank_kind"], r["rank_now"]) == ((guess[r["player_id"]]["kind"], guess[r["player_id"]]["rank"]) if guess else ("official", r["rank_now"])) for r in top)
-    assert not guess or len(top) == len(guess) == 100 and guess[top[0]["player_id"]]["date"] > dt.date(2026, 6, 8)
+    assert not guess or len(top) == len(guess) == 100
+    assert not store.rows("select date from estimates where date<=date '2026-06-08' or date in (select date from top where tour='M')")      # an official list always wins

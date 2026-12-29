@@ -11,6 +11,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Install | `uv sync` |
 | Run the site | `uv run python app.py` |
 | Newest results | `uv run python -m tennisvis update` |
+| Newest official rankings (weekly, on a computer, never on the server) | `uv run --with pypdf python -m tennisvis rankings`, then `update --force --no-download`, the tests, and commit `data/official` |
 | What data is served | `uv run python -m tennisvis status` |
 | Data checks | `uv run python -m tennisvis check` |
 | Rebuild the base (rare, 465 MB download the first time) | `uv run python -m tennisvis base` |
@@ -25,6 +26,8 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 - **An update is rejected.** The message names the failed check. The running site keeps its old data, but a new server then has only the base, which ends in June 2026. Find out whether the source or the check is wrong. Never loosen a check just to make it pass.
 - **A new player is linked to the wrong person, or not linked.** Add a row to `tennisvis/pipeline/maps/tml_players.csv` (TennisMyLife id to player id) and run `update --force --no-download`.
+- **`rankings` says "Nobody known for".** That list was not saved, the others were. Find out who the named players of the Top 100 are in our data, add rows to `maps/official_links.csv` (tour, name exactly as the message shows it, player id without its letter) and run it again. A ranked player below the Top 100 who is missing: add a row too, then `rankings --again` links all downloaded lists once more.
+- **`rankings` says "not a whole ranking list".** The source has changed: see `pipeline/official.py`. The ATP's document only holds the newest list, so repair this within the week.
 - **A player has a wrong country, name or birthplace.** Add a row to `maps/player_fixes.csv` or correct `maps/men_profiles.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
 - **Two people share one id, or matches at the age of twelve are missing from a career.** Add a row to `maps/player_moves.csv`: `new_id` is the player's own id, or starts with an N for an unknown namesake. It needs a new base, which adds about 95 MB to the repository, so collect such corrections.
 - **A tournament has a wrong name or level.** The rules are in `tennisvis/pipeline/tiers.py` and `maps/men_series.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
@@ -33,13 +36,13 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 ## Rules
 
-1. Never commit `data/raw`, `data/live`, or anything made from TennisMyLife files. `data/base` comes from the archive only.
+1. Never commit `data/raw`, `data/live`, or anything made from TennisMyLife files. `data/base` comes from the archive only, `data/official` from the tours only: it is not under the licence of `data/base`, so never mix them.
 2. Do not scrape Tennis Abstract. Its robots.txt disallows it.
 3. The host has 512 MB. Only one worker, two queries at a time (`db.AT_ONCE`), and nothing large in a cache without a small `keep`. Whole answers are kept as compressed bytes, at most 6 MB (`tennisvis/answers.py`), so an answer may only depend on the data, the day and the request.
 4. Never open the database or start a thread when a module is imported: gunicorn imports the app before it forks.
 5. All SQL for the site is in `tennisvis/queries.py`, with `?` for every value that comes from a visitor.
 6. Results from `@queries.cached` functions are shared. Do not change them.
-7. Mark estimates as estimates. Official lists end on 8 June 2026.
+7. Mark estimates as estimates. The archive's lists end on 8 June 2026, later ones are in `data/official`. An official list always wins, and only men's weeks without one are estimated. The ATP's website refuses programs: do not work around that.
 8. Look at a page after you change it, at desktop width and at 390 px.
 9. Leave `_all_sessions_transcript.txt` alone. It belongs to the owner. Stage files by name, never with `git add -A`.
 10. Leave nothing behind: with a change, also remove the functions, parameters, styles, columns and sentences that it makes useless, and delete your own branches and working files afterwards.
@@ -71,7 +74,7 @@ The moving charts are drawn in the browser, not by Plotly: `network` (Home), `ra
 - `ui.tour_switch` stands in the heading. The browser remembers men or women and the menu carries it along (`TV.mine`), so a page must read `tour` from its address. A page without the switch links with `ui.mine(text, href)`, which keeps that choice.
 - Links to other pages carry the players, the tour and the date.
 - `/feed/search` answers the finder: players, tournaments, a tournament with a year, and two names with or without "v" between them. Pages come from the menu.
-- `OFFICIAL_END` in `tennisvis/config.py` is the day of the last official lists, and `ESTIMATES` beside it holds the numbers of the tests of the estimated ones. `ui.how_sure()` and `ui.rank_text()` are built from them. After a change of the estimate test it again and write the new numbers there.
+- Decide by the `kind` of a list whether it is estimated, never by its date: estimated weeks can lie between official ones. `ui.official_end(tour)` is the day of the newest official list and `ui.guessed_weeks()` names the estimated weeks. `ESTIMATES` in `tennisvis/config.py` holds the numbers of the tests of the estimated ones. `ui.how_sure()` and `ui.rank_text()` are built from them. After a change of the estimate test it again and write the new numbers there.
 - When a page opens, `TV.opened` puts the focus on its title, or on the part that the address names, and the Back button leads to the old place.
 
 ## Style

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from .. import queries
+from .. import metrics, queries
 from . import moving, theme
 
 SLAMS = {"Australian Open": "ao", "Roland Garros": "rg", "Wimbledon": "wc", "US Open": "us"}      # with the colour token of each
@@ -100,16 +100,12 @@ def rank_line(h):
         return None
     h["date"] = pd.to_datetime(h.date)
     fig, sure = go.Figure(), h.kind == "official"
-    parts = [(h[sure], "solid"), (pd.concat([h[sure].tail(1), h[~sure]]) if (~sure).any() else h[~sure], "dot")]
-    for part, dash in parts:
-        if part.empty:
-            continue
-        gone = part.date.diff().dt.days > 70        # no list, or not ranked: break the line
-        breaks = part[gone].assign(rank=np.nan)
-        breaks["date"] = breaks.date - pd.Timedelta(days=1)
-        part = pd.concat([part, breaks]).sort_values("date")
-        fig.add_scatter(x=part.date, y=part["rank"], mode="lines", line=dict(color=theme.SERIES[0], width=2.5, dash=dash, shape="hv"),
-                        hovertemplate="<b>No. %{y}</b>" + (", estimated" if dash == "dot" else "") + "<br>%{x|%-d %b %Y}<extra></extra>")
+    for part, estimated in metrics.rank_parts(h):
+        fig.add_scatter(x=part.date, y=part["rank"], mode="lines", line=dict(color=theme.SERIES[0], width=2.5, dash="dot" if estimated else "solid", shape="hv"),
+                        customdata=np.where(part.kind != "official", ", estimated", ""), hovertemplate="<b>No. %{y}</b>%{customdata}<br>%{x|%-d %b %Y}<extra></extra>")
+    dots = metrics.rank_dots(h)
+    if len(dots):
+        fig.add_scatter(x=dots.date, y=dots["rank"], mode="markers", marker=dict(color=theme.SERIES[0], size=5), hoverinfo="skip")
     best = h[sure] if sure.any() else h
     best = best.loc[best["rank"].astype(float).idxmin()]
     top, high, worst = int(best["rank"]), float(h["rank"].min()), float(h["rank"].max())

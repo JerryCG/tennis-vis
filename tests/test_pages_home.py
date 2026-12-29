@@ -168,9 +168,9 @@ def test_latest_dates_both_top_tens(latest):
     assert list(latest) == ["men", "women", "champions", "upsets"]
     estimated = live.meta()["through"]["M"].get("estimated ranking")
     men, women = words(latest["men"]), words(latest["women"])
-    assert "official list" in women and "8 Jun 2026" in women and "/elo?tour=W" in links(latest["women"]) and "/dynamics?tour=W#top100" in links(latest["women"])
+    assert "official list" in women and ui.official_end("W") in women and "/elo?tour=W" in links(latest["women"]) and "/dynamics?tour=W#top100" in links(latest["women"])
     assert "/dynamics?tour=M#top100" in links(latest["men"])
-    assert ("estimated" in men and ui.day(estimated) in men and "/about#estimated" in links(latest["men"])) if estimated else "official list, 8 Jun 2026" in re.sub(" +", " ", men)
+    assert ("estimated" in men and ui.day(estimated) in men and "/about#estimated" in links(latest["men"])) if estimated else f"official list, {ui.official_end('M')}" in re.sub(" +", " ", men)
     for tour in ("men", "women"):
         rows = json.loads(next(x["data-json"] for x in everything(latest[tour]) if "data-json" in x))["rows"]
         assert len(rows) == 10 and [r["value"] for r in rows] == sorted((r["value"] for r in rows), reverse=True)

@@ -7,7 +7,6 @@ from dash import Input, Output, State, callback, clientside_callback, dcc, html
 
 from tennisvis import feeds, queries, ui
 from tennisvis.charts import compare, lines, moving, race, theme  # noqa: F401  (lines and race register their feeds)
-from tennisvis.config import OFFICIAL_END
 
 dash.register_page(__name__, name="Dynamics", title="Dynamics: how the top of tennis changed | 果子狸のTennisVis")
 
@@ -91,9 +90,9 @@ def weeks_card(tour):
         return " + ".join([*said, f"{w['guess']} est."] if w["guess"] else said)
 
     def tip(w):
-        return [["official weeks", w["official"]], *([[f"estimated weeks since {OFFICIAL_END:%B %Y}", w["guess"]]] if w["guess"] else []),
+        return [["official weeks", w["official"]], *([["estimated weeks", w["guess"]]] if w["guess"] else []),
                 ["first" if tour == "M" else "first in these lists", ui.day(w["since"])], ["latest", ui.day(w["until"])]]
-    parts = {"parts": {"official": ("Official lists", 4), "guess": (f"Estimated since {ui.day(OFFICIAL_END)}", 4)}, "text": text} if guessed else {}
+    parts = {"parts": {"official": ("Official lists", 4), "guess": (f"Estimated, {ui.guessed_weeks()}", 4)}, "text": text} if guessed else {}
     note = "From the first list in August 1973, without the freeze of 2020." if tour == "M" else "Chris Evert's weeks and most of Martina Navratilova's are missing, because these lists start in 1987."
     data = moving.bars(rows, "n", slot=4, step=42, tip=tip, **parts)
     for w, r in zip(rows, data["rows"], strict=True):
@@ -121,9 +120,9 @@ def ranking(tour, date):
     dates = queries.list_dates(tour)
     day = queries.nearest_list(tour, ui.as_date(date) or dates[-1])
     rows = queries.ranking(tour, day)
-    guess = day > OFFICIAL_END
+    guess = any(r["kind"] != "official" for r in rows)
     note = [html.B("Estimated"), f" from match results, {ui.day(day)}. "] if guess else [f"Official list of {ui.day(day)}{', our newest one' if day == dates[-1] else ''}. "]
-    note.append(html.Button("Show the newest", id="list-newest", type="button") if day != dates[-1] else f"The last official list is of {ui.day(OFFICIAL_END)}." if guess else None)
+    note.append(html.Button("Show the newest", id="list-newest", type="button") if day != dates[-1] else f"The last official list is of {ui.official_end(tour)}." if guess else None)
     table = ui.table({"r": "Rank", "p": "Player", "a": "Age", "pts": "Points"},
                      [{"r": ui.rank_text(r["rank"], r["kind"]), "p": [ui.flag(r["ioc"]), ui.player_link(r["player_id"], r["name"])], "a": ui.age(r["dob"], day), "pts": f"{r['points']:,}" if r["points"] else ""} for r in rows],
                      numeric=("r", "a", "pts"), first=10, what="players")

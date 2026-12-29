@@ -1,6 +1,7 @@
-"""Rates computed from match rows (the `apps` columns)."""
+"""Rates computed from match rows (the `apps` columns), and rankings as lines."""
 
 import numpy as np
+import pandas as pd
 
 # key: (label, short label, better when higher)
 RATES = {
@@ -74,3 +75,26 @@ def turnarounds(frame):
         elif len(s) == 5 and not s[0] and not s[1]:
             n["up5" if won else "down5"] += 1
     return n
+
+
+# ---- rankings ----
+
+def rank_parts(h):
+    """A rank history as lines: (rows, estimated). Estimated weeks begin and end at the official places beside them, so that the lines meet.
+    A row without a rank breaks a line where there was no list, or no place on it, for more than ten weeks."""
+    h = h.assign(date=pd.to_datetime(h.date)).reset_index(drop=True)
+    guess = h.kind != "official"
+    beside = ~guess & (guess.shift(1, fill_value=False) | guess.shift(-1, fill_value=False))
+    for part, estimated in ((h[~guess], False), (h[guess | beside], True)):
+        if part.empty or estimated and not guess.any():
+            continue
+        gone = (part.date.diff().dt.days > 70) | (part.index.to_series().diff() > 1)
+        breaks = part[gone].assign(rank=np.nan)
+        breaks["date"] = breaks.date - pd.Timedelta(days=1)
+        yield pd.concat([part, breaks]).sort_values("date"), estimated
+
+
+def rank_dots(h):
+    """The places in a rank history that no line reaches, because there is no list within ten weeks before and after them."""
+    days = pd.to_datetime(h.date)
+    return h[~(days.diff().dt.days <= 70) & ~(-days.diff(-1).dt.days <= 70)]

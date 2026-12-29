@@ -56,6 +56,14 @@ def problems(store, base_matches=None, fresh_days=None):
     if n:
         out.append(f"{n} repeated places in the estimated rankings.")
 
+    odd = store.rows("""select tour, date from top where date>date '2026-06-08' group by all
+        having count(*) not between 95 and 105 or min(rank)<>1 or count(distinct player_id)<>count(*) or dayofweek(date)<>1""")
+    if odd:
+        out.append(f"Official lists that are not a Top 100: {odd[:3]}.")
+    n = one("select count(*) n from (select distinct date from estimates) e join (select distinct date from top where tour='M') t using(date)")
+    if n:
+        out.append(f"{n} weeks have an estimated list beside the official one.")
+
     if base_matches:
         now = one("select count(*) n from apps where won")
         if now < base_matches * 0.999:

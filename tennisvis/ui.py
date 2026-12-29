@@ -58,6 +58,26 @@ def how_sure(short=False):
     return right if short else f"{right} {e['miss']}"
 
 
+def official_end(tour):
+    """The day of the newest official list, as text."""
+    return day(queries.official_end(tour))
+
+
+def guessed_weeks():
+    """Which men's lists are estimated: "15 Jun to 14 Dec 2026", "since 4 Jan 2027", or nothing."""
+    def words(first, last):
+        if last > queries.official_end("M"):
+            return f"since {day(first)}"
+        return f"{day(first)[:-5] if first.year == last.year else day(first)} to {day(last)}"
+    return " and ".join(words(*span) for span in queries.guessed_weeks())
+
+
+def rankings():
+    """How new the ranking lists are, in one sentence."""
+    men, women = (official_end(t).replace(" ", NBSP) for t in "MW")
+    return f"Official rankings of {men}." if men == women else f"Official rankings of {men} (men) and {women} (women)."
+
+
 def results():
     """How new the tour results are, in one sentence. The archive alone knows only the first day of a tournament, so then it names that."""
     men, women = (day(meta()["through"][t]["tour"]) for t in "MW")

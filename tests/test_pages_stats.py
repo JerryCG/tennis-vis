@@ -9,7 +9,7 @@ os.environ["TENNISVIS_OFFLINE"] = "1"
 import pytest
 
 import app as site
-from tennisvis import db, live, metrics, queries
+from tennisvis import config, db, live, metrics, queries, ui
 
 NADAL, FEDERER, DJOKOVIC, SWIATEK = "M104745", "M103819", "M104925", "W216347"
 NO_FILTER = [None] * 8
@@ -218,8 +218,11 @@ def test_about_has_its_sections_and_dates():
     ids = {x.id for x in walk(body) if isinstance(getattr(x, "id", None), str)}
     assert {"new", "coverage", "estimated", "sources", "made"} <= ids
     text = words(body)
-    assert f"{meta['matches']:,} matches" in text and f"the names of {meta['players']:,}" in text and "8 Jun 2026" in text
-    for name in ("Cormorant Garamond", "Source Sans 3", "Archivo", "Jerry Cheng", "Special thanks to my best friend Jerry Zhang for suggestions", "chengguo@uchicago.edu", "CC BY-NC-SA 4.0"):
+    assert f"{meta['matches']:,} matches" in text and f"the names of {meta['players']:,}" in text and all(ui.official_end(t) in text for t in "MW")
+    assert (ui.guessed_weeks() or "every ranking list here is official") in text and "non-commercial use only" in text
+    newer = max(queries.official_end(t) for t in "MW") > config.ARCHIVE_END         # the base alone has nothing from the tours
+    assert ("ATP Tour, Inc." in text) == ("WTA Tour, Inc." in text) == ("not connected with either tour" in text) == newer
+    for name in ("Cormorant Garamond", "Source Sans 3", "Archivo", "Jerry Cheng", "Special thanks to my best friend Jerry Zhang for suggestions", "chengguojerry@gmail.com", "CC BY-NC-SA 4.0"):
         assert name in text
     with open("assets/LICENCES.txt", encoding="utf-8") as f:
         parts = re.findall(r"^==== ([A-Za-z0-9-]+)", f.read(), re.M)
@@ -233,4 +236,4 @@ def test_about_says_true_things():
     assert one("select count(*) x from apps where player_id like 'M%' and season < 1957 and tier not in ('G', 'D')") == 0
     assert one("select min(season) x from apps where played is not null") in (2026, None)       # the archive alone has no days
     assert [one("select min(season) x from apps where player_id like ? and svpt > 0", f"{tour}%") for tour in "MW"] == [1991, 2003]
-    assert {str(live.meta()["through"][tour]["ranking"])[:10] for tour in "MW"} == {"2026-06-08"}
+    assert all(str(live.meta()["through"][tour]["ranking"])[:10] == str(queries.official_end(tour)) for tour in "MW")

@@ -481,21 +481,14 @@ def rank_lines(histories, colors):
     for name, h in histories.items():
         if h.empty:
             continue
-        h = h.copy()
-        h["date"] = pd.to_datetime(h.date)
-        gaps = h.date.diff().dt.days > 70        # no list, or not ranked: break the line
-        for part, dash in ((h[h.kind == "official"], "solid"), (h[h.kind != "official"], "2px,4px")):
-            if part.empty:
-                continue
-            est = dash != "solid"
-            if est:
-                joined = h[h.kind == "official"].tail(1)
-                part = pd.concat([joined, part])
-            breaks = part[gaps.reindex(part.index, fill_value=False)].assign(rank=np.nan)
-            breaks["date"] = breaks.date - pd.Timedelta(days=1)
-            part = pd.concat([part, breaks]).sort_values("date")
-            fig.add_scatter(x=part.date, y=part["rank"], name=name, mode="lines", line=dict(color=colors[name], width=wide, dash=dash, shape="hv"),
-                            hovertemplate="<b>No. %{y:d}</b> " + name + (", estimated" if est else "") + "<extra></extra>")
+        for part, est in metrics.rank_parts(h):
+            fig.add_scatter(x=part.date, y=part["rank"], name=name, mode="lines", line=dict(color=colors[name], width=wide, dash="2px,4px" if est else "solid", shape="hv"), hoverinfo="skip")
+        dots = metrics.rank_dots(h)
+        if len(dots):
+            fig.add_scatter(x=dots.date, y=dots["rank"], name=name, mode="markers", marker=dict(color=colors[name], size=6), hoverinfo="skip")
+        # One unseen line for the hover: it names every player once, also where a dotted line meets a solid one.
+        fig.add_scatter(x=h.date, y=h["rank"], name=name, mode="lines", line=dict(color=colors[name], width=0), customdata=np.where(h.kind != "official", ", estimated", ""),
+                        hovertemplate="<b>No. %{y:d}</b> " + name + "%{customdata}<extra></extra>")
     if not fig.data:
         return theme.empty("No ranking history. Lists start in 1973 for men and 1987 for women.")
     _career_style(fig, 1)

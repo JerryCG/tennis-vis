@@ -29,18 +29,20 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python and the packages.
 uv sync
 uv run python app.py                    # http://127.0.0.1:8050
 uv run python -m tennisvis update       # newest results, about half a minute
+uv run --with pypdf python -m tennisvis rankings       # newest official rankings, once a week
 uv run pytest
 ```
 
 ## How it works
 
 ```
-archive (to June 2026)  ──►  data/base   committed, never changes         ┐
-                                                                          ├─►  DuckDB  ──►  pages
-TennisMyLife (daily)    ──►  data/live   built on each machine, not in git ┘
+archive (to June 2026)  ──►  data/base      committed, never changes         ┐
+ATP and WTA (weekly)    ──►  data/official  committed, ranking lists only    ├─►  DuckDB  ──►  pages
+TennisMyLife (daily)    ──►  data/live      built on each machine, not in git ┘
 ```
 
-- **Nothing is done by hand.** The running site looks for new results twice a day in a quiet moment, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
+- **New results need no hand.** The running site looks for new results twice a day in a quiet moment, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
+- **New ranking lists are fetched by a person**, with the command above, and committed. Men's weeks that nobody fetched are estimated and marked.
 - **GitHub Actions** run the tests on every push, start the site in the same 512 MB that the host gives it, and check the live site and the sources every week. A failure sends an email.
 - **The moving charts are drawn in the browser** with D3, in the style of the Flourish charts of earlier versions. Everything they need (scripts, fonts, flags, map) is in `assets/`, so no page depends on another site.
 - **AI agents** find the workflows, rules and pitfalls in [AGENTS.md](AGENTS.md).
@@ -51,6 +53,7 @@ TennisMyLife (daily)    ──►  data/live   built on each machine, not in git
 | `tennisvis/` | Queries, metrics, charts and shared page parts |
 | `tennisvis/pipeline/` | Download, merge, tournament levels, Elo, rankings and data checks |
 | `data/base/` | The committed data, as Parquet files |
+| `data/official/` | The ranking lists since June 2026, from the ATP and the WTA |
 | `tests/` | Tests of the data, the site and the server |
 | `tools/` | How the open-source files in `assets/` were made |
 | `archive/` | Everything from versions 1 and 2: notebooks, scraped files and old tables ([what is where](archive/README.md)) |
@@ -61,6 +64,8 @@ The code is under the [MIT licence](LICENSE). The fonts, flags, map shapes and D
 
 - Matches, players and rankings to June 2026 come from [Jeff Sackmann / Tennis Abstract](https://github.com/JeffSackmann), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `data/base` is a changed version under the same licence ([details](data/README.md)).
 - Later results come from [TennisMyLife](https://stats.tennismylife.org). They are downloaded by each running copy and are not part of this repository.
-- Men's rankings after 8 June 2026 are estimated from results and marked as such.
+- The official rankings after 8 June 2026 come from the tours: the men's from the [ATP's ranking document](https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf), the women's from the [WTA's site](https://www.wtatennis.com/rankings/singles). They belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. This site is not connected with either tour or endorsed by them.
+- Men's Top 100 lists that we could not get are estimated from results and marked as such.
+- Nothing here is sold and there are no ads. The site only draws tennis numbers for people who love tennis.
 
 Made with heart for tennis lovers by Jerry Cheng.

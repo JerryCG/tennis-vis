@@ -75,13 +75,13 @@ def test_the_foot_of_the_page_dates_both_tours():
     men, women = (ui.day(through[t]["tour"]) for t in "MW")
     assert (f"{men} (men) and {women} (women)" if men != women else men) in foot
     assert ("Results through" in foot) == (live.meta()["source"] != "archive")      # the archive knows only the first day of a tournament
-    assert ("are estimated" in foot) == bool(through["M"].get("estimated ranking"))
+    assert all(ui.official_end(t) in foot for t in "MW") and ("are estimated" in foot) == bool(queries.guessed_weeks())
 
 
 def test_the_browser_knows_the_same_limits():
-    """assets/chart-map.js repeats two values of tennisvis/config.py."""
+    """assets/chart-map.js repeats a value of tennisvis/config.py."""
     code = (Path(site.app.config.assets_folder) / "chart-map.js").read_text(encoding="utf-8")
-    assert f"date > '{config.OFFICIAL_END}'" in code and f"r.rank <= {config.ESTIMATES['sure']} ?" in code
+    assert f"r.rank <= {config.ESTIMATES['sure']} ?" in code
     assert [ui.rank_text(r, "estimated") for r in (1, 5, 6, 10, 50, 51, 97)] == ["1", "5", "~6", "~10", "~50", "51-60", "91-100"] and ui.rank_text(4) == "4"
 
 

@@ -1,8 +1,8 @@
 """Weekly rankings.
 
-official()  the published lists: from the archive, plus men's weeks only the old scrape has
-estimate()  men's top 100 after the last published list we hold, rebuilt from match results.
-            These are estimates and are stored apart from the official lists.
+official()  the published lists: from the archive, plus men's weeks only the old scrape has. Later ones come from the tours, see official.py
+estimate()  men's top 100 after a published list, rebuilt from match results.
+fill()      these estimates for all weeks whose published list we do not hold. They are stored apart from the official lists.
 
 How the tour counts (checked against the official lists of 2023 to 2026, not only read in its rules):
 - A result counts for 52 weeks. The points of the Tour Finals end after the last regular tournament of the next season.
@@ -22,11 +22,12 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from ..config import RAW_ARCHIVE, ROOT
+from ..config import ARCHIVE_END, RAW_ARCHIVE, ROOT
 from .archive import fix_ids
 from .common import MAPS, read
 
 LEGACY = ROOT / "archive" / "legacy-rankings.parquet"
+GUESSES = pa.schema([("tour", pa.string()), ("player_id", pa.string()), ("date", pa.date32()), ("rank", pa.int16()), ("points", pa.int32()), ("kind", pa.string())])
 
 
 def official(con, tour):
@@ -256,15 +257,17 @@ def _sizes(book, rows, known):
 
 def _seen(con, since):
     """A player's rank and points as printed on their matches. At the tour finals only the first match counts,
-    because later rows carry points won during the event."""
+    because later rows carry points won during the event. So do those of the Davis Cup right after it, for the players of the finals."""
     seen = con.execute(f"""with r as (select event_id, tier, start,
               date_trunc('week', start + case when tier='D' and name<>'United Cup' then 0 when tier='Q' then 2 else 3 end)::date monday from events where tour='M'),
             main as (select r.event_id, r.tier, r.start, coalesce(m.monday,r.monday) monday from r left join r m on r.tier='Q' and m.event_id=left(r.event_id,length(r.event_id)-1)),
             w as (select event_id, match_num, winner_id player_id, winner_rank rank, winner_points points from recent where tour='M'
               union all select event_id, match_num, loser_id, loser_rank, loser_points from recent where tour='M'),
+            finals as (select distinct w.player_id, main.start from w join main using(event_id) where main.tier='F'),
             n as (select main.monday date, w.player_id, w.rank, w.points, count(*) n from w join main using(event_id)
               where main.start>date '{since}' and main.monday>date '{since}' and w.rank is not null and w.points is not null
                 and (main.tier<>'F' or (w.player_id,w.event_id,w.match_num) in (select player_id,event_id,min(match_num) from w group by 1,2))
+                and not (main.tier='D' and exists (select 1 from finals f where f.player_id=w.player_id and main.start between f.start and f.start+14))
               group by all)
         select date, player_id, rank, points from n qualify row_number() over(partition by date,player_id order by n desc, rank)=1""").df()
     seen["date"] = pd.to_datetime(seen.date)
@@ -293,16 +296,36 @@ def _on_lists(seen, mondays, official):
     return moved, [*before.difference(official), *(d for d in seen.date.unique() if d not in new)]
 
 
-def estimate(con, top=100, since=None):
-    """Rebuild men's lists after the last official one. Returns an Arrow table or None.
+def on_matches(con, lists):
+    """Women's ranks and points on matches that have none, from the official list of the week. lists: SQL of (player_id, date, rank, points).
+    An event that starts on a Sunday has the list of the next day. Team weekends that start on a Friday have the one before, as in the archive."""
+    con.execute(f"create or replace temp table wl as select * from ({lists}) where date>=(select min(start)-30 from recent where tour='W' and winner_rank is null and loser_rank is null)")
+    con.execute("""create or replace temp table wd as select start, max(date) date from (select distinct start from recent where tour='W') s
+        join (select distinct date from wl) l on l.date between s.start-18 and date_trunc('week',s.start+1)::date group by 1""")
+    for w in ("winner", "loser"):
+        con.execute(f"""update recent r set {w}_rank=l.rank, {w}_points=l.points from wd join wl l using(date)
+            where r.tour='W' and r.start=wd.start and l.player_id=r.{w}_id and r.{w}_rank is null and r.start>='{ARCHIVE_END}'::date-15""")
+    con.execute("drop table wl; drop table wd")
 
-    `since` pretends an earlier list was the last one, which is how the tests measure accuracy.
+
+def fill(con):
+    """Estimated men's lists for the weeks after the archive whose official list we do not hold, as an Arrow table: after the newest one, and between two."""
+    held = [d for d, in con.execute("select distinct date from ranks where tour='M' and date>=? order by 1", [ARCHIVE_END]).fetchall()]
+    parts = [GUESSES.empty_table()]
+    for day, after in zip(held, [*held[1:], None], strict=True):
+        if not (after and (after - day).days <= 7) and (guess := estimate(con, since=day, until=after)) is not None:
+            parts.append(guess)
+    return pa.concat_tables(parts)
+
+
+def estimate(con, since, until=None, top=100):
+    """Rebuild men's lists after the official one of the day `since`, and before the day `until`. Returns an Arrow table or None.
+    No list comes out in the second week of a big event: the matches show it, because everybody keeps rank and points.
 
     A player who appeared in a tournament that week has the exact rank printed in the match file
     ("observed"). Everyone else fills the gaps in order of points ("estimated"): the last points
     seen, and what the player's results add up to now compared with then.
     """
-    since = since or con.execute("select max(date) from ranks where tour='M'").fetchone()[0]
     seen = _seen(con, since)
     if seen.empty:
         return None
@@ -311,8 +334,10 @@ def estimate(con, top=100, since=None):
     lists["date"] = pd.to_datetime(lists.date)
     strong = pd.concat([lists, seen]).groupby("player_id").points.max()
     strong = strong[strong >= 300].index
-    mondays = _published(seen[seen.player_id.isin(strong)])
-    if not mondays:
+    mondays = pd.concat([lists[lists.date == pd.Timestamp(since)], seen])
+    mondays = _published(mondays[mondays.player_id.isin(strong)])[1:]           # without `since` itself
+    wanted = [m for m in mondays if until is None or m < pd.Timestamp(until)]
+    if not wanted:
         return None
     seen, quiet = _on_lists(seen, mondays, lists.date)
     known = pd.concat([lists, seen])
@@ -325,7 +350,7 @@ def estimate(con, top=100, since=None):
     for pid, *sight in zip(sights.player_id, _day(sights.date), sights["rank"].tolist(), sights.points.tolist(), strict=True):
         of.setdefault(pid, []).append(sight)
     out = []
-    for monday, day in zip(mondays, _day(mondays), strict=True):
+    for monday, day in zip(wanted, _day(wanted), strict=True):
         fixed, loose = {}, []
         for pid, own in sorted(of.items()):
             # Counting on from the last match goes wrong less often than counting back from the next.
@@ -350,5 +375,4 @@ def estimate(con, top=100, since=None):
             ceiling = points
             out.append(("M", pid, monday.date(), rank, round(points), kind))
     cols = list(zip(*out, strict=True))
-    return pa.table({"tour": cols[0], "player_id": cols[1], "date": pa.array(cols[2], pa.date32()), "rank": pa.array(cols[3], pa.int16()),
-                     "points": pa.array(cols[4], pa.int32()), "kind": cols[5]})
+    return pa.table(dict(zip(GUESSES.names, map(list, cols), strict=True)), schema=GUESSES)

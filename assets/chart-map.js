@@ -103,11 +103,11 @@
         const rank = ranks ? ranks[k] : k + 1, p = players[n]; p.best = Math.min(p.best, rank); countries[p.c].series[i]++; countries[p.c].sum++;
         return { p, rank, points: points ? points[k] : null, guess: guess.has(k) };
       });
-      return { date, long: TV.date(date), year: +date.slice(0, 4), day: TV.date(date, { day: 'numeric', month: 'long' }), rows, points: !!points, late: date > '2026-06-08', old: date < '2009' };
+      return { date, long: TV.date(date), year: +date.slice(0, 4), day: TV.date(date, { day: 'numeric', month: 'long' }), rows, points: !!points, late: guess.size > 0, old: date < '2009' };
     });
     return d.ready = { tour: d.tour, places: d.places, players, countries, lists, last: lists.length - 1 };
   }
-  /* As ui.rank_text() in Python: exact for the first three, then about, then a range. This and the day of the last official list above are the values of tennisvis/config.py. */
+  /* As ui.rank_text() in Python: exact for the first five, then about, then a range. The first is ESTIMATES in tennisvis/config.py. */
   const rankText = r => !r.guess || r.rank <= 5 ? String(r.rank) : r.rank <= 50 ? '~' + r.rank : (lo => `${lo}-${lo > 51 ? lo + 9 : 60}`)(Math.max(51, Math.floor((r.rank - 1) / 10) * 10 + 1));
 
   /* What the map shows now, for the charts that follow it. */
@@ -482,7 +482,7 @@
     function words() {
       const l = d.lists[near], men = d.tour === 'M', known = l.rows.filter(r => r.p.x !== null).length;
       year.textContent = l.year; day.textContent = l.day;
-      const more = l.late ? 'Estimated from match results' : !men && near === d.last ? 'The newest list for women' : '';
+      const more = l.late ? 'Estimated from match results' : '';
       if (late.textContent !== more) { late.textContent = more; size(true); }
       stage.setAttribute('aria-label', `Map of ${men ? "the men's" : "the women's"} Top 100 on ${l.long}. Arrow keys move it, plus and minus zoom. Show the list below it to read the same players as a table.`);
       const text = [];
