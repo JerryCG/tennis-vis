@@ -11,7 +11,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Install | `uv sync` |
 | Run the site | `uv run python app.py` |
 | Newest results | `uv run python -m tennisvis update` |
-| Newest official rankings (weekly, on a computer, never on the server) | `uv run --with pypdf python -m tennisvis rankings`, then `update --force --no-download`, the tests, and commit `data/official` |
+| Newest official rankings | GitHub fetches them every Monday and Wednesday (`.github/workflows/rankings.yml`), tests them and opens a pull request: merge it. By hand, never on the server: `uv run --with pypdf python -m tennisvis rankings`, then `update --force --no-download`, the tests, and commit `data/official` |
 | What data is served | `uv run python -m tennisvis status` |
 | Data checks | `uv run python -m tennisvis check` |
 | Rebuild the base (rare, 465 MB download the first time) | `uv run python -m tennisvis base` |
@@ -26,7 +26,8 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 - **An update is rejected.** The message names the failed check. The running site keeps its old data, but a new server then has only the base, which ends in June 2026. Find out whether the source or the check is wrong. Never loosen a check just to make it pass.
 - **A new player is linked to the wrong person, or not linked.** Add a row to `tennisvis/pipeline/maps/tml_players.csv` (TennisMyLife id to player id) and run `update --force --no-download`.
-- **`rankings` says "Nobody known for".** That list and the later ones of that tour were not saved. Find out who the named players of the Top 100 are in our data, add rows to `maps/official_links.csv` (tour, name exactly as the message shows it, player id without its letter) and run it again. A ranked player below the Top 100 who is missing: add a row too, then `rankings --again` links all downloaded lists once more.
+- **The job "weekly rankings" fails.** Its log says why: "Nobody known for", "not a whole ranking list" or "REJECTED" (each has its own point here), a failed test, or a source that did not answer. Repair it on `main` before the next Monday, then start it with `gh workflow run rankings.yml`: it reads the lists again, tests them and renews its pull request. Lists that wait there are taken along, so nothing is lost if nobody merges for a while.
+- **`rankings` says "Nobody known for".** That list and the later ones of that tour were not saved. Find out who the named players of the Top 100 are in our data, add rows to `maps/official_links.csv` (tour, name exactly as the message shows it, player id without its letter) and run it again. A ranked player below the Top 100 who is missing: add a row too. While the list waits in the pull request, start the job again. Later, `rankings --again` links all lists once more whose files are on this computer (`data/raw/official`): for a men's week that GitHub fetched, first save the page as in the next point.
 - **A men's week is missing.** A person can open `https://www.atptour.com/en/rankings/singles?rankRange=0-5000&dateWeek=<Monday>` in a browser and save it ("HTML only") as `data/raw/official/atp/<Monday>.html`. Then run `rankings --again`, `update --force --no-download` and the tests, and commit `data/official`.
 - **A man has somebody else's rank on his matches.** TennisMyLife mixes them up now and then. The official list of the week corrects it (`ranks.correct`), and an estimate ignores printed points that no result explains (`ranks.DOUBT`).
 - **`rankings` says "not a whole ranking list".** The source has changed: see `pipeline/official.py`. The ATP's document only holds the newest list, so repair this within the week.

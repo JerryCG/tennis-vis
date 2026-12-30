@@ -29,7 +29,7 @@ You need [uv](https://docs.astral.sh/uv/). It installs Python and the packages.
 uv sync
 uv run python app.py                    # http://127.0.0.1:8050
 uv run python -m tennisvis update       # newest results, about half a minute
-uv run --with pypdf python -m tennisvis rankings       # newest official rankings, once a week
+uv run --with pypdf python -m tennisvis rankings       # newest official rankings (GitHub does it every week)
 uv run pytest
 ```
 
@@ -42,7 +42,7 @@ TennisMyLife (daily)    ──►  data/live      built on each machine, not in 
 ```
 
 - **New results need no hand.** The running site looks for new results twice a day in a quiet moment, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
-- **New ranking lists are fetched by a person**, with the command above, and committed. Men's weeks that nobody fetched are estimated and marked.
+- **New ranking lists need one click.** A GitHub job fetches them on Monday and Wednesday, tests the site with them and opens a pull request. Merging it puts them live. Until then men's weeks are estimated and marked.
 - **GitHub Actions** run the tests on every push, start the site in the same 512 MB that the host gives it, and check the live site and the sources every week. A failure sends an email.
 - **The moving charts are drawn in the browser** with D3, in the style of the Flourish charts of earlier versions. Everything they need (scripts, fonts, flags, map) is in `assets/`, so no page depends on another site.
 - **AI agents** find the workflows, rules and pitfalls in [AGENTS.md](AGENTS.md).

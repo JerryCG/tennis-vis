@@ -157,6 +157,21 @@ def test_a_tour_that_fails_does_not_cost_the_other_its_list(tmp_path, monkeypatc
     assert official.update(Store, MONDAY - official.WEEK, again=True, say=lambda text: None) == (1, [])
 
 
+def test_lists_that_wait_are_taken_along(tmp_path, monkeypatch):
+    """Only the weeks that we do not hold: our own version of a week can be better linked."""
+    here, there = tmp_path / "here.parquet", tmp_path / "there.parquet"
+    late = MONDAY + official.WEEK
+    monkeypatch.setattr(official, "OFFICIAL", there)
+    official.add([("M", "M1", MONDAY, 1, 90), ("M", "M1", late, 1, 95), ("W", "W1", MONDAY, 1, 80)])
+    monkeypatch.setattr(official, "OFFICIAL", here)
+    official.add([("M", "M2", MONDAY, 1, 90)])
+    for said in (["ATP 2027-01-04: 1 players, as they waited in the pull request.", "WTA 2026-12-28: 1 players, as they waited in the pull request."], []):
+        told = []
+        official.take(there, say=told.append)
+        assert told == said
+        assert [tuple(r.values()) for r in official.held().to_pylist()] == [("M", "M1", late, 1, 95), ("M", "M2", MONDAY, 1, 90), ("W", "W1", MONDAY, 1, 80)]
+
+
 def test_the_newest_official_list_is_the_rank_of_today():
     store = live.open_store()
     guessed = store.meta["through"]["M"].get("estimated ranking")
