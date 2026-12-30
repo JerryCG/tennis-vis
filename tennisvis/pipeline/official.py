@@ -4,7 +4,8 @@ Women: every list since the last one we hold, from the WTA's site. Men: the list
 so a week that nobody fetched is missing, and ranks.fill() estimates it. The rankings pages of the ATP refuse programs: do not work around that.
 A person can save such a page in a browser, though, and `rankings --again` reads it: the lists of 15 June to 21 December 2026 came that way.
 
-GitHub runs it every week (.github/workflows/rankings.yml). By hand, with data/live and never on the server:  uv run --with pypdf python -m tennisvis rankings
+GitHub runs it every week (.github/workflows/rankings.yml), tests the lists and publishes them in its branch `rankings`, where every server finds them.
+By hand, after an update and never on the server:  uv run --with pypdf python -m tennisvis rankings
 """
 
 import collections
@@ -186,13 +187,16 @@ def add(rows):
 
 
 def take(file, say=print):
-    """Add the lists of another such file that we do not hold: those that wait in a pull request."""
+    """Add the lists of another such file that we do not hold. Returns how many."""
     have = held()
     mine = set(zip(have["tour"].to_pylist(), have["date"].to_pylist(), strict=True))
-    if rows := [tuple(r.values()) for r in pq.read_table(file, schema=SCHEMA).to_pylist() if (r["tour"], r["date"]) not in mine]:
+    rows = [tuple(r.values()) for r in pq.read_table(file, schema=SCHEMA).to_pylist() if (r["tour"], r["date"]) not in mine]
+    if rows:
         add(rows)
-        for (tour, day), n in sorted(collections.Counter((r[0], r[2]) for r in rows).items()):
-            say(f"{'ATP' if tour == 'M' else 'WTA'} {day}: {n:,} players, as they waited in the pull request.")
+    lists = collections.Counter((r[0], r[2]) for r in rows)
+    for (tour, day), n in sorted(lists.items()):
+        say(f"{'ATP' if tour == 'M' else 'WTA'} {day}: {n:,} players, read before.")
+    return len(lists)
 
 
 def update(store, since, again=False, say=print):

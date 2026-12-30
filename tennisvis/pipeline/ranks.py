@@ -22,7 +22,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from ..config import ARCHIVE_END, RAW_ARCHIVE, ROOT
+from ..config import ARCHIVE_END, OFFICIAL, PUBLISHED, RAW_ARCHIVE, ROOT
 from .archive import fix_ids
 from .common import MAPS, read
 
@@ -95,6 +95,15 @@ NO_LIST = [pd.Timestamp("2026-08-17")]               # the ATP published none on
 DAY = itemgetter(0)                                  # lists that begin with a day are kept in order of it, and searched with bisect
 # The two weeks of Canada and Cincinnati 2025 were counted on these Mondays.
 COUNTED = {"M2025-421": "2025-08-04", "M2025-422": "2025-08-18"}
+
+
+def newer(con):
+    """Create `newer`, the lists of the tours after the archive: those that are committed, and those that GitHub has published since. A committed list counts
+    as it is there. A player who had two profiles gets the one that stayed: a list can be older than the row in player_alias.csv."""
+    lists = " union all ".join(["select null::varchar tour, null::varchar player_id, null::date date, null::int2 rank, null::int points, 0 source where false",
+                                *(f"select tour, player_id, date, rank, points, {n} from read_parquet('{f.as_posix()}')" for n, f in enumerate((OFFICIAL, PUBLISHED)) if f.exists())])
+    con.execute(f"""create or replace table newer as select l.tour, coalesce(a.tour||a.canonical_id, l.player_id) player_id, date, rank, points
+        from ({lists}) l left join player_alias a on l.player_id=a.tour||a.alias_id qualify source=min(source) over(partition by l.tour, date)""")
 
 
 def _day(dates):

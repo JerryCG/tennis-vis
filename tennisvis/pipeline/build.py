@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 
-from ..config import BASE, LIVE, OFFICIAL, RAW, RECENT_FROM
+from ..config import BASE, LIVE, RAW, RECENT_FROM
 from ..countries import to_ioc
 from . import archive, common, derive, legacy, ranks, tiers, tml
 from .names import proper, repair
@@ -192,9 +192,9 @@ def finish(con, base, out, fresh, source, calibration=None):
         tiers.events(con, tour, "one", f"events_{tour}")
         parts.append(f"select * from events_{tour}")
     con.execute(f"create or replace table events as {' union all '.join(parts)}")
-    newer = [OFFICIAL] if out.parent != base and OFFICIAL.exists() else []       # the base is the archive alone
-    for file in newer:
-        ranks.correct(con, f"select player_id, date, rank, points from {_pq(file)} where tour='M'")
+    newer = out.parent != base          # the base is the archive alone
+    if newer:
+        ranks.correct(con, "select player_id, date, rank, points from newer where tour='M'")
     con.execute(f"""create or replace temp table before as select * from {_pq(s / 'ratings.parquet')}
         where player_id in (select winner_id from recent union select loser_id from recent)""")
     state = derive.rate(con, "recent", derive.read_state(con, "before"))
@@ -208,15 +208,15 @@ def finish(con, base, out, fresh, source, calibration=None):
     derive.seasons(con, "apps", "seasons")
     con.execute("drop table if exists elo_rows; drop table if exists score_parts; drop table if exists one; drop table if exists before")
 
-    lists = [s / "ranks_m.parquet", s / "ranks_w.parquet", *newer]
-    con.execute(f"create or replace view ranks as {' union all '.join(f'select tour, player_id, date, rank, points from {_pq(f)}' for f in lists)}")
+    lists = [_pq(s / "ranks_m.parquet"), _pq(s / "ranks_w.parquet"), *(["newer"] if newer else [])]
+    con.execute(f"create or replace view ranks as {' union all '.join(f'select tour, player_id, date, rank, points from {x}' for x in lists)}")
     con.register("guess", ranks.fill(con))
     con.execute("create or replace table estimates as select * from guess")
     _players(con, s, fresh)
 
     out.mkdir(parents=True, exist_ok=True)
-    for file in newer:          # a copy, so that a build always shows the lists it was made with
-        shutil.copy(file, out / "ranks.parquet")
+    if newer:
+        _write(con, "select * from newer order by tour, player_id, date", out / "ranks.parquet")
     for name, order in (("apps", "player_id, start, round_no, match_num"), ("events", "start, event_id"), ("seasons", "all"),
                         ("ratings", "player_id, surface"), ("players", "tour, weight desc, player_id"), ("estimates", "date, rank")):
         _write(con, f"select * from {name} order by {order}", out / f"{name}.parquet", 40_000)
@@ -310,7 +310,8 @@ def build_live(results=True):
         tables.append(f"select * from recent_{tour}")
     con.execute(f"create or replace table recent as {' union all by name '.join(tables)}")
     con.execute("drop table recent_M; drop table recent_W")
-    ranks.on_matches(con, " union all ".join(f"select player_id, date, rank, points from {_pq(f)} where tour='W'" for f in (BASE / "sealed" / "ranks_w.parquet", OFFICIAL) if f.exists()))
+    ranks.newer(con)
+    ranks.on_matches(con, " union all ".join(f"select player_id, date, rank, points from {x} where tour='W'" for x in (_pq(BASE / "sealed" / "ranks_w.parquet"), "newer")))
     out = LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
     meta = finish(con, BASE, out, fresh, "archive + TennisMyLife" if results else "archive", known["calibration"])
     meta["merge"] = counts

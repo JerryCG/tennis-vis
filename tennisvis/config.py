@@ -10,6 +10,7 @@ RAW_TML = RAW / "tml"
 BASE = ROOT / "data" / "base"        # built from the CC BY-NC-SA archive, committed
 LIVE = ROOT / "data" / "live"        # built from TennisMyLife files, never committed
 OFFICIAL = ROOT / "data" / "official" / "ranks.parquet"       # ranking lists after the end of the archive, from the tours, committed
+PUBLISHED = RAW / "official" / "published.parquet"            # the same file as GitHub has it: with the lists that came out since the last commit
 
 RECENT_FROM = 2025                   # seasons that newer files may still change; older ones are sealed
 # No need to move it every year: an update with the seasons of ten more years was tested in 100 MB for DuckDB, and a sealed season loses what TennisMyLife adds to it.
@@ -18,6 +19,7 @@ RECENT_FROM = 2025                   # seasons that newer files may still change
 ARCHIVE_REPO = "Aneeshers/tennis-sackmann-archive"
 ARCHIVE_REVISION = "8ac86f7c62889b5d5c4cfec4c6403edcb8c5d993"
 TML_URL = "https://stats.tennismylife.org/data/"  # robots.txt allows /data/, not /api/
+PUBLISHED_URL = "https://raw.githubusercontent.com/JerryCG/tennis-vis/rankings/ranks.parquet"       # .github/workflows/rankings.yml puts the lists there that passed the tests
 
 ARCHIVE_END = dt.date(2026, 6, 8)       # the last ranking lists in the archive. Later ones come from the tours: tennisvis/pipeline/official.py
 

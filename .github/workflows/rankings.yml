@@ -1,17 +1,19 @@
 name: weekly rankings
 
-# Fetches the official lists that came out since those on main, tests the site with them, and offers them as a pull request, because main is protected.
-# Lists that nobody has merged yet are taken along the next time, so no week is lost.
-# Wednesday is the second try: the ATP's document holds a list only until the next one comes out. A failure sends an email to the owner of the repository.
+# Fetches the official lists that came out since the last ones, tests the site with them, and publishes them in the branch `rankings`.
+# The site looks there twice a day, so nobody has to do anything. main is protected and stays as it is.
+# Three tries a week, because the ATP's document holds a list only until the next one comes out. What fails on Monday is often repaired by the next try,
+# so only a failure on Wednesday or Friday, or of a run started by hand, sends an email to the owner of the repository.
+# Lists that fail a test are kept beside the others, where the site does not look, and tried again the next time. So no week is lost.
 
 on:
   schedule:
-    - cron: "37 15 * * 1,3"
+    - cron: "37 15 * * 1"
+    - cron: "37 15 * * 3,5"
   workflow_dispatch:
 
 permissions:
   contents: write
-  pull-requests: write
 
 concurrency:
   group: rankings-${{ github.ref }}
@@ -22,8 +24,7 @@ defaults:
 
 env:
   LISTS: data/official/ranks.parquet
-  WAITING: new-rankings/${{ github.ref_name }}        # the branch of the pull request
-  TITLE: New official rankings
+  BRANCH: ${{ github.ref_name == 'main' && 'rankings' || format('rankings-of-{0}', github.ref_name) }}        # a trial in another branch does not reach the site
 
 jobs:
   lists:
@@ -43,67 +44,57 @@ jobs:
       - name: Fetch the lists
         id: fetch
         run: |
-          also=()
-          here=$(git ls-remote origin "refs/heads/$WAITING")        # ends the job if GitHub does not answer: waiting lists must not be overwritten
+          store="$RUNNER_TEMP/store"
+          mkdir "$store"
+          here=$(git ls-remote origin "refs/heads/$BRANCH")        # ends the job if GitHub does not answer: what is there must not be overwritten
           if [ -n "$here" ]; then
-            git fetch -q --depth 2 origin "$WAITING"
-            git show "FETCH_HEAD:$LISTS" > "$RUNNER_TEMP/waiting.parquet"
-            also=(--waiting "$RUNNER_TEMP/waiting.parquet")
+            git fetch -q --depth 1 origin "$BRANCH"
+            git archive FETCH_HEAD | tar -x -C "$store"
           fi
-          uv run --with pypdf==7.4.2 python -m tennisvis rankings "${also[@]}" | tee "$RUNNER_TEMP/said.txt" || echo "failed=yes" >> "$GITHUB_OUTPUT"
-
-      - name: Compare them with main and with the pull request that waits
-        id: compare
-        env:
-          GH_TOKEN: ${{ github.token }}
-          FAILED: ${{ steps.fetch.outputs.failed }}
-        run: |
-          # not one from a fork: anybody can give a branch this name
-          pull=$(gh pr list --head "$WAITING" --base "$GITHUB_REF_NAME" --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
-          echo "pull=$pull" >> "$GITHUB_OUTPUT"
-          if git diff --quiet "$LISTS"; then
-            echo "Everything that came out is on $GITHUB_REF_NAME already."
-            if [ -n "$pull" ] && [ -z "$FAILED" ]; then gh pr close "$pull" --comment "These lists are on $GITHUB_REF_NAME already."; fi
-          elif [ -n "$pull" ] && git diff --quiet FETCH_HEAD -- "$LISTS" && [ "$(git log -1 --format='%P %s' FETCH_HEAD)" = "$GITHUB_SHA $TITLE" ]; then
-            echo "Nothing newer than what waits in pull request $pull, which has passed the tests with the present $GITHUB_REF_NAME."
-          else
-            echo "new=yes" >> "$GITHUB_OUTPUT"
-          fi
+          also=()
+          if [ -f "$store/ranks.parquet" ]; then mkdir -p data/raw/official && cp "$store/ranks.parquet" data/raw/official/published.parquet; fi        # what the update got can be some minutes old
+          if [ -f "$store/waiting.parquet" ]; then also=(--waiting "$store/waiting.parquet"); fi
+          uv run --with pypdf==7.4.2 python -m tennisvis rankings "${also[@]}" || echo "failed=yes" >> "$GITHUB_OUTPUT"
+          if [ -f "$store/waiting.parquet" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"        # main may have been repaired
+          elif git diff --quiet "$LISTS" || cmp -s "$LISTS" "$store/ranks.parquet"; then echo "Nothing has come out since the last time."
+          else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
 
       - name: Test the site with them
         id: test
-        if: steps.compare.outputs.new
-        continue-on-error: true        # the lists are kept all the same, and the pull request says that it must wait
+        if: steps.fetch.outputs.new
+        continue-on-error: true        # the lists are kept all the same
         run: |
           uv run python -m tennisvis update --force --no-download
           uv run pytest -q
           TENNISVIS_DATA=base uv run pytest -q
 
-      - name: Offer them
-        if: steps.compare.outputs.new
+      - name: Publish them, or keep them for the next time
+        if: steps.fetch.outputs.new
         env:
           GH_TOKEN: ${{ github.token }}
-          PULL: ${{ steps.compare.outputs.pull }}
           TESTS: ${{ steps.test.outcome }}
         run: |
+          store="$RUNNER_TEMP/store"
+          rm -f "$store/waiting.parquet"
+          cp "$LISTS" "$store/$([ "$TESTS" = success ] && echo ranks || echo waiting).parquet"
+          cat > "$store/README.md" <<'END'
+          The official ranking lists since June 2026, for the site. The job "weekly rankings" on `main` replaces this branch, which has only one commit so that it does not grow.
+          `ranks.parquet` has passed every test. `waiting.parquet` is only here after a failed test, and the site does not read it.
+          The lists belong to ATP Tour, Inc. and WTA Tour, Inc.: see data/README.md on `main`.
+          END
+          cd "$store"
+          git init -q -b "$BRANCH"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$LISTS"
-          git commit -q -m "$TITLE$([ "$TESTS" = success ] || echo ': a test failed')"        # the next run reads it
-          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$WAITING"
-          run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          {
-            if [ "$TESTS" = success ]; then echo "The site passed every test with these lists. Merging puts them live. GitHub asks for a review first: open Files changed, then Review changes, Approve, and merge."
-            else echo "**Do not merge yet: a test failed.** The [log]($run) says which one."; fi
-            printf '\n```\n'; sed 's/ Now run:.*//' "$RUNNER_TEMP/said.txt"; printf '```\n'
-          } > "$RUNNER_TEMP/text.md"
-          if [ -n "$PULL" ]; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/pulls/$PULL" -F "body=@$RUNNER_TEMP/text.md" --silent
-            gh pr comment "$PULL" --body-file "$RUNNER_TEMP/text.md"        # only this sends an email
-          else gh pr create --base "$GITHUB_REF_NAME" --head "$WAITING" --assignee "$GITHUB_REPOSITORY_OWNER" --title "$TITLE" --body-file "$RUNNER_TEMP/text.md"; fi
+          git add -- *.parquet README.md
+          git commit -q -m "$([ "$TESTS" = success ] && echo "New official rankings" || echo "New official rankings wait: a test failed")"
+          git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$BRANCH"
 
       - name: Say what went wrong
         if: steps.fetch.outputs.failed || steps.test.outcome == 'failure'
+        env:
+          FIRST: ${{ github.event.schedule == '37 15 * * 1' }}
         run: |
+          if [ "$FIRST" = true ]; then echo "::warning::A list could not be fetched, or a test failed. Wednesday is the next try."; exit; fi
           echo "::error::A list could not be fetched, or a test failed. AGENTS.md says what to do."
           exit 1

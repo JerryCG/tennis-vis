@@ -12,7 +12,7 @@ import pytest
 
 from tennisvis import __main__ as cli
 from tennisvis import config, live
-from tennisvis.pipeline import build, fetch
+from tennisvis.pipeline import build, fetch, ranks
 
 HOUR = 3600
 SLEEPS = [sys.executable, "-c", "import time; time.sleep(60)"]
@@ -28,6 +28,7 @@ def made(monkeypatch, tmp_path):
     monkeypatch.setattr(live, "LIVE", tmp_path)
     monkeypatch.setattr(live, "builds", lambda: [folder])
     monkeypatch.setattr(fetch, "fetch_live", lambda **k: {"2026.csv": "unchanged"})
+    monkeypatch.setattr(fetch, "fetch_lists", lambda: None)
     monkeypatch.setattr(fetch, "state", lambda: "2026.csv 2 2")
     monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
     return folder
@@ -232,6 +233,7 @@ def test_a_new_server_shows_the_official_lists_when_the_source_is_down(made, mon
 
 
 def test_the_official_lists_do_not_need_the_results(monkeypatch, tmp_path):
+    monkeypatch.setattr(ranks, "PUBLISHED", tmp_path / "none")        # it can be ahead of the committed ones
     for module in (config, live, build):
         monkeypatch.setattr(module, "LIVE", tmp_path)
     monkeypatch.setattr(cli, "visitors_first", lambda: None)

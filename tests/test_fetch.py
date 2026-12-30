@@ -2,6 +2,7 @@
 
 import http.client
 import http.server
+import os
 import threading
 import urllib.error
 
@@ -24,7 +25,7 @@ def server():
                 code = 304
             self.send_response(code)
             body = b"a,b\n1,2\n" if code == 200 else b""
-            if code == 200:
+            if code == 200 and self.path != "/undated":
                 self.send_header("Last-Modified", STAMP)
             if code != 304:
                 self.send_header("Content-Length", str(len(body) + (5 if self.path == "/short.csv" else 0)))
@@ -46,6 +47,24 @@ def test_second_download_is_skipped_when_unchanged(server, tmp_path):
     assert fetch.download(f"{url}/x.csv", dest) == "updated"
     assert dest.read_bytes() == b"a,b\n1,2\n"
     assert fetch.download(f"{url}/x.csv", dest) == "unchanged"
+
+
+def test_new_ranking_lists_are_news_and_old_ones_are_not(server, tmp_path, monkeypatch):
+    """GitHub names no date. If it does not answer, the lists at hand stay, and the results are looked for all the same."""
+    url, hits = server
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: None)
+    monkeypatch.setattr(fetch, "PUBLISHED", tmp_path / "published.parquet")
+    monkeypatch.setattr(fetch, "PUBLISHED_URL", f"{url}/undated")
+    before = fetch.state()
+    fetch.fetch_lists()
+    assert fetch.PUBLISHED.read_bytes() == b"a,b\n1,2\n" and fetch.state() != before
+    os.utime(fetch.PUBLISHED, (1e9, 1e9))
+    before = fetch.state()
+    fetch.fetch_lists()
+    for bad in (f"{url}/gone.csv", f"{url}/refused.csv", "http://127.0.0.1:9/"):
+        monkeypatch.setattr(fetch, "PUBLISHED_URL", bad)
+        fetch.fetch_lists()
+    assert fetch.state() == before and hits.count("/undated") == 2
 
 
 def test_missing_file_is_reported_and_leaves_old_copy(server, tmp_path):

@@ -3,6 +3,7 @@
 import datetime as dt
 import http.client
 import json
+import logging
 import os
 import threading
 import time
@@ -11,7 +12,7 @@ import urllib.request
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
-from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, OFFICIAL, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
+from ..config import ARCHIVE_REPO, ARCHIVE_REVISION, OFFICIAL, PUBLISHED, PUBLISHED_URL, RAW_ARCHIVE, RAW_TML, RECENT_FROM, TML_URL
 
 AGENT = "data-updater/1.0"        # deliberately generic: do not name the project or its owner here
 
@@ -37,6 +38,8 @@ def download(url: str, dest: Path, *, retries=3, timeout=60, end=float("inf")) -
                 raise OSError("a web page instead of the file")
             if length and not r.headers.get("Content-Encoding") and int(length) != len(body):
                 raise OSError(f"short read: {len(body)} of {length} bytes")
+            if not modified and dest.exists() and dest.read_bytes() == body:        # GitHub names no date, and a new one would look like news
+                return "unchanged"
             dest.parent.mkdir(parents=True, exist_ok=True)
             part = dest.with_name(dest.name + ".part")
             part.write_bytes(body)
@@ -96,9 +99,17 @@ def fetch_live(limit=float("inf")) -> dict:
     return status
 
 
+def fetch_lists(limit=60):
+    """The official ranking lists that came out since the last commit. The results do not wait for them: without an answer, the lists at hand stay."""
+    try:
+        _run({PUBLISHED.name: (PUBLISHED_URL, PUBLISHED)}, limit=limit)
+    except RuntimeError as error:
+        logging.getLogger(__name__).warning("no answer about new ranking lists, going on with those at hand: %s", error)
+
+
 def state() -> str:
     """The downloaded files and the official lists with their sizes and dates, to see whether a build has used them all."""
-    files = {p.relative_to(RAW_TML).as_posix(): p.stat() for p in RAW_TML.rglob("*.csv")} | {p.name: p.stat() for p in [OFFICIAL] if p.exists()}
+    files = {p.relative_to(RAW_TML).as_posix(): p.stat() for p in RAW_TML.rglob("*.csv")} | {p.name: p.stat() for p in (OFFICIAL, PUBLISHED) if p.exists()}
     return "\n".join(f"{name} {s.st_size} {int(s.st_mtime)}" for name, s in sorted(files.items()))
 
 

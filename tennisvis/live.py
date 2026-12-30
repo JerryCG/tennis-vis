@@ -184,6 +184,7 @@ def between_workers():
 def news():
     """Download the newest files. If the last build has used them all, it is confirmed, and there is nothing to do."""
     from .pipeline import fetch
+    fetch.fetch_lists()         # first: without new results, a new server still shows them
     fetch.fetch_live(limit=300)
     last, used = next(iter(builds()), None), LIVE / BUILT_FROM
     if last and used.exists() and used.read_text(encoding="utf-8") == fetch.state():

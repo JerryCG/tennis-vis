@@ -1,8 +1,8 @@
 name: weekly health check
 
-# Fails, and so sends an email to the repository owner, when the site is down, its data has stopped
-# updating, or a source has changed in a way the pipeline does not understand.
-# GitHub pauses scheduled workflows after 60 days without a commit; the Actions page offers to resume them.
+# Fails, and so sends an email to the repository owner, when the site is down, its results or rankings have
+# stopped updating, or a source has changed in a way the pipeline does not understand.
+# GitHub pauses scheduled workflows after 60 days without activity; the Actions page offers to resume them.
 
 on:
   schedule:

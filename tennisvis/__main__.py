@@ -3,7 +3,7 @@
   update   download new results, rebuild the recent seasons, check them   (about half a minute)
   status   what data is being served and how fresh it is
   check    run every data check on the data being served
-  rankings fetch the official lists that came out since the last ones we hold   (GitHub does it every week; uv run --with pypdf)
+  rankings add the official lists that came out since the last commit to data/official   (GitHub does it every week for the site; uv run --with pypdf)
   base     rebuild the committed base from the archive   (rarely needed; downloads 465 MB the first time)
 """
 
@@ -75,11 +75,13 @@ def check_all(args):
 
 def rankings(args):
     from . import live
-    from .config import ARCHIVE_END
+    from .config import ARCHIVE_END, PUBLISHED
     from .pipeline import official
+    before = official.take(PUBLISHED) if PUBLISHED.exists() else 0        # first: they have passed the tests, so nobody asks the tours for them again
     n, failed = official.update(live.open_store(), ARCHIVE_END, again=args.again)
     if args.waiting:        # last: a list that the tours still offer is linked again with the names of today
-        official.take(args.waiting)
+        n += official.take(args.waiting)
+    n += before
     print(*(f"FAILED: {x}" for x in failed), f"{n} lists saved in {official.OFFICIAL.relative_to(official.OFFICIAL.parents[2]).as_posix()}." + (" Now run: update --force --no-download" if n else ""), sep="\n")
     return bool(failed)
 
@@ -101,12 +103,12 @@ def main():
     u.add_argument("--quiet", action="store_true")
     u.add_argument("--force", action="store_true", help="rebuild even if no file changed")
     u.add_argument("--no-download", action="store_true", help="use the files already downloaded")
-    u.add_argument("--lists-only", action="store_true", help="only the committed data: what a new server shows while the source of the results is down")
+    u.add_argument("--lists-only", action="store_true", help="the committed data and the official lists: what a new server shows while the source of the results is down")
     u.set_defaults(run=update)
     sub.add_parser("status").set_defaults(run=status)
     c = sub.add_parser("rankings")
     c.add_argument("--again", action="store_true", help="read all files in data/raw/official once more: after a change of official_links.csv, or with a new saved page of the ATP")
-    c.add_argument("--waiting", metavar="FILE", help="then add the lists of this file that we do not hold: those that wait in a pull request")
+    c.add_argument("--waiting", metavar="FILE", help="then add the lists of this file that we do not hold: those that once failed a test")
     c.set_defaults(run=rankings)
     c = sub.add_parser("check")
     c.add_argument("--fresh-days", type=int, default=None, help="also fail if the newest result is older than this")

@@ -20,7 +20,7 @@ TennisMyLife files, and anything built from them, must not be committed.
 
 `data/official` is not under the licence above. The lists belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. They are here only to draw tennis statistics, not for commercial use, and this project is not connected with the tours or endorsed by them.
 
-Both tours have every list since 15 June 2026. A GitHub job looks for new ones twice a week, because the ATP's document only holds the newest list. The men's lists before 28 December 2026 were read from the ATP's rankings pages in a browser, that of 14 September from a copy of the page in the Internet Archive.
+Both tours have every list since 15 June 2026. A GitHub job looks for new ones three times a week, because the ATP's document only holds the newest list, and publishes them in the branch `rankings`. An update downloads them from there. Now and then they are committed here. The men's lists before 28 December 2026 were read from the ATP's rankings pages in a browser, that of 14 September from a copy of the page in the Internet Archive.
 
 ## Main tables
 
