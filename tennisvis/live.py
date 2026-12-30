@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 
 from . import db
-from .config import BASE, LIVE, ROOT
+from .config import BASE, LIVE, PUBLISHED, ROOT
 
 log = logging.getLogger("tennisvis.live")
 EVERY = int(os.environ.get("TENNISVIS_EVERY", 12 * 3600))       # seconds between updates
@@ -121,9 +121,12 @@ def build(limit, *options):
             if child.poll() is None:
                 child.kill()
                 child.wait()
+        said.seek(0)
+        text = said.read().strip()[-600:]
         if child.returncode:
-            said.seek(0)
-            raise RuntimeError(said.read().strip()[-600:] or f"the update ended with {child.returncode}")
+            raise RuntimeError(text or f"the update ended with {child.returncode}")
+        if text:
+            log.info("update: %s", text)
     return most
 
 
@@ -137,6 +140,12 @@ def checked():
 def age():
     """Seconds since then. If it never was, an update is due."""
     return time.time() - dt.datetime.fromisoformat(when).timestamp() if (when := checked()) else EVERY
+
+
+def confirm(build):
+    """Note that a build is as new as the sources. A new server that got no answer about the ranking lists has only those of the last commit: it looks again in an hour."""
+    when = time.time() - (0 if PUBLISHED.exists() else EVERY - RETRY)
+    os.utime(build / READY, (when, when))
 
 
 def _touch(name):
@@ -188,7 +197,7 @@ def news():
     fetch.fetch_live(limit=300)
     last, used = next(iter(builds()), None), LIVE / BUILT_FROM
     if last and used.exists() and used.read_text(encoding="utf-8") == fetch.state():
-        (last / READY).touch()
+        confirm(last)
         return False
     return True
 

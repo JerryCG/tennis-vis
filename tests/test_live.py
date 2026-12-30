@@ -29,6 +29,7 @@ def made(monkeypatch, tmp_path):
     monkeypatch.setattr(live, "builds", lambda: [folder])
     monkeypatch.setattr(fetch, "fetch_live", lambda **k: {"2026.csv": "unchanged"})
     monkeypatch.setattr(fetch, "fetch_lists", lambda: None)
+    monkeypatch.setattr(live, "PUBLISHED", folder)          # it is there
     monkeypatch.setattr(fetch, "state", lambda: "2026.csv 2 2")
     monkeypatch.delenv("TENNISVIS_OFFLINE", raising=False)
     return folder
@@ -210,6 +211,17 @@ def test_an_update_that_was_stopped_is_made_up_for(made, monkeypatch):
     (live.LIVE / live.BUILT_FROM).write_text("2026.csv 2 2")
     assert cli.update(args) == 0                # really nothing new: only confirmed
     assert live.age() < 60
+
+
+def test_without_an_answer_about_the_lists_a_new_server_looks_again_soon(made, monkeypatch):
+    """It has those of the last commit only, which can be months old."""
+    live.confirm(made)
+    assert live.age() < 60 and not live.due(live.QUIET)
+    monkeypatch.setattr(live, "PUBLISHED", made / "none")
+    live.confirm(made)
+    assert not live.due(live.QUIET)
+    aged(made / live.READY, live.age() + live.RETRY + 5)
+    assert live.due(live.QUIET) and not live.due(10)
 
 
 def test_a_new_server_shows_the_official_lists_when_the_source_is_down(made, monkeypatch):

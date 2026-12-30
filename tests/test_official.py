@@ -1,5 +1,6 @@
 """The official lists that come from the tours: reading them, knowing who is who, and what the site makes of them."""
 
+import argparse
 import datetime as dt
 import gzip
 
@@ -7,7 +8,8 @@ import duckdb
 import pandas as pd
 import pytest
 
-from tennisvis import live, metrics
+from tennisvis import __main__ as cli
+from tennisvis import config, live, metrics
 from tennisvis.charts import career, compare
 from tennisvis.config import OFFICIAL
 from tennisvis.pipeline import official, ranks
@@ -155,7 +157,17 @@ def test_a_tour_that_fails_does_not_cost_the_other_its_list(tmp_path, monkeypatc
     saved, failed = official.update(Store, MONDAY - official.WEEK, say=lambda text: None)
     assert saved == 1 and len(failed) == 1 and failed[0].startswith("WTA") and official.held().num_rows == 1200
     assert (tmp_path / "atp" / f"{MONDAY}.pdf").exists() and not (tmp_path / "atp" / "newest.pdf").exists()
-    assert official.update(Store, MONDAY - official.WEEK, again=True, say=lambda text: None) == (1, [])
+    monkeypatch.setattr(official, "women", lambda day: people if day == MONDAY else None)
+    assert official.update(Store, MONDAY - official.WEEK, again=True, say=lambda text: None) == (2, []) and official.held().num_rows == 2400      # also a women's list that has no file here
+
+
+def test_the_weekly_job_can_tell_a_tour_that_failed_from_a_crash(monkeypatch, tmp_path):
+    """After a 3 it publishes the lists that came. After anything else it stops, or lists that wait would get lost."""
+    monkeypatch.setattr(config, "PUBLISHED", tmp_path / "none")
+    for failed, code in ([], 0), (["WTA: no answer"], 3):
+        monkeypatch.setattr(official, "update", lambda *a, failed=failed, **k: (1, failed))
+        assert cli.rankings(argparse.Namespace(again=False, waiting=None)) == code
+    assert "[ $code = 3 ]" in (config.ROOT / ".github" / "workflows" / "rankings.yml").read_text(encoding="utf-8")
 
 
 def test_lists_that_wait_are_taken_along(tmp_path, monkeypatch):

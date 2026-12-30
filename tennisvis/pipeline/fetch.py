@@ -36,6 +36,8 @@ def download(url: str, dest: Path, *, retries=3, timeout=60, end=float("inf")) -
             body = b"".join(parts)
             if dest.suffix in (".csv", ".json", ".pdf") and body.lstrip()[:1] == b"<":     # kept, it would never be replaced: the source answers 304 to our newer date
                 raise OSError("a web page instead of the file")
+            if dest.suffix == ".parquet" and not body[:4] == body[-4:] == b"PAR1":
+                raise OSError("not a whole Parquet file")
             if length and not r.headers.get("Content-Encoding") and int(length) != len(body):
                 raise OSError(f"short read: {len(body)} of {length} bytes")
             if not modified and dest.exists() and dest.read_bytes() == body:        # GitHub names no date, and a new one would look like news
@@ -102,9 +104,11 @@ def fetch_live(limit=float("inf")) -> dict:
 def fetch_lists(limit=60):
     """The official ranking lists that came out since the last commit. The results do not wait for them: without an answer, the lists at hand stay."""
     try:
-        _run({PUBLISHED.name: (PUBLISHED_URL, PUBLISHED)}, limit=limit)
+        said = _run({PUBLISHED.name: (PUBLISHED_URL, PUBLISHED)}, limit=limit)[PUBLISHED.name]
     except RuntimeError as error:
-        logging.getLogger(__name__).warning("no answer about new ranking lists, going on with those at hand: %s", error)
+        said = error
+    if said not in ("updated", "unchanged"):
+        logging.getLogger(__name__).warning("no new ranking lists, going on with those at hand: %s", said)
 
 
 def state() -> str:

@@ -24,7 +24,7 @@ def server():
             if code == 200 and self.headers.get("If-Modified-Since") == STAMP:
                 code = 304
             self.send_response(code)
-            body = b"a,b\n1,2\n" if code == 200 else b""
+            body = b"" if code != 200 else b"PAR1 lists PAR1" if self.path == "/undated" else b"a,b\n1,2\n"
             if code == 200 and self.path != "/undated":
                 self.send_header("Last-Modified", STAMP)
             if code != 304:
@@ -57,11 +57,11 @@ def test_new_ranking_lists_are_news_and_old_ones_are_not(server, tmp_path, monke
     monkeypatch.setattr(fetch, "PUBLISHED_URL", f"{url}/undated")
     before = fetch.state()
     fetch.fetch_lists()
-    assert fetch.PUBLISHED.read_bytes() == b"a,b\n1,2\n" and fetch.state() != before
+    assert fetch.PUBLISHED.read_bytes() == b"PAR1 lists PAR1" and fetch.state() != before
     os.utime(fetch.PUBLISHED, (1e9, 1e9))
     before = fetch.state()
     fetch.fetch_lists()
-    for bad in (f"{url}/gone.csv", f"{url}/refused.csv", "http://127.0.0.1:9/"):
+    for bad in (f"{url}/gone.csv", f"{url}/refused.csv", f"{url}/another.file", "http://127.0.0.1:9/"):
         monkeypatch.setattr(fetch, "PUBLISHED_URL", bad)
         fetch.fetch_lists()
     assert fetch.state() == before and hits.count("/undated") == 2

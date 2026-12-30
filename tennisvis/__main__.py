@@ -45,6 +45,7 @@ def update(args):
         print("REJECTED, the old data stays:\n- " + "\n- ".join(bad), file=sys.stderr)
         return 1
     (out / live.READY).write_text(json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["built"])
+    live.confirm(out)
     if args.lists_only:         # never compared with the source of the results, so the next update stays due
         os.utime(out / live.READY, (0, 0))
         (LIVE / live.BUILT_FROM).unlink(missing_ok=True)
@@ -83,7 +84,7 @@ def rankings(args):
         n += official.take(args.waiting)
     n += before
     print(*(f"FAILED: {x}" for x in failed), f"{n} lists saved in {official.OFFICIAL.relative_to(official.OFFICIAL.parents[2]).as_posix()}." + (" Now run: update --force --no-download" if n else ""), sep="\n")
-    return bool(failed)
+    return 3 if failed else 0       # the weekly job goes on after a 3, with the lists that came. Any other error stops it
 
 
 def base(args):
@@ -107,7 +108,7 @@ def main():
     u.set_defaults(run=update)
     sub.add_parser("status").set_defaults(run=status)
     c = sub.add_parser("rankings")
-    c.add_argument("--again", action="store_true", help="read all files in data/raw/official once more: after a change of official_links.csv, or with a new saved page of the ATP")
+    c.add_argument("--again", action="store_true", help="link all lists once more, after a change of official_links.csv or with a new saved page of the ATP: the files in data/raw/official, and from the WTA also what is not there")
     c.add_argument("--waiting", metavar="FILE", help="then add the lists of this file that we do not hold: those that once failed a test")
     c.set_defaults(run=rankings)
     c = sub.add_parser("check")

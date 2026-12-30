@@ -4,7 +4,7 @@ name: weekly rankings
 # The site looks there twice a day, so nobody has to do anything. main is protected and stays as it is.
 # Three tries a week, because the ATP's document holds a list only until the next one comes out. What fails on Monday is often repaired by the next try,
 # so only a failure on Wednesday or Friday, or of a run started by hand, sends an email to the owner of the repository.
-# Lists that fail a test are kept beside the others, where the site does not look, and tried again the next time. So no week is lost.
+# Lists that fail a test, or were read without the newest names, are kept beside the others, where the site does not look, and tried again the next time.
 
 on:
   schedule:
@@ -39,7 +39,8 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - name: Get the newest results, which hold the names of new players
-        run: uv run python -m tennisvis update || echo "::warning::No new results. New players may stay unknown."
+        id: results
+        run: uv run python -m tennisvis update || echo "failed=yes" >> "$GITHUB_OUTPUT"
 
       - name: Fetch the lists
         id: fetch
@@ -54,9 +55,12 @@ jobs:
           also=()
           if [ -f "$store/ranks.parquet" ]; then mkdir -p data/raw/official && cp "$store/ranks.parquet" data/raw/official/published.parquet; fi        # what the update got can be some minutes old
           if [ -f "$store/waiting.parquet" ]; then also=(--waiting "$store/waiting.parquet"); fi
-          uv run --with pypdf==7.4.2 python -m tennisvis rankings "${also[@]}" || echo "failed=yes" >> "$GITHUB_OUTPUT"
-          if [ -f "$store/waiting.parquet" ]; then echo "new=yes" >> "$GITHUB_OUTPUT"        # main may have been repaired
-          elif git diff --quiet "$LISTS" || cmp -s "$LISTS" "$store/ranks.parquet"; then echo "Nothing has come out since the last time."
+          code=0
+          uv run --with pypdf==7.4.2 python -m tennisvis rankings "${also[@]}" || code=$?
+          if [ $code = 3 ]; then echo "failed=yes" >> "$GITHUB_OUTPUT"        # a tour did not answer, or its list was refused. The other lists are there
+          elif [ $code != 0 ]; then exit 1; fi        # it did not get to the end, so nothing may be published
+          if [ -f "$store/ranks.parquet" ] && [ ! -f "$store/waiting.parquet" ] && { git diff --quiet "$LISTS" || cmp -s "$LISTS" "$store/ranks.parquet"; }; then
+            echo "Nothing has come out since the last time."
           else echo "new=yes" >> "$GITHUB_OUTPUT"; fi
 
       - name: Test the site with them
@@ -72,14 +76,22 @@ jobs:
         if: steps.fetch.outputs.new
         env:
           GH_TOKEN: ${{ github.token }}
-          TESTS: ${{ steps.test.outcome }}
+          GOOD: ${{ steps.test.outcome == 'success' && !steps.results.outputs.failed }}
         run: |
           store="$RUNNER_TEMP/store"
+          shopt -s nullglob
+          uv run python - "$LISTS" "$store"/*.parquet <<'END'
+          import sys
+          import pyarrow.parquet as pq
+          now, *before = (set(zip(*(pq.read_table(file)[name].to_pylist() for name in ("tour", "date")))) for file in sys.argv[1:])
+          if lost := set().union(*before) - now:
+              sys.exit(f"These lists would get lost, so nothing is published: {sorted(map(str, lost))}")
+          END
           rm -f "$store/waiting.parquet"
-          cp "$LISTS" "$store/$([ "$TESTS" = success ] && echo ranks || echo waiting).parquet"
+          cp "$LISTS" "$store/$([ "$GOOD" = true ] && echo ranks || echo waiting).parquet"
           cat > "$store/README.md" <<'END'
           The official ranking lists since June 2026, for the site. The job "weekly rankings" on `main` replaces this branch, which has only one commit so that it does not grow.
-          `ranks.parquet` has passed every test. `waiting.parquet` is only here after a failed test, and the site does not read it.
+          `ranks.parquet` has passed every test. `waiting.parquet` is only here when something went wrong, and the site does not read it.
           The lists belong to ATP Tour, Inc. and WTA Tour, Inc.: see data/README.md on `main`.
           END
           cd "$store"
@@ -87,14 +99,14 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -- *.parquet README.md
-          git commit -q -m "$([ "$TESTS" = success ] && echo "New official rankings" || echo "New official rankings wait: a test failed")"
+          git commit -q -m "New official rankings$([ "$GOOD" = true ] || echo " wait for the next try")"
           git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$BRANCH"
 
       - name: Say what went wrong
-        if: steps.fetch.outputs.failed || steps.test.outcome == 'failure'
+        if: steps.fetch.outputs.failed || steps.test.outcome == 'failure' || steps.fetch.outputs.new && steps.results.outputs.failed
         env:
           FIRST: ${{ github.event.schedule == '37 15 * * 1' }}
         run: |
-          if [ "$FIRST" = true ]; then echo "::warning::A list could not be fetched, or a test failed. Wednesday is the next try."; exit; fi
-          echo "::error::A list could not be fetched, or a test failed. AGENTS.md says what to do."
+          if [ "$FIRST" = true ]; then echo "::warning::A source did not answer, or a test failed. Wednesday is the next try."; exit; fi
+          echo "::error::A source did not answer, or a test failed. AGENTS.md says what to do."
           exit 1

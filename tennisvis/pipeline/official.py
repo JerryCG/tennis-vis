@@ -200,8 +200,8 @@ def take(file, say=print):
 
 
 def update(store, since, again=False, say=print):
-    """Fetch the lists that came out after those we hold, or with `again` link all files in data/raw/official once more: after a change of official_links.csv,
-    or when somebody has put a saved rankings page of the ATP there (atp/<Monday>.html).
+    """Fetch the lists that came out after those we hold, or with `again` link all lists once more: after a change of official_links.csv, or when somebody
+    has put a saved rankings page of the ATP into data/raw/official (atp/<Monday>.html). The men's come from the files there, the women's also from the WTA.
     store: the data being served, for the names. since: the last lists of the archive.
     A tour that fails does not stop the other, and the lists read before the failure are saved. Returns (number of lists saved, [what failed])."""
     with open(MAPS / "official_links.csv", encoding="utf-8") as f:
@@ -234,7 +234,7 @@ def update(store, since, again=False, say=print):
     def wta():
         day = (since if again else max(days["W"], default=since)) + WEEK
         while day <= dt.date.today():
-            if (not again or (RAW_OFFICIAL / "wta" / f"{day}_00.json").exists()) and (rows := women(day)):
+            if rows := women(day):
                 keep("W", day, rows)
             day += WEEK
 
