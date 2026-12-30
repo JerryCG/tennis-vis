@@ -20,7 +20,6 @@ SLAMS = ("Australian Open", "Roland Garros", "Wimbledon", "US Open")
 SHORT = {"Australian Open": "Australian", "Roland Garros": "R. Garros", "Wimbledon": "Wimbledon", "US Open": "US"}
 MASTERS = ("Indian Wells Masters", "Miami Masters", "Monte Carlo Masters", "Madrid Masters", "Rome Masters", "Canada Masters",
            "Cincinnati Masters", "Shanghai Masters", "Paris Masters", "Hamburg Masters")
-TITLES = ("G", "M", "F", "O", "500", "250", "T")         # levels that count as tour titles
 STATS_FROM = "They start in 1991 for men and 2003 for women."
 NO_STATS = "No match statistics for this selection. " + STATS_FROM
 NO_MATCHES = "No matches in this selection."
@@ -237,7 +236,7 @@ def _counts(cats, series, colors, small, what, half=False, height=430):
 def titles(frames, mode="all", colors=None, small=False):
     """Titles, by level or by tournament."""
     colors = colors or theme.player_colors(list(frames))
-    won = {n: f[["tier", "event"]][title_won(f)] for n, f in frames.items()}
+    won = {n: f[["tier", "event"]][f.title] for n, f in frames.items()}
     if mode == "gs":
         note, cats, series = "Grand Slam titles by tournament.", [SHORT[s] if small else s for s in SLAMS], {n: [int((f[f.tier == "G"].event == s).sum()) for s in SLAMS] for n, f in won.items()}
     elif mode == "1000":
@@ -250,18 +249,13 @@ def titles(frames, mode="all", colors=None, small=False):
             cats = [c.replace(" ", "<br>", 1) for c in cats]
     else:
         levels = [("Slams", ["G"]), ("1000 events", ["M"]), ("Tour Finals", ["F"]), ("Olympics", ["O"]), ("Other tour titles", ["500", "250", "T"])]
-        note, cats, series = "Finals won, by level. The number beside each name is the total.", [c for c, _ in levels], {n: [int(f.tier.isin(t).sum()) for _, t in levels] for n, f in won.items()}
+        note, cats, series = "Titles, by level. The number beside each name is the total.", [c for c, _ in levels], {n: [int(f.tier.isin(t).sum()) for _, t in levels] for n, f in won.items()}
         old = {n: before_1000(f) for n, f in frames.items()}
         cats[1] += f"<br>since {FIRST_1000}" if any(old.values()) else ""
         series = {n: [None if t == ["M"] and old[n] == "all" else v for v, (_, t) in zip(s, levels, strict=True)] for n, s in series.items()}
     total = {n: sum(v or 0 for v in s) for n, s in series.items()}
     fig = _counts(cats, series, colors, small, lambda n, c: f"{'title' if n == 1 else 'titles'}, {c}")
     return _about(fig, note, {n: f"{v:,}" for n, v in total.items()}, [*[c.replace("<br>", " ") for c in cats], "All"], {n: ["–" if v is None else str(v) for v in [*s, total[n]]] for n, s in series.items()})
-
-
-def title_won(f):
-    """Which rows of a career won a title, as counted on every page: a round called F can have several matches, and some events do not count."""
-    return f.won & (f["round"] == "F") & f.counts & f.tier.isin(TITLES)
 
 
 def before_1000(f):

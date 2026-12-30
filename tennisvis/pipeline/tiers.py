@@ -48,7 +48,7 @@ WOMEN_NAME = r"""case
     when raw_name='Guadalajara' and season=2022 then 'Zapopan'
     when raw_name='Guadalajara 2' and season=2022 then 'Guadalajara'
     when raw_name='Cluj Napoca' then 'Cluj-Napoca'
-    when raw_name in ('s Hertogenbosch','''s-Hertogenbosch','Rosmalen') then '''s-Hertogenbosch'
+    when raw_name in ('s Hertogenbosch','''s Hertogenbosch','s-Hertogenbosch','S-Hertogenbosch','''s-Hertogenbosch','Rosmalen') then '''s-Hertogenbosch'
     else raw_name end"""
 
 # 1000 level: Tier I lists for 1990-2008 and the 1000 events since 2009. Those of the 1990s are from

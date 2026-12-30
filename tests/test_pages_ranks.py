@@ -92,7 +92,7 @@ def test_estimated_lists_say_so_once():
         shown = str(ranking("M", str(day)))
         assert shown.count("Estimated") == 1 and ui.how_sure() in shown and "/about#estimated" in shown      # how sure it is, where it is read
     if queries.list_dates("M")[-1] > queries.official_end("M"):
-        assert ui.how_sure(short=True) in str(page("latest").top_ten("M", "men"))
+        assert ui.how_sure() in str(page("latest").top_ten("M", "men"))
 
 
 def test_players_keep_their_colours_in_both_views():

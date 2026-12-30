@@ -61,7 +61,8 @@ def head():
         out += "".join(f"--s{n}:{v[i]};" for n, v in enumerate(SERIES_PAIRS, 1))
         out += "".join(f"--q{n}:{v[i]};" for n, v in enumerate(SEQUENTIAL_PAIRS, 1))
         return out + "".join(f"--slam-{k}:{v[i]};" for k, v in zip(("ao", "rg", "wc", "us"), SLAM_PAIRS.values(), strict=True))
-    return (f"<style>:root{{{block(0)}}}html[data-theme=day]{{{block(1)}}}</style>"
+    return (f"<meta name='theme-color' content='{TOKENS['page'][0]}'>"      # the status bar above the installed app. TV.setSession keeps it right
+            f"<style>:root{{{block(0)}}}html[data-theme=day]{{{block(1)}}}</style>"
             f"<script>window.TV_DAY={json.dumps(dict(pairs()), separators=(',', ':'))}</script>")
 
 

@@ -32,6 +32,7 @@ def layout(**_):
     text = [
         html.P(f"{meta['matches']:,} matches from the first Wimbledon in 1877 to {ui.day(last)}, and the names of {meta['players']:,} men and women.", className="about-lead"),
         section("new", html.P("The newest result or list of each kind:"), ui.table({"w": "", "m": "Men", "f": "Women"}, dates),
+                html.P(" ".join(f"{ui.TOUR_NAMES[t]}: {gap[1][0].lower()}{gap[1][1:]}" for t in "WM" if (gap := ui.missing(t))) + " We know no source for them that we may use.") if any(map(ui.missing, "MW")) else None,
                 html.P("Where the day of a match is not known, the first day of its tournament counts."),
                 html.P("Twice a day the site looks for new results of the two tours and of the men's Challengers. It adds them to the archive and works out the Elo ratings again, and the men's Top 100 of weeks without an official list. "
                        f"New data is shown only if every check passes. Otherwise the site keeps the data it has. What you see now was built on {ui.day(meta['built'])}.")),
@@ -55,7 +56,7 @@ def layout(**_):
         section("sources",
                 html.P(["Matches, players and rankings to June 2026 come from ", out("Jeff Sackmann / Tennis Abstract", "https://github.com/JeffSackmann"), ", licensed ", out("CC BY-NC-SA 4.0", "https://creativecommons.org/licenses/by-nc-sa/4.0/"),
                         ". They were merged, cleaned and extended with ratings. Results after that come from ", out("TennisMyLife", "https://stats.tennismylife.org"), "."]),
-                html.P("Results before 1980 that the archive lacks, and the birthplaces of players, come from earlier versions of this site, which had them from Tennis Abstract and the ATP Tour. A few early Grand Slam finals were added by hand from Wikipedia."),
+                html.P("Results before 1980 that the archive lacks, 42 weeks of men's rankings, nearly all from 1975 to 1979, and the birthplaces of players come from earlier versions of this site, which had them from Tennis Abstract and the ATP Tour. A few early Grand Slam finals were added by hand from Wikipedia."),
                 html.P(["The official rankings after ", ui.day(ARCHIVE_END), " come from the tours: the men's from the ", out("ATP’s ranking document", "https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf"), " and its ", out("rankings pages", "https://www.atptour.com/en/rankings/singles"), ", the women's from the ", out("WTA’s site", "https://www.wtatennis.com/rankings/singles"),
                         ". They belong to ATP Tour, Inc. and WTA Tour, Inc. No open licence covers them. This site is not connected with either tour or endorsed by them."]) if max(queries.official_end(t) for t in "MW") > ARCHIVE_END else None,
                 html.P(["Nothing here is sold and there are no ads. The site only draws tennis numbers for people who love tennis, and its data is for non-commercial use only. The code is free to use under the ", out("MIT licence", "https://github.com/JerryCG/tennis-vis/blob/main/LICENSE"), "."]),

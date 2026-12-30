@@ -91,6 +91,6 @@ def search(q=""):
     events = [{"event": r["name"], "name": r["name"], "tour": r["tour"], "from": r["first"], "to": r["last"]} for r in queries.find_events(q)]
     whole = any((r["name"].lower() + " ").startswith(q.lower() + " ") for r in events)
     if not players and not events:
-        words = q.split()[:6]
-        return next((both for i in range(1, len(words)) if (both := _pair(" ".join(words[:i]), " ".join(words[i:])))), [])
+        words = q.split()[:6]       # only two who have met: "davis cup" is not Scott Davis v F Cupples
+        return next((both for i in range(1, len(words)) if (both := _pair(" ".join(words[:i]), " ".join(words[i:]))) and queries.rivalries(((both[0]["a"], both[0]["b"]),))), [])
     return events + players if whole else players + events

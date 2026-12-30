@@ -27,7 +27,7 @@ def top_ten(tour, name):
     day = estimated or through["ranking"]
     rows = [r for r in queries.ranking(tour, queries.nearest_list(tour, ui.as_date(day)), 10) if r["points"]]
     data = moving.bars(rows, "points", slot=1 if tour == "M" else 3, step=40, numbered=True, tip=lambda r: [["points", f"{r['points']:,}"], ["Elo rating", f"{r['elo']:.0f}" if r["elo"] else "–"]])
-    note = ["Ranking points, ", dcc.Link("estimated", href="/about#estimated"), " from results to ", whole(f"{ui.day(day)}. "), ui.how_sure(short=True)] if estimated else \
+    note = ["Ranking points, ", dcc.Link("estimated", href="/about#estimated"), " from results to ", whole(f"{ui.day(day)}. "), ui.how_sure()] if estimated else \
         ["The newest official list, ", whole(f"{ui.day(day)}. "), dcc.Link("Strongest now, by Elo", href=ui.url("/elo", tour=tour), className="new-keep")]
     title = f"{ui.TOUR_NAMES[tour]}’s Top 10"
     return block(title, dcc.Link("The full Top 100", href=ui.url("/dynamics", tour=tour) + "#top100"), note, ui.live("bars", data=data, height=400, label=f"{title}, ranking points"), name=name)
@@ -40,7 +40,7 @@ def row(r, winner, loser, score, mark, what, rest):
     return html.Li([
         *mark, ui.flag(winner["ioc"]),
         html.Div([ui.player_link(*winner["link"], className="new-name"), html.P([*(["beat ", ui.player_link(*loser), " "] if loser[1] else []), whole(score)])], className="new-who"),
-        html.Div([dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["tour"], name=r["event"], season=r["start"].year)),
+        html.Div([dcc.Link(r["event"], href=ui.url("/tournaments", tour=r["tour"], name=r["event"], season=r["season"])),
                   html.P([f"{kind}, {what}", whole(ui.day(r["start"])[:-5], title="First day of the event")])], className="new-event"),
     ], className="rest" if rest else None)
 

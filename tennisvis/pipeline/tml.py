@@ -53,6 +53,9 @@ def _load(con, tour):
     con.execute("delete from b where kind='qual' and round not in ('Q1','Q2','Q3','Q4')")
     # A finished event moves from the "ongoing" file to the season file.
     con.execute("delete from b where kind='ongoing' and event_id in (select event_id from b where kind<>'ongoing')")
+    if tour == "M":     # a match with the number of another event: Munich 2026 has one with that of Rome
+        con.execute("""delete from b where bid in (select bid from b where raw_level is distinct from 'D'
+            qualify count(*) over(partition by event_id,raw_name) * 4 < count(*) over(partition by event_id))""")
     con.execute("update b set round='RR' where round is null and raw_level='D'")
     con.execute("""delete from b where bid not in (select bid from b
         qualify row_number() over(partition by event_id,round,winner_id,loser_id order by score is null, bid)=1)""")

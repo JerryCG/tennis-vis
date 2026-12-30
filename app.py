@@ -12,9 +12,9 @@ from tennisvis import __version__, answers, feeds, live, menu, ui
 from tennisvis.charts import theme
 from tennisvis.config import ATTRIBUTION
 
-app = Dash(__name__, use_pages=True, title="果子狸のTennisVis", update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
+NAME, ABOUT = "果子狸のTennisVis", "Tennis careers, rankings, records and ratings of the men's and women's tours since 1877, in interactive charts."
+app = Dash(__name__, use_pages=True, title=NAME, update_title=None, compress=True, suppress_callback_exceptions=True, meta_tags=[
     {"name": "viewport", "content": "width=device-width, initial-scale=1"},
-    {"name": "description", "content": "Tennis careers, rankings, records and ratings of the men's and women's tours since 1877, in interactive charts."},
 ])
 server = app.server
 
@@ -27,7 +27,9 @@ def once(layout):
     return with_single_values
 
 
+LINES = {href: about for _, href, about, _ in [*(page for _, pages in menu.GROUPS for page in pages), menu.ABOUT]}
 for page in dash.page_registry.values():
+    page["description"] = f"{LINES[page['path']]}. {ABOUT}" if page["path"] in LINES else ABOUT       # for search engines, and under a shared link beside assets/app.png
     if callable(page["layout"]):
         page["layout"] = once(page["layout"])
 server.config["MAX_CONTENT_LENGTH"] = 1 << 20           # the largest request of a page is a few KB. Else one large body fills the memory
@@ -41,6 +43,9 @@ app.index_string = """<!DOCTYPE html>
         {%metas%}
         <title>{%title%}</title>
         {%favicon%}
+        <link rel="icon" type="image/svg+xml" href="/assets/logo-tab.svg">
+        <link rel="apple-touch-icon" href="/assets/icons/apple.png">
+        <link rel="manifest" href="/manifest.webmanifest">
         <script>(function(){var s;try{s=JSON.parse(localStorage.getItem('tv-session'))}catch(e){}
         document.documentElement.dataset.theme=s||(matchMedia('(prefers-color-scheme: light)').matches?'day':'night')})()</script>
         """ + theme.head() + """
@@ -96,7 +101,7 @@ def layout():
     return html.Div([
         html.A("Skip to the content", href="#content", className="skip-link"),
         html.Header(id="menu", children=[
-            dcc.Link([html.Span(html.Img(src=app.get_asset_url("logo.png"), alt=""), className="brand-mark"),
+            dcc.Link([html.Span(html.Img(src=app.get_asset_url("logo.svg"), alt=""), className="brand-mark"),
                       html.Span([html.Span("果子狸の", className="brand-own"), html.B("TennisVis"), html.Small(" A Tennis Data Hub")], className="brand-name")], href="/", id="brand", className="brand", title="Home"),
             html.Nav([*[group(*g) for g in menu.GROUPS], page_link(menu.ABOUT, className="group-about")], className="links", id="menu-pages", **{"aria-label": "Main"}),
             html.Button([icon("find"), html.Span("Find a player"), html.Kbd("/")], className="find", title="Find a player or page (/)", **{"aria-label": "Find a player or page"}),
@@ -140,6 +145,15 @@ def visited():
 
 
 answers.register(server)        # after visited(), which must see every request
+
+
+@server.get("/manifest.webmanifest")
+def manifest():
+    """What a phone or computer needs to install the site as an app. "standalone" opens it without the bar with title and address."""
+    icons = [{"src": f"/assets/icons/{kind}-{size}.png", "sizes": f"{size}x{size}", "type": "image/png", "purpose": kind} for kind in ("any", "maskable") for size in (192, 512)]
+    night = theme.TOKENS["page"][0]
+    return jsonify(id="/", name=NAME, short_name="TennisVis", description=ABOUT, lang="en", start_url="/", scope="/", display="standalone",
+                   background_color=night, theme_color=night, icons=icons), {"Content-Type": "application/manifest+json"}
 
 
 @server.get("/healthz")

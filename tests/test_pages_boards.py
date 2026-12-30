@@ -44,7 +44,7 @@ def test_leaderboard_opens_on_grand_slams_of_all_years():
     assert (chosen["lb-kind"], chosen["lb-tour"], chosen["lb-years"], chosen["lb-span"]) == ("slams", "M", ALL, f"1877-{NOW}")
     first = board("slams")
     assert first["title"] == "Most Grand Slam titles" and first["about"] == "Men, all years since 1877"
-    assert (first["rows"][0]["name"], first["rows"][0]["value"]) == ("Novak Djokovic", 24)
+    assert first["rows"][0]["name"] == "Novak Djokovic" and first["rows"][0]["value"] >= 24       # still playing
     top = [r["id"] for r in first["rows"][:5]]
     assert links(first["next"])["Compare the first five"] == "/stats?players=" + ",".join(top)
 

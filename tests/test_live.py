@@ -1,6 +1,7 @@
 """When and how the server updates itself. The whole of it runs on GitHub with tests/server.sh, in 512 MB."""
 
 import argparse
+import json
 import os
 import runpy
 import sys
@@ -11,7 +12,7 @@ import pytest
 
 from tennisvis import __main__ as cli
 from tennisvis import config, live
-from tennisvis.pipeline import build, fetch
+from tennisvis.pipeline import build, check, fetch
 
 HOUR = 3600
 SLEEPS = [sys.executable, "-c", "import time; time.sleep(60)"]
@@ -188,13 +189,13 @@ def test_an_update_that_was_stopped_is_made_up_for(made, monkeypatch):
     class Built(Exception):
         pass
 
-    def build_live():
+    def build_live(results):
         raise Built
 
     aged(made / live.READY, 10 * HOUR)
     monkeypatch.setattr(cli, "visitors_first", lambda: None)
     monkeypatch.setattr(build, "build_live", build_live)
-    args = argparse.Namespace(quiet=True, no_download=False, force=False)
+    args = argparse.Namespace(quiet=True, no_download=False, force=False, lists_only=False)
 
     for used in ("2026.csv 1 1", None):         # stopped, or never finished
         if used:
@@ -208,6 +209,35 @@ def test_an_update_that_was_stopped_is_made_up_for(made, monkeypatch):
     (live.LIVE / live.BUILT_FROM).write_text("2026.csv 2 2")
     assert cli.update(args) == 0                # really nothing new: only confirmed
     assert live.age() < 60
+
+
+def test_a_new_server_shows_the_official_lists_when_the_source_is_down(made, monkeypatch):
+    """A new server has no build. Without results it takes what is committed, and the next try stays due."""
+    asked, made_now = [], []
+
+    def broken(limit, *options):
+        asked.append(options)
+        if "--lists-only" not in options:
+            raise RuntimeError("no answer")
+        made_now.append(made)
+    monkeypatch.setattr(live, "builds", lambda: made_now)
+    monkeypatch.setattr(live, "build", broken)
+    live.prepare()
+    assert asked == [(), ("--lists-only",)] and live.age() > 365 * 24 * HOUR
+    aged(live.LIVE / live.TRIED, live.RETRY + 5)
+    assert live.due(live.QUIET)
+    live.prepare()                              # there is a build now: it stays
+    assert asked[2:] == [()] and made.exists()
+
+
+def test_the_official_lists_do_not_need_the_results(monkeypatch, tmp_path):
+    monkeypatch.setattr(build, "LIVE", tmp_path)
+    out, meta = build.build_live(results=False)
+    store = live.open_store(out)
+    for newest in store.rows(f"select tour, max(date) d from read_parquet('{config.OFFICIAL.as_posix()}') group by 1"):
+        assert store.rows("select max(date) d from top where tour=?", [newest["tour"]])[0]["d"] == newest["d"] == meta["through"][newest["tour"]]["ranking"]
+    assert check.problems(store) == [] and meta["matches"] == json.loads((config.BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"]
+    store.con.close()
 
 
 def test_memory_leaves_program_files_out(monkeypatch):

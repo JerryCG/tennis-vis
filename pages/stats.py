@@ -289,7 +289,7 @@ def scoreboard(who, frames, slots):
             continue
         f = frames[n]
         played = f[f.status != "W/O"]
-        won = f[compare.title_won(f)]
+        won = f[f.title]
         lines.append((i, n, [round(100 * played.won.mean(), 1) if len(played) else None, len(won), int((won.tier == "G").sum()), None if old[n] == "all" else int((won.tier == "M").sum()),
                              int((played.won & (played.opp_rank <= 10)).sum())], ui.record(played.won.sum(), (~played.won).sum())))
     top = [best([v[k] for _, _, v, _ in lines]) for k in range(len(BOARD))]

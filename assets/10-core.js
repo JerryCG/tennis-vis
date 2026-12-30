@@ -67,17 +67,19 @@
     stay(() => at.scrollIntoView({ behavior: 'instant' })); return at;
   };
   /* The Back button leads to the place where the visitor was. The browser tries that while the page before is still there, which is often too short. */
-  const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map();
-  let followed = false, back = null, shown = '', held = '';      // the path of the page that is open, and the last control that had the focus
+  const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map(), opened = new Map();      // opened: the lists under "Show all" that the visitor opened there
+  const near = b => b.closest('[id]').id, unfold = list => list.forEach(([id, i]) => { const b = [...document.querySelectorAll('#content .show-all')].filter(x => near(x) === id)[i]; if (b && b.getAttribute('aria-expanded') === 'false') turn(b); });
+  let followed = false, back = null, lists = [], shown = '', held = '';      // the path of the page that is open, and the last control that had the focus
   addEventListener('focusin', e => { const c = e.target; held = c.type === 'radio' && c.name ? `input[name="${CSS.escape(c.name)}"]:checked` : c.id ? '#' + CSS.escape(c.id) : c.classList[0] ? `#content .${CSS.escape(c.classList[0])}` : ''; });
   addEventListener('scroll', () => { const at = entry(); if (at) places.set(at, scrollY); }, { passive: true });
-  addEventListener('popstate', () => { leave(); followed = false; back = places.get(entry()) || null; });
-  addEventListener('_dashprivate_pushstate', () => { leave(); followed = true; back = null; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
+  addEventListener('popstate', () => { leave(); followed = false; back = places.get(entry()) || null; lists = opened.get(entry()) || []; });
+  addEventListener('_dashprivate_pushstate', () => { leave(); followed = true; back = null; lists = []; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
   /* A new page is there (called by app.py). The link that led to it is gone with the old page, or is another one now, because pages share their first elements.
      So the focus goes to the title, or to the part that the address names. A page that puts it into a field of its own keeps it there,
      and a choice that only changes the same page keeps the focus on its control. */
   TV.opened = () => requestAnimationFrame(() => {
-    nameChoices(); const y = back, link = followed, part = y ? stay(() => scrollTo({ top: y, behavior: 'instant' })) : TV.arrive(); followed = false; back = null;
+    nameChoices(); const y = back, open = lists, link = followed, part = y ? stay(() => { unfold(open); scrollTo({ top: y, behavior: 'instant' }); }) : TV.arrive(); followed = false; back = null; lists = [];
+    const named = document.querySelector('#content [data-title]'); if (named) setTimeout(() => { if (named.isConnected) document.title = named.dataset.title + ' | 果子狸のTennisVis'; }, 60);      // a moment after Dash has written the name of the page
     const on = document.activeElement, same = shown === location.pathname && !part && held && document.querySelector(held), to = part || same || document.querySelector('#content h1'); shown = location.pathname;
     if (link && to && to !== on && (on === document.body || on.matches('#menu .find, #content :not(input, textarea)'))) { if (to.tabIndex < 0) to.tabIndex = -1; to.focus({ preventScroll: true }); }
   });
@@ -86,10 +88,14 @@
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.show-all, .fold-button'); if (!b) return;
     if (b.matches('.fold-button')) { const f = b.parentNode, to = f.dataset.open !== 'true'; f.dataset.open = String(to); b.setAttribute('aria-expanded', String(to)); return; }
-    const box = b.previousElementSibling, all = !box.classList.toggle('cut'); b.dataset.more = b.dataset.more || b.textContent;
-    b.textContent = all ? 'Show fewer' : b.dataset.more; b.setAttribute('aria-expanded', String(all));
-    if (!all && box.getBoundingClientRect().top < 0) box.scrollIntoView();
+    turn(b); const box = b.previousElementSibling, same = [...document.querySelectorAll('#content .show-all')];
+    if (box.classList.contains('cut') && box.getBoundingClientRect().top < 0) box.scrollIntoView();
+    if (entry()) opened.set(entry(), same.filter(x => x.getAttribute('aria-expanded') === 'true').map(x => [near(x), same.filter(y => near(y) === near(x)).indexOf(x)]));
   });
+  function turn(b) {
+    const all = !b.previousElementSibling.classList.toggle('cut'); b.dataset.more = b.dataset.more || b.textContent;
+    b.textContent = all ? 'Show fewer' : b.dataset.more; b.setAttribute('aria-expanded', String(all));
+  }
 
   /* ---- phones ---- one listener for the whole site: a page with data-small="<id of a dcc.Store>" hears when the screen becomes small or wide */
   const small = matchMedia('(max-width: 760px)');
@@ -113,12 +119,15 @@
     return day ? `rgba(${parseInt(day.slice(1, 3), 16)},${parseInt(day.slice(3, 5), 16)},${parseInt(day.slice(5, 7), 16)},${m[4]})` : c;
   };
 
-  const mark = () => document.querySelectorAll('.session').forEach(b => {
-    const day = TV.session() === 'day';
-    b.setAttribute('aria-pressed', String(day));
-    b.title = day ? 'Day session. Switch to night' : 'Night session. Switch to day';
-    b.setAttribute('aria-label', b.title);
-  });
+  const mark = () => {
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(root).getPropertyValue('--page');     // the status bar above the installed app
+    document.querySelectorAll('.session').forEach(b => {
+      const day = TV.session() === 'day';
+      b.setAttribute('aria-pressed', String(day));
+      b.title = day ? 'Day session. Switch to night' : 'Night session. Switch to day';
+      b.setAttribute('aria-label', b.title);
+    });
+  };
   const apply = to => { root.dataset.theme = to; mark(); listeners.forEach(fn => fn(to)); };
   TV.setSession = (to, from) => {
     if (to === TV.session()) return;
@@ -259,8 +268,7 @@
   const kinds = {}, alive = new Map(), answers = new Map();
   /* A request can be lost while the server is being replaced: at every release, and now and then in between.
      All requests of this site only read, so a lost one is asked again, for about eight seconds. */
-  const ask = window.fetch;
-  window.fetch = async (...given) => {
+  const ask = window.fetch, again = async (...given) => {
     for (let wait = 500; ; wait *= 2) {
       try {
         const answer = await ask(...given);
@@ -269,6 +277,28 @@
         if (wait > 4000 || e.name === 'AbortError') throw e;
       }
       await new Promise(done => setTimeout(done, wait));
+    }
+  };
+  /* A page or a board that takes longer than a moment shows a moving line under the bar, and one that never came says so. Moving charts and the finder say it themselves. */
+  const waits = new Set();
+  const lost = yes => {
+    const said = document.querySelector('.tv-lost');
+    if (!yes) return said && said.remove();
+    if (said) return;
+    const box = TV.el('div', 'tv-lost'), retry = TV.el('button', 'plain', 'Try again'); box.setAttribute('role', 'alert'); retry.onclick = () => location.reload();
+    box.append(TV.el('p', '', 'No answer. Is there a connection?'), retry); document.body.append(box);
+  };
+  window.fetch = async (...given) => {
+    if (!String(given[0].url || given[0]).includes('/_dash-update-component')) return again(...given);
+    const mine = {}, late = setTimeout(() => { waits.add(mine); root.dataset.waits = ''; }, 600);
+    try {
+      const answer = await again(...given);
+      lost(answer.status >= 500); return answer;
+    } catch (e) {
+      if (e.name !== 'AbortError') lost(true);
+      throw e;
+    } finally {
+      clearTimeout(late); waits.delete(mine); if (!waits.size) delete root.dataset.waits;
     }
   };
 

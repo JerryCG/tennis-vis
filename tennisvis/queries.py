@@ -1,6 +1,8 @@
 """Every question the pages ask of the data. Pages never write SQL themselves."""
 
 import datetime as dt
+import re
+import unicodedata
 from functools import lru_cache, partial, wraps
 from threading import Lock
 
@@ -9,6 +11,7 @@ import pandas as pd
 from . import db, live
 
 TOUR = ("G", "F", "M", "O", "500", "250", "T", "D")     # tour-level matches, as counted in official records
+TITLES = TOUR[:-1]                                      # of these a title counts: all but the events of national teams
 PRO = (*TOUR, "Q", "C", "I")                            # all professional levels: also qualifying, Challengers and ITF, but no exhibitions and no juniors
 BIG = ("G", "F", "M", "O")                              # the titles TennisVis has always counted
 OPEN_ERA = dt.date(1968, 4, 22)
@@ -73,18 +76,30 @@ def _named(rows, **columns):
 # ---- players ----
 
 _TYPED = str.maketrans({"-": " ", "'": "", "’": "", "‘": "", "`": "", "´": ""})
+_NAME = "' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n"
+
+
+def _ways(words):
+    """The two ways to look for typed words: the SQL for one of them, and the words to be found anywhere, at the beginning of a name and as a whole name.
+    The second way is asked only if nobody is found. It lets a typed word run over several names: "xinyu wang" is Xin Yu Wang here."""
+    yield "contains(n, strip_accents(lower(?)))", words, [f" {w}" for w in words], [f" {w} " for w in words]
+    plain = ["".join(c for c in unicodedata.normalize("NFKD", w.lower()) if not unicodedata.combining(c)) for w in words]
+    joined = [" " + " ?".join(map(re.escape, w)) for w in plain]
+    yield "regexp_matches(n, ?)", joined, joined, [f"{w} " for w in joined]
 
 
 @cached
 def search(text="", tour=None, limit=40):
     """Players whose name contains every typed word. Accents do not matter. First those with a name that begins with each word, the best known on top,
     where a whole name counts ten times: "wu" finds Yibing Wu before Bart Wuyts, and "will" still finds Serena Williams before a Will nobody knows."""
-    words = text.translate(_TYPED).split() or [""]
-    has = ["contains(n, strip_accents(lower(?)))" for _ in words]
-    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season from (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players)
-        where {" and ".join([*has, "(?::text is null or tour=?)"])}
-        order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name, player_id limit ?""",
-                   *words, tour, tour, *[f" {w}" for w in words], *[f" {w} " for w in words], limit)
+    words, found = text.translate(_TYPED).split() or [""], []
+    for one, inside, begins, whole in _ways(words):
+        has = [one] * len(words)
+        found = found or db.rows(f"""select player_id, tour, name, ioc, first_season, last_season from (select *, {_NAME} from players)
+            where {" and ".join([*has, "(?::text is null or tour=?)"])}
+            order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name, player_id limit ?""",
+                                 *inside, tour, tour, *begins, *whole, limit)
+    return found
 
 
 OTHER_NAMES = {"french open": "roland garros", "montreal": "canad", "toronto": "canad", "tour finals": "finals", "masters cup": "atp finals"}
@@ -104,17 +119,20 @@ def find_events(text, limit=4):
 
 @cached(keep=8)       # up to 150 KB each, and every typed text is one
 def people(tour, country=None, active=True, order="rank", text="", limit=25):
-    """The list of all players, or of those with a match in the year before the newest result. Typed words work as in search().
+    """The list of all players, or of those with a match in the year before the newest result or a place on the newest ranking list. Typed words work as in search().
     order: rank, elo, titles or slams. Those who play now are ordered by today's ranking and Elo, everyone by their best. In each row `found` counts all who fit."""
     words, rank, elo = text.translate(_TYPED).split(), *(("rank_now", "elo") if active else ("best_rank", "elo_peak"))
     by = {"rank": f"{rank} nulls last", "elo": f"{elo} desc nulls last", "titles": "titles desc, slams desc", "slams": "slams desc, titles desc"}[order]
-    has = ["contains(n, strip_accents(lower(?)))"] * len(words)
-    return db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')),
-          named as (select *, ' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=?))
-        select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
-        from named left join newest using(player_id) where {" and ".join(["true", *has])}
-        order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name, player_id limit ?""",
-                   tour, country, country, active, year_before(tour), *words, *[f" {w}" for w in words], limit)
+    found = []
+    for one, inside, begins, _ in _ways(words):
+        has = [one] * len(words)
+        found = found or db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')),
+              named as (select *, {_NAME} from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=? or rank_now is not null))
+            select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
+            from named left join newest using(player_id) where {" and ".join(["true", *has])}
+            order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name, player_id limit ?""",
+                                 tour, country, country, active, year_before(tour), *inside, *begins, limit)
+    return found
 
 
 def year_before(tour):
@@ -166,7 +184,9 @@ _SCORED = f"""(a.status<>'W/O' and a.tier in {PRO} and (a.tier in {TOUR} or a.pl
 
 @cached(keep=12)       # up to 1 MB each
 def career(pid):
-    """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent, as in _SCORED."""
+    """Every match of one player with opponent and event, oldest first. `scored`: it counts in the score against this opponent, as in _SCORED.
+    `title`: it won a title, as counted on every page. A round called F can have several matches, and some events do not count. Without a final
+    (the Tour Finals of 1971) it is the champion's last match there."""
     data = db.current()
     f = data.frame("select * from apps where player_id=? order by start, round_no, match_num, event_id, opp_id", [pid])
     # Three small questions: as one with joins it takes 60 MB, and two visitors can ask at the same time.
@@ -176,6 +196,8 @@ def career(pid):
                  [f.opp_id.unique().tolist()]).set_index("player_id").reindex(f.opp_id).reset_index(drop=True)
     final = ((e.champion_id == pid) | (e.finalist_id == pid)) & ((e.champion_id == f.opp_id) | (e.finalist_id == f.opp_id))
     e["counts"] = e.counts & ((f["round"] != "F") | final)
+    last = (e.champion_id == pid) & e.finalist_id.isna() & ~f.event_id.duplicated(keep="last")
+    f["title"] = e.counts & f.tier.isin(TITLES) & (f.won & (f["round"] == "F") | last)
     f = pd.concat([f, e.drop(columns=["champion_id", "finalist_id"]), o], axis=1)
     played = f.status != "W/O"
     tour = played & f.tier.isin(TOUR)
@@ -324,9 +346,9 @@ def rivalries(pairs):
 
 @cached
 def tournaments(tour):
-    """Tournaments with at least five editions, the biggest first."""
+    """Tournaments with at least five editions, and those of the last two seasons. The biggest first."""
     return db.rows("""select name, count(*) n, min(season) first, max(season) last from events
-        where tour=? and counts and champion_id is not null group by name having count(*)>=5
+        where tour=? and counts and champion_id is not null group by name having count(*)>=5 or max(season)>=(select max(season)-1 from events)
         order by case arg_max(tier,start) when 'G' then 1 when 'F' then 2 when 'M' then 3 when 'O' then 4 when '500' then 5 when '250' then 6 else 7 end, n desc, last desc, name""", tour)
 
 
@@ -351,7 +373,7 @@ def events_near(tour, day, surface, limit=4):
 
 @cached
 def latest_champions(limit=8):
-    return _named(db.rows("""select tour, name, label, start, final_score, champion_id, finalist_id from events
+    return _named(db.rows("""select tour, name, label, season, start, final_score, champion_id, finalist_id from events
         where counts and season>=2025 and champion_id is not null
         order by start desc, case tier when 'G' then 1 when 'F' then 2 when 'M' then 3 else 4 end, name, tour limit ?""", limit),
                   champion="champion_id.name", ioc="champion_id.ioc", finalist="finalist_id.name")
@@ -363,7 +385,7 @@ def biggest_upsets(limit=8, days=120):
     return _named(db.rows(f"""with a as materialized (select player_id, opp_id, elo, opp_elo, score, round, start, event_id, best_of from apps
             where won and season>=2025 and status='' and tier in ('G','F','M','O','500','250') and elo is not null and opp_elo is not null
               and start >= (select max(start) from events where tier in {TOUR}) - ?::int order by opp_elo-elo desc limit ?)
-        select a.*, e.name event, e.label, left(a.player_id,1) tour from a join events e using(event_id) order by a.opp_elo-a.elo desc""", days, limit),
+        select a.*, e.name event, e.label, e.season, left(a.player_id,1) tour from a join events e using(event_id) order by a.opp_elo-a.elo desc""", days, limit),
                   name="player_id.name", opp_name="opp_id.name")
 
 

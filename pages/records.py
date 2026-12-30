@@ -238,7 +238,7 @@ def summary(f, chosen):
     if queries.player(opponent):
         span += [" ", dcc.Link("Their Head to Head", href=ui.url("/h2h", a=pid, b=opponent))]
     walk, share = len(f) - len(real), 100 * won / (won + lost)
-    small = [("Titles", len(set(f.event_id[f.won & (f["round"] == "F")]) & {t["event_id"] for t in queries.titles_of(pid)})), ("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
+    small = [("Titles", int(f.title.sum())), ("Tie-breaks", ui.record(real.breakers.sum(), real.opp_breakers.sum())),
              ("Average time", f"{int(real.minutes.mean()) // 60}h {int(real.minutes.mean()) % 60:02d}m" if real.minutes.notna().any() else "–")]
     record = [html.Div([html.Span(ui.record(won, lost), className="rec-big"), html.Span(f"{ui.pct(share)} won")], className="rec-top"),
               html.Div(html.I(style={"width": f"{share:.2f}%"}), className="rec-share", role="img", **{"aria-label": f"{won} won, {lost} lost"})]
@@ -300,7 +300,8 @@ def download(clicks, *chosen):
         raise dash.exceptions.PreventUpdate
     f = metrics.with_rates(queries.records(*chosen))
     name = queries.player(chosen[0])["name"]
-    keep = ["played", "start", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES]
+    keep = ["played", "start", "event", "label", "surface", "round", "won", "opp_name", "rank", "opp_rank", "score", "minutes", *metrics.STAT_COLUMNS, *metrics.RATES, "source"]
+    f["source"] = "https://tennis-vis.onrender.com/about#sources"       # whose numbers these are, and what they may be used for
     return dcc.send_data_frame(f[keep].rename(columns={"played": "date", "start": "tournament_start", "opp_name": "opponent"}).to_csv, f"tennisvis {name}.csv", index=False, float_format="%.4g", date_format="%Y-%m-%d")
 
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="court-mark-ball" gradientUnits="userSpaceOnUse" x1="92" y1="92" x2="420" y2="420"><stop stop-color="#dfe748"/><stop offset="1" stop-color="#9db626"/></linearGradient>
+    <linearGradient id="court-mark-gold" gradientUnits="userSpaceOnUse" x1="230" y1="260" x2="470" y2="430"><stop stop-color="#eabd62"/><stop offset="1" stop-color="#c08425"/></linearGradient>
+  </defs>
+  <path fill="url(#court-mark-ball)" d="M24 260.7A232 232 0 0 1 316.7 32.1A332.5 332.5 0 0 1 24 260.7ZM25.7 283.6A355.5 355.5 0 0 0 338.5 39.2A232 232 0 0 1 472.8 173.5A585.7 585.7 0 0 0 137.1 455.2A232 232 0 0 1 25.7 283.6Z"/>
+  <path fill="url(#court-mark-gold)" d="M208 483V387.4H265V487.8A232 232 0 0 1 208 483ZM282 486.5V308.3H339V472.6A232 232 0 0 1 282 486.5ZM356 465.3V253.1H413V426.8A232 232 0 0 1 356 465.3ZM430 409.5V214.2H484.2A232 232 0 0 1 430 409.5Z"/>
+</svg>

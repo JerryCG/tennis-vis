@@ -2,7 +2,7 @@ import re
 from collections import Counter
 
 import dash
-from dash import Input, Output, State, callback, clientside_callback, dcc, html
+from dash import Input, Output, State, callback, dcc, html
 
 from tennisvis import queries, ui
 from tennisvis.charts import moving
@@ -268,7 +268,7 @@ def page(tour, name, season):
                  className="tn-two" if repeated else None, id="champions"),
         ui.onward(*([dcc.Link("Compare the finalists", href=f"/stats?players={now['champion_id']},{now['finalist_id']}")] if now["champion_id"] and now["finalist_id"] else []),
                   dcc.Link(board_text, href=ui.url("/leaderboard", tour=tour, board=board_name)), dcc.Link("The newest champions", href="/latest")),
-    ], className="stack")
+    ], className="stack", **{"data-title": f"{name} {label}"})
 
 
 def elsewhere(tour, name, keyed, at, theirs, near):
@@ -286,7 +286,7 @@ def elsewhere(tour, name, keyed, at, theirs, near):
         chooser(tour, name, keyed, None, key),
         ui.card(html.H2(f"{ui.TOUR_NAMES[tour]}’s tournaments at that time"), html.Div(offers, className="tn-near")) if near else None,
         ui.onward(dcc.Link(f"The {OF[other]} {title} {label}", href=link(other, title, key))),
-    ], className="stack")
+    ], className="stack", **{"data-title": f"{title} {label}"})
 
 
 def chooser(tour, name, keyed, at, key):
@@ -380,7 +380,3 @@ def go(tour, other, season, at):
         return link(tour, other, key[:4] if any(str(r["season"]) == key[:4] for r in queries.editions(tour, other)) else None) if other else dash.no_update
     return link(tour, counterpart(name, tour, key[:4]) or name, key[:4])
 
-
-# The name of the tab and of the bookmark, a moment after Dash has written its own.
-clientside_callback("at => { setTimeout(() => { const h = document.querySelector('h1'); if (h && location.pathname === '/tournaments') document.title = h.textContent + ' | 果子狸のTennisVis'; }, 60); return dash_clientside.no_update; }",
-                    Output("tn-at", "modified_timestamp"), Input("tn-at", "data"))

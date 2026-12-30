@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import struct
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -66,6 +67,25 @@ def test_links_lead_to_pages(name, args):
     for href in {h for h in found if h.startswith("/")}:
         path = re.split("[?#]", href)[0]
         assert path in ADDRESSES or re.fullmatch(r"/player/[MW]N?\d+", path) or (Path(site.app.config.assets_folder).parent / path[1:]).is_file(), href
+
+
+def test_the_site_can_be_installed_as_an_app():
+    client = site.server.test_client()
+    answer = client.get("/manifest.webmanifest")
+    told = answer.get_json()
+    assert answer.mimetype == "application/manifest+json" and told["display"] == "standalone" and told["start_url"] == told["scope"] == "/"
+    for icon in told["icons"]:
+        picture = client.get(icon["src"]).data
+        assert picture[:4] == b"\x89PNG" and icon["sizes"] == "{}x{}".format(*struct.unpack(">2I", picture[16:24])), icon["src"]
+
+
+@pytest.mark.parametrize("path,line", [("/", "Tennis careers"), ("/elo", "A rating after every match. Tennis careers"), ("/player/" + MEN[0], "Tennis careers")])
+def test_a_shared_link_has_a_picture_and_a_description(path, line):
+    client = site.server.test_client()
+    head = client.get(path).get_data(as_text=True).split("</head>")[0]
+    assert re.findall('name="description" content="([^"]*)', head) == re.findall('og:description" content="([^"]*)', head) and f'og:description" content="{line}' in head
+    for file in ["/assets/app.png", *re.findall('<link rel="(?:icon|apple-touch-icon|manifest)"[^>]* href="([^"?]*)', head)]:
+        assert file in head and client.get(file).status_code == 200, file
 
 
 def test_the_foot_of_the_page_dates_both_tours():
@@ -274,6 +294,37 @@ def test_search_ignores_accents_and_order():
     assert any("Joao Fonseca" in str(r) for r in queries.search("fonseca joao"))
 
 
+def test_search_joins_names_and_invents_no_pairs():
+    found = lambda q: [x["name"] for x in json.loads(feeds._feeds["search"](q=q))]      # noqa: E731
+    assert found("xinyu wang") == ["Xin Yu Wang"] == [r["name"] for r in queries.people("W", text="xinyu wang", active=False)]
+    assert queries.people("W", text="nadal", active=False) == []       # not Selina Dal...
+    assert found("davis cup") == found("laver cup") == found("nobody has this name") == []
+    assert found("graf seles") == ["Steffi Graf v Monica Seles"] and found("li na sharapova") == ["Na Li v Maria Sharapova"]
+    assert found("sampras v alcaraz") == ["Pete Sampras v Carlos Alcaraz"]        # who never met needs the v
+
+
+def test_new_tournaments_are_found():
+    """Every tour event of this season has its place in the finder and in the list of tournaments, also after few editions."""
+    for tour in "MW":
+        played = {r["name"] for r in db.rows("select distinct name from events where tour=? and counts and champion_id is not null and season=(select max(season) from events)", tour)}
+        assert played <= {r["name"] for r in queries.tournaments(tour)}
+
+
+def test_a_player_below_the_tour_says_what_is_missing():
+    for tour in "MW":
+        text = " ".join(texts(page("about").layout()))
+        assert not ui.missing(tour) or ui.missing(tour)[1][1:] in text
+    said = " ".join(texts(page("player").layout(pid="W260664")))
+    assert ("we have no results of WTA 125" in said) == bool(ui.missing("W"))
+    assert "we have no results" not in " ".join(texts(page("player").layout(pid="W216347")))      # Swiatek plays on the tour
+
+
+def test_every_match_of_a_big_draw_has_its_place():
+    """A match with the number of another tournament makes a draw too large, as in Rome 2026."""
+    big = db.rows("select e.tour, e.name, e.season, e.draw_size, count(*) n from events e join apps a using(event_id) where a.won and e.tier in ('G','M') and e.season>=2025 and a.round not in ('BR','RR') group by all")
+    assert big and [r for r in big if r["draw_size"] and r["n"] >= r["draw_size"]] == []
+
+
 def test_many_visitors_at_once():
     """More queries together than DuckDB's memory allows used to fail with OutOfMemoryException."""
     ids = [r["player_id"] for r in db.rows("select player_id from players order by weight desc limit 36")]
@@ -335,12 +386,13 @@ def test_weeks_at_the_top_keep_estimates_apart():
     assert ("est." in str(page("dynamics").weeks_card("M")[1])) == any(w["guess"] for w in men.values())
 
 
-@pytest.mark.parametrize("pid", [LAVER, "M100437", "W200144", "W200033", MEN[0]])
+@pytest.mark.parametrize("pid", [LAVER, "M100119", "M100437", "W200144", "W200033", MEN[0]])
 def test_titles_agree(pid):
     f, titles = queries.career(pid), queries.titles_of(pid)
     assert queries.player(pid)["titles"] == len(titles)
     body = next(x for x in page("player").seasons_table(f, [], titles)._traverse() if type(x).__name__ == "Tbody")
     assert sum(int(t) for row in body.children for t in texts(row.children[-2]) if t) == len(titles)
+    assert int(f.title.sum()) == len(titles)
     numbers = texts(page("records").summary(queries.records(pid), (pid, *[None] * 8, "tour")))
     assert numbers[numbers.index("Titles") + 1] == str(len(titles))
 

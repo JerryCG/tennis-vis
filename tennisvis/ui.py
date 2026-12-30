@@ -12,7 +12,7 @@ from . import feeds, menu, queries
 from .charts import theme
 from .config import ESTIMATES
 from .countries import country_name
-from .live import meta
+from .live import meta, newest
 
 GRAPH_CONFIG = {"displaylogo": False, "responsive": True, "showSendToCloud": False, "displayModeBar": "hover",
                 "modeBarButtonsToRemove": ["select2d", "lasso2d", "autoScale2d", "sendDataToCloud"]}
@@ -51,11 +51,9 @@ def rank_text(rank, kind="official"):
     return f"{low}-{low + 9 if low > 51 else 60}"
 
 
-def how_sure(short=False):
+def how_sure():
     """What tests say about the estimated lists. It stands where such a list is read."""
-    e = ESTIMATES
-    right = f"In tests the Top 10 was right on {e['right']} of {e['lists']} lists."
-    return right if short else f"{right} {e['miss']}"
+    return f"In tests the Top 10 was right on all {ESTIMATES['lists']} lists."
 
 
 def official_end(tour):
@@ -89,6 +87,16 @@ def results():
     days = [men] if men == women else [f"{men} (men)", f"{women} (women)"]
     start = "Results through" if meta()["source"] != "archive" else "Results of tournaments that began by"
     return f"{start} {' and '.join(d.replace(' ', NBSP) for d in days)}."
+
+
+MISSING = {"M": ("itf", ("I",), "ITF events"), "W": ("challenger", ("C", "I", "Q"), "WTA 125, ITF and qualifying events")}
+
+
+def missing(tour):
+    """Levels below the tour whose results end long before the newest result: (the levels, a sentence about it), or nothing."""
+    level, tiers, what = MISSING[tour]
+    end = as_date(meta()["through"][tour][level])
+    return (tiers, f"Since {end:%B %Y} we have no results of {what}.") if (as_date(newest(tour)) - end).days > 60 else None
 
 
 def age(dob, on=None):

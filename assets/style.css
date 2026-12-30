@@ -78,7 +78,7 @@ main:focus, main :is(h1, section, article):focus { outline: none; }       /* the
 .brand { display: flex; align-items: center; gap: 13px; color: var(--ink); }
 .brand:hover { text-decoration: none; }
 .brand-mark { flex: none; display: grid; place-items: center; width: 48px; height: 48px; border: 1px solid color-mix(in srgb, var(--gold) 34%, transparent); border-radius: 30%; overflow: hidden; background: linear-gradient(145deg, color-mix(in srgb, var(--gold) 20%, transparent), color-mix(in srgb, var(--gold) 4%, transparent)); }
-.brand-mark img { width: 82%; aspect-ratio: 95 / 78; object-fit: cover; object-position: 0 50%; display: block; }     /* the globe and the ball of the logo; its lettering is too small here */
+.brand-mark img { width: 84%; display: block; }
 .brand-name { display: grid; justify-items: start; }
 .brand-own, .brand b { color: transparent; background: linear-gradient(100deg, var(--accent), var(--gold) 55%, var(--accent)); -webkit-background-clip: text; background-clip: text; white-space: nowrap; }
 .brand-own { font: 600 16px/1.15 Guozili, "Noto Serif SC", "Songti SC", serif; letter-spacing: .03em; }
@@ -292,6 +292,11 @@ details.table-view summary { cursor: pointer; color: var(--link); width: fit-con
 .tv-live[data-state=loading]:not(:empty) { opacity: .65; transition: opacity .2s .15s; }
 .tv-error { color: var(--muted); padding: 40px 0 0; text-align: center; }
 .tv-error + button { display: block; margin: 0 auto; }
+/* a page that takes its time, and one that never came (10-core.js) */
+[data-waits] body > div::before { content: ""; position: fixed; z-index: 41; left: 0; right: 0; top: var(--bar-height); height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent) no-repeat 0 0 / 40% 100%; animation: tv-waits 1.3s ease-in-out infinite; }
+@keyframes tv-waits { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+.tv-lost { position: fixed; z-index: 48; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; width: max-content; max-width: calc(100vw - 28px); padding: 10px 12px 10px 22px; border: 1px solid var(--rim); border-radius: 99px; background: var(--card); box-shadow: var(--shade); }
+.tv-lost p { margin: 0; } .tv-lost button { flex: none; }
 .tv-key { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0 0 8px; font-size: 16px; color: var(--ink); }
 .tv-key span { display: inline-flex; align-items: center; gap: 8px; }
 .tv-key i { width: 25px; height: 13px; border-radius: 7px; }
@@ -360,7 +365,7 @@ footer.site p { display: flex; flex-wrap: wrap; justify-content: space-between; 
 @media (max-width: 760px), (pointer: coarse) { .switch label, .seg button { min-height: 40px; } .switch, .seg { padding-block: 1px; } .trail a, .onward a { padding-block: 8px; } .trail { margin-block: -8px 0; } .court > .court-row:first-child { padding-top: 35px; } .tv-speed button { min-width: 42px; height: 42px; }
   .footer-links { row-gap: 0; } .footer-links a { padding-block: 9px; } }
 @media (max-width: 760px) { :root { --radius: 20px; } h2 { font-size: 26px; } .grid { gap: 14px; } .stack > * + * { margin-top: 14px; } }
-@media (max-height: 480px) { :root { --bar-height: 0px; } #menu { position: relative; height: 60px; } #menu .links { height: calc(100dvh - 58px); } }       /* a phone on its side: the bar scrolls away, so a chart and its play button fit on the screen */
+@media (max-height: 480px) { :root { --bar-height: 0px; } #menu { position: relative; height: 60px; } #menu .links { height: calc(100dvh - 58px); } #menu .brand small { display: none; } }       /* a phone on its side: the bar scrolls away, so a chart and its play button fit on the screen */
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 /* Paper: the browser goes to the day session first (10-core.js). Of every choice only the chosen one is printed, and nothing waits to move. */
 @media print {

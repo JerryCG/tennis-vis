@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="court-tiny-ball" gradientUnits="userSpaceOnUse" x1="92" y1="92" x2="420" y2="420"><stop stop-color="#d9e63e"/><stop offset="1" stop-color="#a9c422"/></linearGradient>
+    <linearGradient id="court-tiny-gold" gradientUnits="userSpaceOnUse" x1="230" y1="260" x2="470" y2="430"><stop stop-color="#e9ae3c"/><stop offset="1" stop-color="#d08f22"/></linearGradient>
+  </defs>
+  <path fill="url(#court-tiny-ball)" d="M1.4 241.9A255 255 0 0 1 268.6 1.3A280.9 280.9 0 0 1 1.4 241.9ZM3 287.8A326.9 326.9 0 0 0 314.1 7.7A255 255 0 0 1 494.9 166.7A592.7 592.7 0 0 0 126.6 475.7A255 255 0 0 1 3 287.8Z"/>
+  <path fill="url(#court-tiny-gold)" d="M256 511V352H320V502.8A255 255 0 0 1 256 511ZM352 492.2V288H416V454.6A255 255 0 0 1 352 492.2ZM448 423.8V224H509A255 255 0 0 1 448 423.8Z"/>
+</svg>

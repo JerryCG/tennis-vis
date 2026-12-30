@@ -152,8 +152,8 @@ def _since(name):
 
 
 def prepare(limit=600, *options):
-    """Build the newest data while nobody is served. If that fails, the site goes on with the data it has: a new server with the base,
-    which ends in June 2026. So a new server gets much time, for more years and slower machines. The host gives up after 15 minutes."""
+    """Build the newest data while nobody is served. If that fails, the site goes on with the data it has: a new server with results to June 2026
+    and all official lists. So a new server gets much time, for more years and slower machines. The host gives up after 15 minutes."""
     if os.environ.get("TENNISVIS_OFFLINE") == "1":
         return
     start = time.monotonic()
@@ -165,8 +165,11 @@ def prepare(limit=600, *options):
         log.info("prepare: the newest data is ready after %d s, with at most %d MB", time.monotonic() - start, most)
     except Exception as error:
         log.warning("prepare failed after %d s, going on with the data at hand: %s", time.monotonic() - start, error)
-        with contextlib.suppress(OSError):
+        with contextlib.suppress(OSError, RuntimeError):
             prune()     # what it left behind
+            if not builds():
+                build(180, "--lists-only")
+                os.utime(builds()[0] / READY, (0, 0))       # not compared with the sources: the next try stays due
 
 
 def between_workers():

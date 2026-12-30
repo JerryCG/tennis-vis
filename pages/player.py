@@ -150,8 +150,9 @@ def now_card(p, f, ranks, won):
     rank, about = standing(p, ranks) or ("–", "Not on the last list")
     figures = [ui.tile("Ranking", big(rank), about), ui.tile("Elo rating", big(p["elo"]), elo_places(p)) if p["elo"] else None,
                ui.tile(f"Season {season}", big(ui.record(g.won.sum(), (~g.won).sum())), f"{len(names)} titles" if len(names) > 1 else f"Title: {names[0]}" if names else "No title" if on_tour(p) else "All levels")]
-    year = charts.elo_year(f)
-    return ui.card(html.H2(f"Where {'he' if p['tour'] == 'M' else 'she'} stands now"), html.Div(figures, className="pl-now"),
+    year, gap = charts.elo_year(f), None if on_tour(p) else ui.missing(p["tour"])
+    gap = gap and html.P(gap[1], className="note") if gap and f.tier[f.season >= season - 1].isin(gap[0]).any() else None
+    return ui.card(html.H2(f"Where {'he' if p['tour'] == 'M' else 'she'} stands now"), html.Div(figures, className="pl-now"), gap,
                    *([html.Div([html.Span("Elo, last twelve months"), html.Span([html.I(style={"background": "var(--s1)"}), "Won"]), html.Span([html.I(style={"background": "var(--s2)"}), "Lost"])], className="tv-key pl-key"),
                       chart(year, 210)] if year else []))
 
@@ -471,7 +472,7 @@ def listed(a):
     if rows:
         text = [said] if said else []
         if now:
-            text.append("Playing now: a match in the last twelve months. ")
+            text.append("Playing now: a match in the last twelve months, or a place on the newest ranking list. ")
             text += ["The Top 100 is ", dcc.Link("estimated", href="/about#estimated"), f" for {ui.day(queries.list_dates('M')[-1])}. Lower rankings are official, of {ui.official_end(tour)}."] if any(r["kind"] == "estimated" for r in rows) else [f"Rankings are official, of {ui.official_end(tour)}."]
         else:
             text.append(f"Our ranking lists: {charts.LISTS[tour]} to {ui.official_end(tour)}.{f' * Began before {charts.LISTS[tour]}, so a better place may be missing.' if any(map(early, rows)) else ''}")

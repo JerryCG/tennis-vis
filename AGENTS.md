@@ -11,7 +11,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | Install | `uv sync` |
 | Run the site | `uv run python app.py` |
 | Newest results | `uv run python -m tennisvis update` |
-| Newest official rankings | GitHub fetches them every Monday and Wednesday (`.github/workflows/rankings.yml`), tests them and opens a pull request: merge it. By hand, never on the server: `uv run --with pypdf python -m tennisvis rankings`, then `update --force --no-download`, the tests, and commit `data/official` |
+| Newest official rankings | GitHub fetches them every Monday and Wednesday (`.github/workflows/rankings.yml`), tests them and opens a pull request: approve and merge it. GitHub pauses both timed jobs after 60 days without a commit; the Actions page resumes them. By hand, never on the server: `uv run --with pypdf python -m tennisvis rankings`, then `update --force --no-download`, the tests, and commit `data/official` |
 | What data is served | `uv run python -m tennisvis status` |
 | Data checks | `uv run python -m tennisvis check` |
 | Rebuild the base (rare, 465 MB download the first time) | `uv run python -m tennisvis base` |
@@ -24,7 +24,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 ## When something breaks
 
-- **An update is rejected.** The message names the failed check. The running site keeps its old data, but a new server then has only the base, which ends in June 2026. Find out whether the source or the check is wrong. Never loosen a check just to make it pass.
+- **An update is rejected.** The message names the failed check. The running site keeps its old data, but a new server then has results to June 2026 only (`update --lists-only`: the base and all official lists). Find out whether the source or the check is wrong. Never loosen a check just to make it pass.
 - **A new player is linked to the wrong person, or not linked.** Add a row to `tennisvis/pipeline/maps/tml_players.csv` (TennisMyLife id to player id) and run `update --force --no-download`.
 - **The job "weekly rankings" fails.** Its log says why: "Nobody known for", "not a whole ranking list" or "REJECTED" (each has its own point here), a failed test, or a source that did not answer. Repair it on `main` before the next Monday, then start it with `gh workflow run rankings.yml`: it reads the lists again, tests them and renews its pull request. Lists that wait there are taken along, so nothing is lost if nobody merges for a while.
 - **`rankings` says "Nobody known for".** That list and the later ones of that tour were not saved. Find out who the named players of the Top 100 are in our data, add rows to `maps/official_links.csv` (tour, name exactly as the message shows it, player id without its letter) and run it again. A ranked player below the Top 100 who is missing: add a row too. While the list waits in the pull request, start the job again. Later, `rankings --again` links all lists once more whose files are on this computer (`data/raw/official`): for a men's week that GitHub fetched, first save the page as in the next point.
@@ -39,7 +39,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 
 ## Rules
 
-1. Never commit `data/raw`, `data/live`, or anything made from TennisMyLife files. `data/base` comes from the archive only, `data/official` from the tours only: it is not under the licence of `data/base`, so never mix them.
+1. Never commit `data/raw`, `data/live`, or anything made from TennisMyLife files. `data/base` comes from the archive and the old files in `archive/` only, `data/official` from the tours only: it is not under the licence of `data/base`, so never mix them.
 2. Do not scrape Tennis Abstract. Its robots.txt disallows it.
 3. The host has 512 MB. Only one worker, two queries at a time (`db.AT_ONCE`), and nothing large in a cache without a small `keep`. Whole answers are kept as compressed bytes, at most 6 MB (`tennisvis/answers.py`), so an answer may only depend on the data, the day and the request.
 4. Never open the database or start a thread when a module is imported: gunicorn imports the app before it forks.
@@ -83,6 +83,8 @@ The moving charts are drawn in the browser, not by Plotly: `network` (Home), `ra
 ## Style
 
 - The site is called 果子狸のTennisVis. The four characters come from their own small font file, see `assets/LICENCES.txt` before changing them.
+- The logo is drawn three times: `assets/logo.svg` (bar on top), `assets/logo-tab.svg` (browser tabs), `assets/icons/app.svg` (app on a phone). After a change run `tools/make_icons.py`, which makes all other pictures of it, also the one that chats show beside a link (`assets/app.png`).
+- `/manifest.webmanifest` lets phones install the site as an app without the bar with title and address. There is no Back or reload button then, so a page must always lead on by itself.
 - The look is a stage: calm, warm and dark, with gold hairlines and much room, and the charts are what shines. The day session is the same hall in morning light. Every colour is a token in `charts/theme.py`, with a night and a day value, and a CSS variable of the same name. Python and Plotly always use the night value; the browser swaps it. Never write a colour that has a token.
 - Gold is for the name, the main button and what is selected. In charts gold only marks champions in the network, where red marks 20 or more Slams, and the tooltip says so in words.
 - Cormorant Garamond (`--title`) for the name, titles and large numbers in text, Source Sans 3 (`--text`) for everything else, Archivo (`--display`) only for numbers in charts. No text below 14 px.

@@ -176,7 +176,7 @@ def finish(con, base, out, fresh, source, calibration=None):
         tiers.events(con, tour, "one", f"events_{tour}")
         parts.append(f"select * from events_{tour}")
     con.execute(f"create or replace table events as {' union all '.join(parts)}")
-    newer = [OFFICIAL] if source != "archive" and OFFICIAL.exists() else []       # the base is the archive alone
+    newer = [OFFICIAL] if out.parent != base and OFFICIAL.exists() else []       # the base is the archive alone
     for file in newer:
         ranks.correct(con, f"select player_id, date, rank, points from {_pq(file)} where tour='M'")
     con.execute(f"""create or replace temp table before as select * from {_pq(s / 'ratings.parquet')}
@@ -277,8 +277,8 @@ def _meta(con, s, source, calibration):
     }
 
 
-def build_live():
-    """Merge the downloaded TennisMyLife files into the recent seasons and write data/live/<stamp>."""
+def build_live(results=True):
+    """Merge the downloaded TennisMyLife files into the recent seasons and write data/live/<stamp>. Without results only the official lists are new."""
     # The web server has 512 MB for everything, so DuckDB gets little and spills to disk if it must.
     con = common.connect(threads=1, memory="100MB")
     known = json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))
@@ -288,7 +288,7 @@ def build_live():
     fresh, counts, tables = [], {}, []
     for tour in "MW":
         con.execute(f"create or replace table recent_{tour} as select * from recent where tour='{tour}'")
-        new, counts[tour] = tml.merge(con, tour, f"recent_{tour}")
+        new, counts[tour] = tml.merge(con, tour, f"recent_{tour}") if results else ([], {})
         fresh += [(p, t, n, d, to_ioc(c), h, ht) for p, t, n, d, c, h, ht in new]
         con.execute(f"delete from recent where tour='{tour}'")
         tables.append(f"select * from recent_{tour}")
@@ -296,7 +296,7 @@ def build_live():
     con.execute("drop table recent_M; drop table recent_W")
     ranks.on_matches(con, " union all ".join(f"select player_id, date, rank, points from {_pq(f)} where tour='W'" for f in (BASE / "sealed" / "ranks_w.parquet", OFFICIAL) if f.exists()))
     out = LIVE / dt.datetime.now(dt.UTC).strftime("%Y%m%d-%H%M%S")
-    meta = finish(con, BASE, out, fresh, "archive + TennisMyLife", known["calibration"])
+    meta = finish(con, BASE, out, fresh, "archive + TennisMyLife" if results else "archive", known["calibration"])
     meta["merge"] = counts
     (out / "meta.json").write_text(json.dumps(meta, indent=1, default=str), encoding="utf-8")
     return out, meta

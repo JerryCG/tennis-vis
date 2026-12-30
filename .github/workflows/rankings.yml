@@ -93,7 +93,7 @@ jobs:
           git push -q --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY" "HEAD:refs/heads/$WAITING"
           run="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
           {
-            if [ "$TESTS" = success ]; then echo "The site passed every test with these lists. Merging puts them live."
+            if [ "$TESTS" = success ]; then echo "The site passed every test with these lists. Merging puts them live. GitHub asks for a review first: open Files changed, then Review changes, Approve, and merge."
             else echo "**Do not merge yet: a test failed.** The [log]($run) says which one."; fi
             printf '\n```\n'; sed 's/ Now run:.*//' "$RUNNER_TEMP/said.txt"; printf '```\n'
           } > "$RUNNER_TEMP/text.md"

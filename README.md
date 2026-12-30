@@ -4,7 +4,7 @@ Tennis careers in charts, for men and women, from the first Wimbledon in 1877 to
 
 1.94 million matches, 94,000 players, official rankings since 1973 (men) and 1987 (women), and an Elo rating after every match. Built with Dash, Plotly, D3 and DuckDB. New results arrive by themselves, twice a day.
 
-Press `/` on any page to find a player, a tournament or a page. Two names, as in `nadal v federer`, open their head to head. The sun and moon button switches between day and night.
+Press `/` on any page to find a player, a tournament or a page. Two names, as in `nadal v federer`, open their head to head. The sun and moon button switches between day and night. On a phone, "Add to Home screen" in the browser's menu installs the site as an app.
 
 | Page | What you can do there |
 | --- | --- |
@@ -42,7 +42,7 @@ TennisMyLife (daily)    ──►  data/live      built on each machine, not in 
 ```
 
 - **New results need no hand.** The running site looks for new results twice a day in a quiet moment, rebuilds the recent seasons in a separate process, and shows them only if every data check passes. If a source fails, the site keeps the data it has.
-- **New ranking lists need one click.** A GitHub job fetches them on Monday and Wednesday, tests the site with them and opens a pull request. Merging it puts them live. Until then men's weeks are estimated and marked.
+- **New ranking lists need your approval.** A GitHub job fetches them on Monday and Wednesday, tests the site with them and opens a pull request. Approving and merging it puts them live. Until then men's weeks are estimated and marked.
 - **GitHub Actions** run the tests on every push, start the site in the same 512 MB that the host gives it, and check the live site and the sources every week. A failure sends an email.
 - **The moving charts are drawn in the browser** with D3, in the style of the Flourish charts of earlier versions. Everything they need (scripts, fonts, flags, map) is in `assets/`, so no page depends on another site.
 - **AI agents** find the workflows, rules and pitfalls in [AGENTS.md](AGENTS.md).
@@ -55,7 +55,7 @@ TennisMyLife (daily)    ──►  data/live      built on each machine, not in 
 | `data/base/` | The committed data, as Parquet files |
 | `data/official/` | The ranking lists since June 2026, from the ATP and the WTA |
 | `tests/` | Tests of the data, the site and the server |
-| `tools/` | How the open-source files in `assets/` were made |
+| `tools/` | How the open-source files and the pictures of the logo in `assets/` were made |
 | `archive/` | Everything from versions 1 and 2: notebooks, scraped files and old tables ([what is where](archive/README.md)) |
 
 ## Data and licence

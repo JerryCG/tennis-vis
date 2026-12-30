@@ -244,7 +244,7 @@ def page(a, b, asked):
     """asked: the address, if it does not name these two players."""
     pa, pb = queries.player(a) if a else None, queries.player(b) if b else None
     ready = pa and pb and a != b and a[0] == b[0]
-    return html.Div([ui.heading("Head to Head", "Every meeting of any two players since 1877.", at="/h2h"), *(match(pa, pb, asked) if ready else start(pa, pb)), dcc.Location(id="h2h-go", refresh="callback-nav")], className="stack hh-page", id="h2h-page")
+    return html.Div([ui.heading("Head to Head", "Every meeting of any two players since 1877.", at="/h2h"), *(match(pa, pb, asked) if ready else start(pa, pb)), dcc.Location(id="h2h-go", refresh="callback-nav")], className="stack hh-page", id="h2h-page", **({"data-title": f"{pa['name']} v {pb['name']}"} if ready else {}))
 
 
 def start(pa, pb):

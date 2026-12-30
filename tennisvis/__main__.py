@@ -32,11 +32,11 @@ def update(args):
     from .pipeline import build, check, fetch
     say = (lambda *a: None) if args.quiet else print
     t = time.time()
-    if not args.no_download and not live.news() and not args.force:
+    if not args.no_download and not args.lists_only and not live.news() and not args.force:
         say("Nothing new. The current data stays.")
         return 0
     sources = fetch.state()
-    out, meta = build.build_live()
+    out, meta = build.build_live(results=not args.lists_only)
     store = live.open_store(out)
     bad = check.problems(store, base_matches=json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"])
     store.con.close()
@@ -45,7 +45,8 @@ def update(args):
         print("REJECTED, the old data stays:\n- " + "\n- ".join(bad), file=sys.stderr)
         return 1
     (out / live.READY).write_text(json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["built"])
-    (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")      # last: rejected files are not old news, or /healthz would call them compared
+    if not args.lists_only:
+        (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")      # last: rejected files are not old news, or /healthz would call them compared
     live.prune()
     say(f"PASS: {meta['matches']:,} matches, men through {meta['through']['M']['tour']}, women through {meta['through']['W']['tour']} "
         f"({time.time() - t:.0f} s).")
@@ -97,6 +98,7 @@ def main():
     u.add_argument("--quiet", action="store_true")
     u.add_argument("--force", action="store_true", help="rebuild even if no file changed")
     u.add_argument("--no-download", action="store_true", help="use the files already downloaded")
+    u.add_argument("--lists-only", action="store_true", help="only the committed data: what a new server shows while the source of the results is down")
     u.set_defaults(run=update)
     sub.add_parser("status").set_defaults(run=status)
     c = sub.add_parser("rankings")
