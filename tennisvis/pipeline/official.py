@@ -4,7 +4,7 @@ Women: every list since the last one we hold, from the WTA's site. Men: the list
 so a week that nobody fetched is missing, and ranks.fill() estimates it. The rankings pages of the ATP refuse programs: do not work around that.
 A person can save such a page in a browser, though, and `rankings --again` reads it: the lists of 15 June to 21 December 2026 came that way.
 
-Run it on a computer with data/live, never on the server:  uv run --with pypdf python -m tennisvis rankings
+GitHub runs it every week (.github/workflows/rankings.yml). By hand, with data/live and never on the server:  uv run --with pypdf python -m tennisvis rankings
 """
 
 import collections
@@ -27,7 +27,7 @@ from .fetch import download
 from .names import key, norm
 
 RAW_OFFICIAL = RAW / "official"
-WTA_URL = "https://api.wtatennis.com/tennis/players/ranked?page={page}&pageSize=100&type=rankSingles&sort=asc&metric=SINGLES&at={day}"
+WTA_URL = "https://api.wtatennis.com/tennis/players/ranked?page={page}&pageSize={size}&type=rankSingles&sort=asc&metric=SINGLES&at={day}"
 ATP_URL = "https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf"
 PAUSE = 0.6             # seconds between two requests
 WEEK = dt.timedelta(days=7)
@@ -40,21 +40,18 @@ LINE = re.compile(r"^\s*(\d+)\s+(?:T\s+)?(\D+?),\s*(\D*?)\s*(?:\(([A-Z]{3})\))?\
 
 def women(day):
     """The WTA's list of a Monday, or None if none came out on it."""
-    for _ in range(3):
-        rows = _women(day)
-        if not rows or not any(n > 1 for who, n in collections.Counter(r[2:] for r in rows).items() if who[0]):
-            break
-        for file in (RAW_OFFICIAL / "wta").glob(f"{day}_*.json"):       # the end of a page moved between two requests: somebody is there twice, and somebody else not at all
-            file.unlink()
+    rows = _women(day)
+    if rows and len(set(rows)) < len(rows):         # its pages do not agree on the order of equal points: somebody is on two of them, and somebody else on none
+        rows = sorted({*rows, *_women(day, 90)}, key=lambda r: r[0])
     return rows
 
 
-def _women(day):
+def _women(day, size=100):
     rows, page = [], 0
     while True:
-        file = RAW_OFFICIAL / "wta" / f"{day}_{page:02}.json"
+        file = RAW_OFFICIAL / "wta" / f"{day}_{page:02}{'' if size == 100 else f'_of_{size}'}.json"
         if not file.exists():
-            download(WTA_URL.format(page=page, day=day), file)
+            download(WTA_URL.format(page=page, size=size, day=day), file)
             time.sleep(PAUSE)
         got = json.loads(file.read_text(encoding="utf-8"))
         if page == 0 and (not got or got[0]["rankedAt"][:10] != str(day)):
@@ -64,7 +61,7 @@ def _women(day):
             who = r["player"] or {}         # once, on 27 July 2026, somebody had no name
             born = who.get("dateOfBirth")
             rows.append((r["ranking"], r["points"], " ".join((who.get("fullName") or "").split()), who.get("countryCode") or None, dt.date.fromisoformat(born[:10]) if born else None))
-        if len(got) < 100:
+        if len(got) < size:
             return rows
         page += 1
 
@@ -186,6 +183,16 @@ def add(rows):
             if not wait:
                 raise
             time.sleep(wait)
+
+
+def take(file, say=print):
+    """Add the lists of another such file that we do not hold: those that wait in a pull request."""
+    have = held()
+    mine = set(zip(have["tour"].to_pylist(), have["date"].to_pylist(), strict=True))
+    if rows := [tuple(r.values()) for r in pq.read_table(file, schema=SCHEMA).to_pylist() if (r["tour"], r["date"]) not in mine]:
+        add(rows)
+        for (tour, day), n in sorted(collections.Counter((r[0], r[2]) for r in rows).items()):
+            say(f"{'ATP' if tour == 'M' else 'WTA'} {day}: {n:,} players, as they waited in the pull request.")
 
 
 def update(store, since, again=False, say=print):

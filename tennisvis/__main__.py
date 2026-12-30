@@ -3,7 +3,7 @@
   update   download new results, rebuild the recent seasons, check them   (about half a minute)
   status   what data is being served and how fresh it is
   check    run every data check on the data being served
-  rankings fetch the official lists that came out since the last ones we hold   (weekly, on a computer; uv run --with pypdf)
+  rankings fetch the official lists that came out since the last ones we hold   (GitHub does it every week; uv run --with pypdf)
   base     rebuild the committed base from the archive   (rarely needed; downloads 465 MB the first time)
 """
 
@@ -74,6 +74,8 @@ def rankings(args):
     from .config import ARCHIVE_END
     from .pipeline import official
     n, failed = official.update(live.open_store(), ARCHIVE_END, again=args.again)
+    if args.waiting:        # last: a list that the tours still offer is linked again with the names of today
+        official.take(args.waiting)
     print(*(f"FAILED: {x}" for x in failed), f"{n} lists saved in {official.OFFICIAL.relative_to(official.OFFICIAL.parents[2]).as_posix()}." + (" Now run: update --force --no-download" if n else ""), sep="\n")
     return bool(failed)
 
@@ -99,6 +101,7 @@ def main():
     sub.add_parser("status").set_defaults(run=status)
     c = sub.add_parser("rankings")
     c.add_argument("--again", action="store_true", help="read all files in data/raw/official once more: after a change of official_links.csv, or with a new saved page of the ATP")
+    c.add_argument("--waiting", metavar="FILE", help="then add the lists of this file that we do not hold: those that wait in a pull request")
     c.set_defaults(run=rankings)
     c = sub.add_parser("check")
     c.add_argument("--fresh-days", type=int, default=None, help="also fail if the newest result is older than this")

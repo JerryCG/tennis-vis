@@ -47,12 +47,13 @@ def test_a_saved_page_of_the_atp(tmp_path):
             official.webpage(other)
 
 
-def test_a_list_that_moved_between_two_pages_is_read_again(monkeypatch, tmp_path):
-    one, two = (1, 9, "A B", "AUS", None), (2, 8, "C D", "USA", None)
-    reads = [[one, one], [one, two]]
-    monkeypatch.setattr(official, "RAW_OFFICIAL", tmp_path)
-    monkeypatch.setattr(official, "_women", lambda day: reads.pop(0))
-    assert official.women(MONDAY) == [one, two] and not reads
+def test_pages_that_do_not_agree_are_read_in_another_size(monkeypatch):
+    """The WTA's list of 28 December 2026 has one of three women with equal points on two pages, and another one on none."""
+    one, two, three, four = ((r, p, n, "AUS", None) for r, p, n in ((1, 9, "A B"), (2, 8, "C D"), (2, 8, "E F"), (4, 7, "G H")))
+    reads = {100: [one, two, two, four], 90: [one, three, three, four]}
+    monkeypatch.setattr(official, "_women", lambda day, size=100: reads[size])
+    got = official.women(MONDAY)
+    assert set(got) == {one, two, three, four} and [r[0] for r in got] == [1, 2, 2, 4]
 
 
 def test_who_is_who():
@@ -155,6 +156,21 @@ def test_a_tour_that_fails_does_not_cost_the_other_its_list(tmp_path, monkeypatc
     assert saved == 1 and len(failed) == 1 and failed[0].startswith("WTA") and official.held().num_rows == 1200
     assert (tmp_path / "atp" / f"{MONDAY}.pdf").exists() and not (tmp_path / "atp" / "newest.pdf").exists()
     assert official.update(Store, MONDAY - official.WEEK, again=True, say=lambda text: None) == (1, [])
+
+
+def test_lists_that_wait_are_taken_along(tmp_path, monkeypatch):
+    """Only the weeks that we do not hold: our own version of a week can be better linked."""
+    here, there = tmp_path / "here.parquet", tmp_path / "there.parquet"
+    late = MONDAY + official.WEEK
+    monkeypatch.setattr(official, "OFFICIAL", there)
+    official.add([("M", "M1", MONDAY, 1, 90), ("M", "M1", late, 1, 95), ("W", "W1", MONDAY, 1, 80)])
+    monkeypatch.setattr(official, "OFFICIAL", here)
+    official.add([("M", "M2", MONDAY, 1, 90)])
+    for said in (["ATP 2027-01-04: 1 players, as they waited in the pull request.", "WTA 2026-12-28: 1 players, as they waited in the pull request."], []):
+        told = []
+        official.take(there, say=told.append)
+        assert told == said
+        assert [tuple(r.values()) for r in official.held().to_pylist()] == [("M", "M1", late, 1, 95), ("M", "M2", MONDAY, 1, 90), ("W", "W1", MONDAY, 1, 80)]
 
 
 def test_the_newest_official_list_is_the_rank_of_today():
