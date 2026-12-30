@@ -14,7 +14,7 @@ from tennisvis import db, queries, ui
 DJOKOVIC, SWIATEK, SERENA, LAVER, BORG = "M104925", "W216347", "W200033", "M100029", "M100437"
 NAVRATILOVA, EVERT, GRAF, VENUS, NADAL = "W200293", "W200259", "W200414", "W200748", "M104745"
 LONG = {"Serena Williams": SERENA, "Venus Williams": VENUS, "Federer": "M103819", "Nadal": NADAL, "Connors": "M100284", "Rosewall": "M100016", "King": "W200190", "Navratilova": NAVRATILOVA}
-KANTER, PAYN = "WL-anita-kanter", "M114323"      # without a country or a birth date; from 1896 to 1904
+DURLAC, PAYN = "WL-penny-durlac", "M114323"      # without a country or a birth date; from 1896 to 1904
 
 
 def pages():
@@ -63,7 +63,7 @@ def test_who_plays_now_begins_with_now():
     assert heads(pages().page(SERENA))[0] == "Grand Slam results"        # one match in 2026 is not playing again
 
 
-@pytest.mark.parametrize("pid", [DJOKOVIC, SWIATEK, SERENA, LAVER, BORG, KANTER, PAYN])
+@pytest.mark.parametrize("pid", [DJOKOVIC, SWIATEK, SERENA, LAVER, BORG, DURLAC, PAYN])
 def test_the_head_has_few_numbers_and_no_zero(pid):
     numbers = tiles(pages().page(pid))
     assert 2 <= len(numbers) <= 5 and "Won-lost" in numbers and not {"0", "–", "None"} & set(numbers.values())

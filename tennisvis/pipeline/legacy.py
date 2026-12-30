@@ -21,6 +21,10 @@ END = "1980-01-01"
 SLAMS = {"US National Championships": "US Open", "Australian Championships": "Australian Open",
          "French Championships": "Roland Garros", "French Open": "Roland Garros"}
 
+# Two women with one family name in a draw of Roland Garros: the old copy files the later rounds under the one who was out already.
+NAMESAKES = (("1963-05-13", "Noelene Turner", "Lesley Turner", ("Christiane Mercelis", "Norma Baylon", "Jill Blackman", "Christine Truman")),
+             ("1964-05-19", "Margot Schultze", "Helga Schultze", ("Irene De Lansalut", "Janine Lieffrig", "Nancy Richey", "Jan Lehane", "Margaret Court")))
+
 
 def _macros(con):
     con.execute(r"""create or replace macro nm(s) as trim(regexp_replace(regexp_replace(regexp_replace(
@@ -203,6 +207,9 @@ def add(con, tour):
     _load(con, tour)
     _select(con, tour)
     _dedupe(con)
+    for day, wrong, right, opponents in NAMESAKES if tour == "W" else ():
+        for me, you in (("wp", "lp"), ("lp", "wp")):
+            con.execute(f"update k set {me}='{right}' where d='{day}' and tn='Roland Garros' and {me}='{wrong}' and {you} in {opponents}")
     how = _identify(con, tour)
     slams = " ".join(f"when '{a}' then '{b}'" for a, b in SLAMS.items())
     have = {

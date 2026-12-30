@@ -1,9 +1,18 @@
-tour,player_id,name,ioc,why
-M,100946,,SRB,Zivojinovic filed under Yugoslavia
-M,114560,Wilfred Baddeley,,spelled Wlifred in the archive
-W,200092,,SRB,Nacuk filed under Serbia and Montenegro
-W,200398,,CZE,Budarova filed under Czechoslovakia
-W,200450,,LAT,Savchenko (later Neiland) filed under the Soviet Union
-W,200569,,CZE,Langrova filed under Czechoslovakia
-W,200605,,CZE,Rajchrtova filed under Czechoslovakia
-W,200628,,CRO,Goles filed under Yugoslavia
+tour,player_id,name,ioc,dob,why
+M,100946,,SRB,,Zivojinovic filed under Yugoslavia
+M,114560,Wilfred Baddeley,,,spelled Wlifred in the archive
+W,200092,,SRB,,Nacuk filed under Serbia and Montenegro
+W,200398,,CZE,,Budarova filed under Czechoslovakia
+W,200450,,LAT,,Savchenko (later Neiland) filed under the Soviet Union
+W,200569,,CZE,,Langrova filed under Czechoslovakia
+W,200605,,CZE,,Rajchrtova filed under Czechoslovakia
+W,200628,,CRO,,Goles filed under Yugoslavia
+W,206708,,,20040129,Ekaterina Kuznetsova: the birthday was that of a namesake who played until 2002
+W,213005,,,20081004,Aishwarya Jadhav: the birthday was that of a namesake who played in 2002
+W,217643,,,20020910,Yuka Matsumoto: the birthday was that of a namesake born in 1984
+M,126178,Petr Iamachkine,,,the ATP writes him like this
+M,210065,Bekkhan Atlangeriev,,,the ATP writes him like this
+M,212737,Imran Daniel Abd Hazli,,,the ATP writes him like this
+W,223005,Aunchisa Chanta,,,the WTA writes her like this
+W,203516,Nadiia Kolb,,,the WTA writes her like this
+W,232868,Aruzhan Sagandykova,,,the WTA writes her like this

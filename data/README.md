@@ -12,7 +12,7 @@
 
 `data/base` is adapted from the tennis datasets of [Jeff Sackmann / Tennis Abstract](https://github.com/JeffSackmann) and is licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): credit the source, no commercial use, and share changed versions under the same licence.
 
-Changes made here: men and women merged into one format, tournament names and levels unified, players matched, impossible values removed, Elo ratings and season totals added, matches from before 1980 and 42 weeks of men's rankings (nearly all from 1975 to 1979) that the archive lacks added from earlier versions of this site, and a few Grand Slam finals added by hand from Wikipedia. The archive copy used is [Aneeshers/tennis-sackmann-archive](https://huggingface.co/datasets/Aneeshers/tennis-sackmann-archive), at the revision named in `tennisvis/config.py`.
+Changes made here: men and women merged into one format, tournament names and levels unified, players matched, impossible values removed, Elo ratings and season totals added, matches from before 1980 and 42 weeks of men's rankings (nearly all from 1975 to 1979) that the archive lacks added from earlier versions of this site, the Top 100 of two men's lists corrected from there (9 August 2021 and 12 August 2024), and a few Grand Slam finals added by hand from Wikipedia. The archive copy used is [Aneeshers/tennis-sackmann-archive](https://huggingface.co/datasets/Aneeshers/tennis-sackmann-archive), at the revision named in `tennisvis/config.py`.
 
 TennisMyLife files, and anything built from them, must not be committed.
 

@@ -30,6 +30,9 @@ LEGACY = ROOT / "archive" / "legacy-rankings.parquet"
 GUESSES = pa.schema([("tour", pa.string()), ("player_id", pa.string()), ("date", pa.date32()), ("rank", pa.int16()), ("points", pa.int32()), ("kind", pa.string())])
 
 
+WRONG_WEEKS = ("2021-08-09", "2024-08-12")      # the archive's lists were made before the last results counted. The old scrape has the right Top 100
+
+
 def official(con, tour):
     """Create ranks_{tour}: tour, player_id, date, rank, points (null when not published)."""
     d = RAW_ARCHIVE / ("atp" if tour == "M" else "wta")
@@ -42,6 +45,16 @@ def official(con, tour):
         con.execute(f"""insert into rk select 'M', n.player_id, o.date::date, num(o.rank), nullif(num(replace(o.points,',','')),0)
             from read_parquet('{LEGACY.as_posix()}') o join {read(MAPS / 'official_names.csv')} n on n.player=o.player
             where not exists (select 1 from (select distinct date from rk) x where abs(x.date-o.date::date)<=6)""")
+        for week in WRONG_WEEKS:
+            con.execute(f"""create or replace temp table right_list as select distinct n.player_id, num(o.rank) rank, nullif(num(replace(o.points,',','')),0) points
+                from read_parquet('{LEGACY.as_posix()}') o join {read(MAPS / 'official_names.csv')} n on n.player=o.player where o.date::date='{week}' and num(o.rank)<=100""")
+            # Who was wrongly in the Top 100 gets one of the places that the others leave free further down.
+            con.execute(f"""create or replace temp table free as with old as (select * from rk where date='{week}'),
+                  out as (select player_id, row_number() over(order by rank) n from old where rank<=100 and player_id not in (select player_id from right_list)),
+                  room as (select rank, row_number() over(order by rank) n from old where rank>100 and player_id in (select player_id from right_list))
+                select player_id, room.rank from out join room using(n)""")
+            con.execute(f"update rk set rank=f.rank from free f where rk.date='{week}' and f.player_id=rk.player_id")
+            con.execute(f"update rk set rank=r.rank, points=r.points from right_list r where rk.date='{week}' and r.player_id=rk.player_id")
     else:   # before 1987 the lists are fragments; the January 1st lists repeat the week before
         con.execute("""delete from rk where date is null or date<'1987-01-05' or (month(date)=1 and day(date)=1 and dayofweek(date)<>1)""")
     con.execute("delete from rk where date in (select date from rk group by 1 having count(*) filter(rank<=100)<50)")

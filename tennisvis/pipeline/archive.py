@@ -35,6 +35,7 @@ def players(con):
         select p.tour, coalesce(a.canonical_id,p.player_id) player_id,
           coalesce(max(dob) filter(a.alias_id is null), mode(dob)) dob
         from raw_players p left join player_alias a on a.tour=p.tour and a.alias_id=p.player_id group by all""")
+    con.execute("update birthdate b set dob=ymd(f.dob) from player_fixes f where f.dob<>'' and f.tour=b.tour and f.player_id=b.player_id")
 
 
 def fix_ids(con, table, day="start"):

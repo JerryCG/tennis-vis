@@ -39,6 +39,22 @@ def _write(con, query, path, group=60_000):
     con.execute("set preserve_insertion_order=false")
 
 
+KEYS = {"apps": "event_id, match_num, round, won", "ranks": "player_id, date", "events": "event_id", "seasons": "player_id, season, surface, tier", "people": "player_id"}
+
+
+def _steady(files, name):
+    """The rows of `files` in the order of the committed file, new ones last. Git then stores only what has changed: a new base adds half as much."""
+    old, keys = BASE / "sealed" / f"{name}.parquet", KEYS[name.split("_")[0]]
+    new = f"read_parquet({[Path(f).as_posix() for f in files]}, file_row_number=true, filename=true)"
+    if not old.exists():
+        return f"select * exclude(filename, file_row_number) from {new} order by filename, file_row_number"
+    nth = f"row_number() over(partition by {keys} order by {{}}) nth"         # a few keys repeat
+    return f"""select b.* exclude(filename, file_row_number, nth) from (select *, {nth.format("filename, file_row_number")} from {new}) b
+        left join (select {keys}, file_row_number old_row, {nth.format("file_row_number")} from read_parquet('{old.as_posix()}', file_row_number=true)) a
+          on a.nth=b.nth and {" and ".join(f"a.{k} is not distinct from b.{k}" for k in keys.split(", "))}
+        order by a.old_row nulls last, b.filename, b.file_row_number"""
+
+
 def _pq(path):
     return f"read_parquet('{Path(path).as_posix()}')"
 
@@ -61,7 +77,7 @@ def _people(con, tour):
           left join birthdate b on b.tour='{tour}' and b.tour||b.player_id=u.id
           left join alt on alt.id=u.id left join prof on '{tour}'='M' and 'M'||prof.player_id=u.id""")
     rows = con.execute("select player_id, name, ioc from people").fetchall()
-    fixes = {i: (n, c) for i, n, c in con.execute(f"select tour||player_id, name, ioc from {common.read(common.MAPS / 'player_fixes.csv')}").fetchall()}
+    fixes = {i: (n, c) for i, n, c in con.execute("select tour||player_id, name, ioc from player_fixes").fetchall()}
     clean = [(i, fixes.get(i, ("", ""))[0] or repair(n).replace(" Ii", " II").strip(), to_ioc(fixes.get(i, ("", ""))[1] or c)) for i, n, c in rows]
     clean = [(i, proper(n, c), c) for i, n, c in clean]
     con.register("clean", pa.table({"id": [c[0] for c in clean], "name": [c[1] for c in clean], "ioc": pa.array([c[2] for c in clean], pa.string())}))
@@ -120,11 +136,11 @@ def assemble():
     con = common.connect()
     both = f"read_parquet(['{(WORK / 'M').as_posix()}/{{0}}.parquet','{(WORK / 'W').as_posix()}/{{0}}.parquet'])"
     for tour in "MW":
-        for name in ("apps", "ranks"):
-            (new / "sealed").mkdir(parents=True, exist_ok=True)
-            shutil.copy(WORK / tour / f"{name}.parquet", new / "sealed" / f"{name}_{tour.lower()}.parquet")
-    for name in ("events", "seasons", "ratings", "people"):
-        _write(con, f"select * from {both.format(name)}", new / "sealed" / f"{name}.parquet")
+        for name, group in (("apps", 40_000), ("ranks", 100_000)):
+            _write(con, _steady([WORK / tour / f"{name}.parquet"], f"{name}_{tour.lower()}"), new / "sealed" / f"{name}_{tour.lower()}.parquet", group)
+    for name in ("events", "seasons", "people"):
+        _write(con, _steady([WORK / tour / f"{name}.parquet" for tour in "MW"], name), new / "sealed" / f"{name}.parquet")
+    _write(con, f"select * from {both.format('ratings')}", new / "sealed" / "ratings.parquet")
     _write(con, f"select * from {both.format('ranks')} where rank<=100 order by tour, date, rank", new / "sealed" / "top.parquet")
     _write(con, f"select * from {both.format('recent')}", new / "sealed" / "recent.parquet")
     con.close()
@@ -221,9 +237,9 @@ def _players(con, s, fresh):
         ev as (select * from {_pq(s / 'events.parquet')} union all by name select * from events),
         c as (select player_id, sum(wins)::int all_wins, sum(losses)::int all_losses, min(season)::int2 first_season, max(season)::int2 last_season,
             coalesce(sum(wins) filter(tier in {tour_tiers}),0)::int wins, coalesce(sum(losses) filter(tier in {tour_tiers}),0)::int losses from se group by 1),
-        t as (select champion_id player_id, count(*)::int2 titles, count(*) filter(tier='G')::int2 slams, count(*) filter(tier='M')::int2 masters
+        t as (select champion_id player_id, count(*)::int2 titles, count(*) filter(tier='G')::int2 slams
             from ev where counts and champion_id is not null group by 1),
-        r as (select player_id, min(rank) best_rank, min_by(date,(rank,date)) best_rank_date, count(*) filter(rank=1)::int2 weeks_no1 from ranks group by 1),
+        r as (select player_id, min(rank) best_rank, min_by(date,(rank,date)) best_rank_date from ranks group by 1),
         latest as (select tour, max(date) d from ranks group by 1),
         guess as (select * from estimates where date=(select max(date) from estimates) and date>(select d from latest where tour='M')),
         now as (select player_id, rank, 'official' kind from ranks join latest l on l.tour=ranks.tour and l.d=ranks.date
@@ -231,8 +247,8 @@ def _players(con, s, fresh):
             union all select player_id, rank, kind from guess),
         e as (select player_id, round(rating)::int2 elo, round(peak)::int2 elo_peak, peak_date elo_peak_date, played, last_date from ratings where surface='All')
         select p.*, coalesce(c.wins,0) wins, coalesce(c.losses,0) losses, coalesce(c.all_wins,0) all_wins, coalesce(c.all_losses,0) all_losses,
-          c.first_season, c.last_season, coalesce(t.titles,0) titles, coalesce(t.slams,0) slams, coalesce(t.masters,0) masters,
-          r.best_rank, r.best_rank_date, coalesce(r.weeks_no1,0) lists_no1, n.rank rank_now, n.kind rank_kind,
+          c.first_season, c.last_season, coalesce(t.titles,0) titles, coalesce(t.slams,0) slams,
+          r.best_rank, r.best_rank_date, n.rank rank_now, n.kind rank_kind,
           e.elo, e.elo_peak, e.elo_peak_date, e.last_date,
           -- order of search results: achievements first, then activity
           (coalesce(t.slams,0)*200+coalesce(t.titles,0)*20+coalesce(c.wins,0)+300.0/coalesce(n.rank,9999)*10+300.0/coalesce(r.best_rank,9999)*3+coalesce(c.all_wins,0)*0.05)::float weight

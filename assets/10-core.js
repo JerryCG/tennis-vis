@@ -283,9 +283,11 @@
     }
   };
   /* A page or a board that takes longer than a moment shows a moving line under the bar, and one that never came says so. Moving charts and the finder say it themselves. */
-  const waits = new Set(), gone = new Set();       // gone: the parts of this page that did not come
-  const lost = (part, yes) => {
-    if (yes) gone.add(part); else if (part.includes('_pages_content')) gone.clear(); else gone.delete(part);
+  const waits = new Set(), gone = new Map();       // gone: the parts of this page that did not come, with the number of the question
+  let asked = 0, page = 0;       // page: the question that brought the page on the screen
+  const lost = (part, turn, yes) => {
+    if (turn < Math.max(page, gone.get(part) || 0)) return;       // it belongs to a page that was left, or the same was asked again
+    if (yes) gone.set(part, turn); else if (part.includes('_pages_content')) { page = turn; gone.clear(); } else gone.delete(part);
     const said = document.querySelector('.tv-lost');
     if (!gone.size) return said && said.remove();
     if (said) return;
@@ -294,12 +296,12 @@
   };
   window.fetch = async (...given) => {
     if (!String(given[0].url || given[0]).includes('/_dash-update-component')) return again(...given);
-    const mine = {}, part = (/"output":"((?:[^"\\]|\\.)*)"/.exec(given[1] && given[1].body) || ['', ''])[1], late = setTimeout(() => { waits.add(mine); root.dataset.waits = ''; }, 600);
+    const mine = {}, turn = ++asked, part = (/"output":"((?:[^"\\]|\\.)*)"/.exec(given[1] && given[1].body) || ['', ''])[1], late = setTimeout(() => { waits.add(mine); root.dataset.waits = ''; }, 600);
     try {
       const answer = await again(...given);
-      lost(part, answer.status >= 500); return answer;
+      lost(part, turn, answer.status >= 500); return answer;
     } catch (e) {
-      if (e.name !== 'AbortError') lost(part, true);
+      if (e.name !== 'AbortError') lost(part, turn, true);
       throw e;
     } finally {
       clearTimeout(late); waits.delete(mine); if (!waits.size) delete root.dataset.waits;

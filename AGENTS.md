@@ -31,9 +31,10 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 - **A men's week is missing.** A person can open `https://www.atptour.com/en/rankings/singles?rankRange=0-5000&dateWeek=<Monday>` in a browser and save it ("HTML only") as `data/raw/official/atp/<Monday>.html`. Then run `rankings --again`, `update --force --no-download` and the tests, and commit `data/official`.
 - **A man has somebody else's rank on his matches.** TennisMyLife mixes them up now and then. The official list of the week corrects it (`ranks.correct`), and an estimate ignores printed points that no result explains (`ranks.DOUBT`).
 - **`rankings` says "not a whole ranking list".** The source has changed: see `pipeline/official.py`. The ATP's document only holds the newest list, so repair this within the week.
-- **A player has a wrong country, name or birthplace.** Add a row to `maps/player_fixes.csv` or correct `maps/men_profiles.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
-- **Two people share one id, or matches at the age of twelve are missing from a career.** Add a row to `maps/player_moves.csv`: `new_id` is the player's own id, or starts with an N for an unknown namesake. It needs a new base, which adds about 95 MB to the repository, so collect such corrections.
-- **A tournament has a wrong name or level.** The rules are in `tennisvis/pipeline/tiers.py` and `maps/men_series.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
+- **A player has a wrong country, name, birthday or birthplace.** Add a row to `maps/player_fixes.csv` or correct `maps/men_profiles.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
+- **One person has two profiles.** Add a row to `maps/player_alias.csv`: the id that goes, then the one that stays. It needs a new base, like the next point.
+- **Two people share one id, or matches at the age of twelve are missing from a career.** Add a row to `maps/player_moves.csv`: `new_id` is the player's own id, or starts with an N for an unknown namesake. It needs a new base, which adds about 50 MB to the repository, so collect such corrections.
+- **A tournament has a wrong name or level.** The rules are in `tennisvis/pipeline/tiers.py` and `maps/men_series.csv`, single spellings in `maps/event_names.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
 - **TennisMyLife is gone or has changed its files.** `pipeline/fetch.py` downloads and `pipeline/tml.py` merges. Without them a new server shows results to June 2026 and all official lists (`update --lists-only`).
 - **The live site is old.** Open `/healthz`: `built` says when the data was made, `checked` when it was last compared with the sources. Then read the host's log for lines from `tennisvis.live`.
 
@@ -49,7 +50,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 8. Look at a page after you change it, at desktop width and at 390 px.
 9. Leave `_all_sessions_transcript.txt` alone. It belongs to the owner. Stage files by name, never with `git add -A`.
 10. Leave nothing behind: with a change, also remove the functions, parameters, styles, columns and sentences that it makes useless, and delete your own branches and working files afterwards.
-11. New data and `data/base` must have the same columns. Six are no longer read and can go with the next new base, not before: `games` and `opp_games` (apps), `top10_losses` and `straight` (seasons), `masters` and `lists_no1` (players).
+11. New data and `data/base` must have the same columns. A column that is no longer read goes with the next new base, not before.
 
 ## Live charts
 

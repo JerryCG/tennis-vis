@@ -48,5 +48,5 @@ def test_steffi_graf_is_one_person():
     with open(common.MAPS / "player_moves.csv", encoding="utf-8") as f:
         rows = list(csv.DictReader(f))
     own = {r["player_id"]: r["before_date"] for r in rows if r["tour"] == "W" and r["player_id"] == r["new_id"]}
-    assert own["200414"] == "1982-06-14" and len(own) == 10
+    assert own["200414"] == "1982-06-14" and len(own) == 11
     assert all(r["why"] and r["new_id"] and None not in r for r in rows)

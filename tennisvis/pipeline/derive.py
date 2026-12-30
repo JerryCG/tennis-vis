@@ -128,7 +128,7 @@ def apps(con, wide, out):
             m.round, round_no(m.round)::int1 round_no, coalesce(m.surface,e.surface) surface, e.tier, m.score, coalesce(p.status,'?') status,
             m.best_of::int1 best_of, m.minutes::int2 as minutes, m.match_num, m.{me}_seed seed, m.{you}_seed opp_seed, m.{me}_entry entry, m.{you}_entry opp_entry,
             m.{me}_rank rank, m.{you}_rank opp_rank, r.elo_{a} elo, r.elo_{b} opp_elo, r.new_{a} elo_after,
-            p.s{a} sets, p.s{b} opp_sets, p.g{a} games, p.g{b} opp_games, p.t{a} breakers, p.t{b} opp_breakers, {own}, {theirs}
+            p.s{a} sets, p.s{b} opp_sets, p.t{a} breakers, p.t{b} opp_breakers, {own}, {theirs}
           from {wide} m join events e using(event_id) left join elo_rows r on r.rid=m.rowid left join score_parts p on p.score=m.score"""
     con.execute(f"create or replace table {out} as {side('winner', 'loser', True)}")
     con.execute(f"insert into {out} {side('loser', 'winner', False)}")
@@ -155,10 +155,9 @@ def seasons(con, apps_table, out):
         with e as (select * from events where counts and season={year}),
         t as (select champion_id player_id, season, surface, tier, count(*) titles from e where champion_id is not null group by all),
         f as (select p player_id, season, surface, tier, count(*) finals from
-          (select champion_id p,* from e where final_score is not null union all select finalist_id,* from e where final_score is not null) group by all),
+          (select champion_id p,* from e where finalist_id is not null union all select finalist_id,* from e where finalist_id is not null) group by all),
         a as (select player_id, season, coalesce(surface,'?') surface, tier, sum((won and status<>'W/O')::int)::int wins, sum((not won and status<>'W/O')::int)::int losses,
-            sum((won and status<>'W/O' and opp_rank<=10)::int)::int top10_wins, sum((not won and status<>'W/O' and opp_rank<=10)::int)::int top10_losses,
-            sum((sets>opp_sets and opp_sets=0 and status='' and won)::int)::int straight,
+            sum((won and status<>'W/O' and opp_rank<=10)::int)::int top10_wins,
             sum((status='' and best_of=3 and sets+opp_sets=3 or status='' and best_of=5 and sets+opp_sets=5)::int)::int deciders,
             sum((won and (status='' and best_of=3 and sets+opp_sets=3 or status='' and best_of=5 and sets+opp_sets=5))::int)::int deciders_won,
             sum(breakers)::int breakers, sum(opp_breakers)::int opp_breakers, sum(minutes)::int as minutes,

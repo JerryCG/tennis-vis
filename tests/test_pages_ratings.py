@@ -107,7 +107,7 @@ def test_only_active_players_play_today():
         both = [{**queries.player(p), "last_date": newest - queries.dt.timedelta(days=days)} for p in (DJOKOVIC, NADAL)]
         assert titles(h2h.chance(*both)) == [title]
     assert not queries.playing(queries.player(NADAL)) and queries.playing(queries.player("M206173"))
-    assert h2h.chance(queries.player("W225712"), queries.player("WL-anita-kanter"))      # enough rated matches, long ago
+    assert h2h.chance(queries.player("W225712"), queries.player("WL-penny-durlac"))      # enough rated matches, long ago
 
 
 def test_a_place_says_how_sure_it_is():
@@ -133,8 +133,8 @@ def test_the_likely_opponents_come_first():
 
 def test_other_tours_and_names():
     assert "Men and women have separate tours. Here is Iga Swiatek against her main rival." in words(build("h2h", a=SWIATEK, b=DJOKOVIC))
-    same = words(build("h2h", a="W225712", b="WL-anita-kanter"))
-    assert "Anita Kanter (from 1953) and Anita Kanter (from 1949) have never played each other" in same and "None" not in same
+    same = words(build("h2h", a="W200376", b="W223079"))
+    assert "Katerina Bohmova (from 1978) and Katerina Bohmova (from 2002) have never played each other" in same and "None" not in same
 
 
 # ---- Elo ----

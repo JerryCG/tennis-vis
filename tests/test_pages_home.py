@@ -210,6 +210,19 @@ def test_a_tap_that_gets_no_answer_says_so(visitor):
     page.evaluate("TV.go('/about')")
     page.wait_for_function("document.title.startsWith('About') && !document.querySelector('.tv-lost')")
 
+    held = []                   # a board that fails after its page was left says nothing on the next one
+    page.route("**/_dash-update-component*", lambda r: held.append(r) if "rec-table" in (r.request.post_data or "") else r.continue_())
+    page.evaluate("TV.go('/records')")
+    page.wait_for_function("document.title.startsWith('Records')")
+    page.wait_for_timeout(900)
+    page.evaluate("TV.go('/about')")
+    page.wait_for_function("document.title.startsWith('About')")
+    assert held
+    for r in held:
+        r.fulfill(status=500)
+    page.wait_for_timeout(500)
+    assert page.locator(".tv-lost").count() == 0
+
 
 @pytest.fixture(scope="module")
 def latest():

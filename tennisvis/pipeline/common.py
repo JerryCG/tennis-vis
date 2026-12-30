@@ -80,7 +80,7 @@ def source_columns():
 
 
 def load_maps(con):
-    for name in ("player_alias", "player_moves", "tml_players", "men_series", "finals_patch"):
+    for name in ("player_alias", "player_moves", "player_fixes", "tml_players", "men_series", "event_names", "finals_patch"):
         con.execute(f"create or replace table {name} as select * from {read(MAPS / (name + '.csv'))}")
         if name != "men_series":
             wrong = con.execute(f"select distinct tour from {name} where tour is null or tour not in ('M','W')").fetchall()

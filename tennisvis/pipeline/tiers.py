@@ -47,8 +47,6 @@ WOMEN_NAME = r"""case
       or (season=2008 and raw_level='T1') or (season>=2009 and raw_level in ('P','500')))) then 'Tokyo Pan Pacific'
     when raw_name='Guadalajara' and season=2022 then 'Zapopan'
     when raw_name='Guadalajara 2' and season=2022 then 'Guadalajara'
-    when raw_name='Cluj Napoca' then 'Cluj-Napoca'
-    when raw_name in ('s Hertogenbosch','''s Hertogenbosch','s-Hertogenbosch','S-Hertogenbosch','''s-Hertogenbosch','Rosmalen') then '''s-Hertogenbosch'
     else raw_name end"""
 
 # 1000 level: Tier I lists for 1990-2008 and the 1000 events since 2009. Those of the 1990s are from
@@ -111,4 +109,5 @@ def events(con, tour, wide, out):
     con.execute(f"""create or replace table {out} as
         select event_id, tour, season, name, raw_name full_name, tier, {label} as label, surface, indoor, start, draw_size, matches,
           tier in {TITLE_TIERS} and src<>'legacy-gap' counts, src
-        from (select *, '{tour}' tour from ev2)""")
+        from (select ev2.* replace(coalesce(n.name,ev2.name) as name), '{tour}' tour from ev2
+          left join event_names n on n.tour='{tour}' and n.spelling=ev2.name and ev2.tier not in ('C','I','J'))""")
