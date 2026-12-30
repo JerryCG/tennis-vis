@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
     <linearGradient id="court-icon-ball" gradientUnits="userSpaceOnUse" x1="92" y1="92" x2="420" y2="420"><stop stop-color="#dfe748"/><stop offset="1" stop-color="#9db626"/></linearGradient>
-    <linearGradient id="court-icon-gold" gradientUnits="userSpaceOnUse" x1="230" y1="260" x2="470" y2="430"><stop stop-color="#f1ce80"/><stop offset="1" stop-color="#ca9333"/></linearGradient>
+    <linearGradient id="court-icon-sky" gradientUnits="userSpaceOnUse" x1="230" y1="260" x2="470" y2="430"><stop stop-color="#58c3e8"/><stop offset="1" stop-color="#3a9fd2"/></linearGradient>
     <radialGradient id="court-icon-hall" gradientUnits="userSpaceOnUse" cx="256" cy="200" r="380"><stop stop-color="#3a3019"/><stop offset=".55" stop-color="#1a160d"/><stop offset="1" stop-color="#0b0a08"/></radialGradient>
   </defs>
   <rect width="512" height="512" fill="url(#court-icon-hall)"/>
   <g transform="translate(41 41) scale(0.84)">
     <path fill="url(#court-icon-ball)" d="M24 260.7A232 232 0 0 1 316.7 32.1A332.5 332.5 0 0 1 24 260.7ZM25.7 283.6A355.5 355.5 0 0 0 338.5 39.2A232 232 0 0 1 472.8 173.5A585.7 585.7 0 0 0 137.1 455.2A232 232 0 0 1 25.7 283.6Z"/>
-    <path fill="url(#court-icon-gold)" d="M208 483V387.4H265V487.8A232 232 0 0 1 208 483ZM282 486.5V308.3H339V472.6A232 232 0 0 1 282 486.5ZM356 465.3V253.1H413V426.8A232 232 0 0 1 356 465.3ZM430 409.5V214.2H484.2A232 232 0 0 1 430 409.5Z"/>
+    <path fill="url(#court-icon-sky)" d="M208 483V387.4H265V487.8A232 232 0 0 1 208 483ZM282 486.5V308.3H339V472.6A232 232 0 0 1 282 486.5ZM356 465.3V253.1H413V426.8A232 232 0 0 1 356 465.3ZM430 409.5V214.2H484.2A232 232 0 0 1 430 409.5Z"/>
   </g>
 </svg>
