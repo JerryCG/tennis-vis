@@ -12,7 +12,7 @@ import pytest
 
 from tennisvis import __main__ as cli
 from tennisvis import config, live
-from tennisvis.pipeline import build, check, fetch
+from tennisvis.pipeline import build, fetch
 
 HOUR = 3600
 SLEEPS = [sys.executable, "-c", "import time; time.sleep(60)"]
@@ -219,24 +219,30 @@ def test_a_new_server_shows_the_official_lists_when_the_source_is_down(made, mon
         asked.append(options)
         if "--lists-only" not in options:
             raise RuntimeError("no answer")
+        os.utime(made / live.READY, (0, 0))     # as the update does
         made_now.append(made)
     monkeypatch.setattr(live, "builds", lambda: made_now)
     monkeypatch.setattr(live, "build", broken)
     live.prepare()
-    assert asked == [(), ("--lists-only",)] and live.age() > 365 * 24 * HOUR
+    assert asked == [(), ("--lists-only",)] and live.checked() is None
     aged(live.LIVE / live.TRIED, live.RETRY + 5)
-    assert live.due(live.QUIET)
+    assert live.due(live.QUIET) and not live.due(10)        # visitors first
     live.prepare()                              # there is a build now: it stays
     assert asked[2:] == [()] and made.exists()
 
 
 def test_the_official_lists_do_not_need_the_results(monkeypatch, tmp_path):
-    monkeypatch.setattr(build, "LIVE", tmp_path)
-    out, meta = build.build_live(results=False)
-    store = live.open_store(out)
+    for module in (config, live, build):
+        monkeypatch.setattr(module, "LIVE", tmp_path)
+    monkeypatch.setattr(cli, "visitors_first", lambda: None)
+    monkeypatch.delenv("TENNISVIS_DATA", raising=False)
+    (tmp_path / live.BUILT_FROM).write_text(fetch.state())
+    assert cli.update(argparse.Namespace(quiet=True, no_download=False, force=False, lists_only=True)) == 0
+    assert live.checked() is None and not (tmp_path / live.BUILT_FROM).exists()         # the next update is due, and does not take its files for old news
+    store = live.open_store()
     for newest in store.rows(f"select tour, max(date) d from read_parquet('{config.OFFICIAL.as_posix()}') group by 1"):
-        assert store.rows("select max(date) d from top where tour=?", [newest["tour"]])[0]["d"] == newest["d"] == meta["through"][newest["tour"]]["ranking"]
-    assert check.problems(store) == [] and meta["matches"] == json.loads((config.BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"]
+        assert store.rows("select max(date) d from top where tour=?", [newest["tour"]])[0]["d"] == newest["d"] and str(newest["d"]) == store.meta["through"][newest["tour"]]["ranking"]
+    assert store.meta["matches"] == json.loads((config.BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["matches"]
     store.con.close()
 
 

@@ -51,9 +51,11 @@ def rank_text(rank, kind="official"):
     return f"{low}-{low + 9 if low > 51 else 60}"
 
 
-def how_sure():
+def how_sure(short=False):
     """What tests say about the estimated lists. It stands where such a list is read."""
-    return f"In tests the Top 10 was right on all {ESTIMATES['lists']} lists."
+    e = ESTIMATES
+    right = f"In tests the Top 10 was right on {e['right']} of {e['lists']} lists."
+    return right if short else f"{right} {e['miss']}"
 
 
 def official_end(tour):
@@ -93,10 +95,10 @@ MISSING = {"M": ("itf", ("I",), "ITF events"), "W": ("challenger", ("C", "I", "Q
 
 
 def missing(tour):
-    """Levels below the tour whose results end long before the newest result: (the levels, a sentence about it), or nothing."""
+    """Levels below the tour whose results end long before the newest result: (the levels, a sentence about it, the last day), or nothing."""
     level, tiers, what = MISSING[tour]
     end = as_date(meta()["through"][tour][level])
-    return (tiers, f"Since {end:%B %Y} we have no results of {what}.") if (as_date(newest(tour)) - end).days > 60 else None
+    return (tiers, f"Since {end:%B %Y} we have no results of {what}.", end) if (as_date(newest(tour)) - end).days > 60 else None
 
 
 def age(dob, on=None):

@@ -33,7 +33,7 @@
      Pages write their choices into the address with TV.note, which Dash does not notice. `step` adds a step to the browser's history.
      Dash then still remembers the older address and does nothing when a link or the back button leads to it: build the page again for it. */
   let noted = null;
-  TV.note = (href, step) => { history[step ? 'pushState' : 'replaceState'](history.state, '', href); noted = location.pathname + location.search; };
+  TV.note = (href, step) => { history[step ? 'pushState' : 'replaceState'](history.state, '', href); noted = location.pathname + location.search; if (step) left(); };
   const rebuild = e => {
     const at = window.dash_component_api && window.dash_component_api.getLayout('_pages_location'), here = location.pathname + location.search;
     const quiet = e.type === 'popstate' && (!noted || noted === here); noted = null;
@@ -67,19 +67,23 @@
     stay(() => at.scrollIntoView({ behavior: 'instant' })); return at;
   };
   /* The Back button leads to the place where the visitor was. The browser tries that while the page before is still there, which is often too short. */
-  const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map(), opened = new Map();      // opened: the lists under "Show all" that the visitor opened there
-  const near = b => b.closest('[id]').id, unfold = list => list.forEach(([id, i]) => { const b = [...document.querySelectorAll('#content .show-all')].filter(x => near(x) === id)[i]; if (b && b.getAttribute('aria-expanded') === 'false') turn(b); });
+  const entry = () => window.navigation && navigation.currentEntry && navigation.currentEntry.key, places = new Map(), opened = new Map();      // opened: which lists under "Show all" were open when the visitor left
+  const near = b => b.closest('[id]').id, open = b => b.getAttribute('aria-expanded') === 'true';
+  const each = () => { const all = [...document.querySelectorAll('#content .show-all')]; return all.map(b => [b, near(b) + ' ' + all.filter(x => near(x) === near(b)).indexOf(b)]); };      // each button and its name on the page
+  const unfold = list => each().forEach(([b, name]) => { if (open(b) !== list.includes(name)) turn(b); });
+  let at = entry();        // the step of the history that the page on the screen belongs to
+  const left = () => { if (at) opened.set(at, each().filter(([b]) => open(b)).map(([, name]) => name)); at = entry(); };
   let followed = false, back = null, lists = [], shown = '', held = '';      // the path of the page that is open, and the last control that had the focus
   addEventListener('focusin', e => { const c = e.target; held = c.type === 'radio' && c.name ? `input[name="${CSS.escape(c.name)}"]:checked` : c.id ? '#' + CSS.escape(c.id) : c.classList[0] ? `#content .${CSS.escape(c.classList[0])}` : ''; });
   addEventListener('scroll', () => { const at = entry(); if (at) places.set(at, scrollY); }, { passive: true });
-  addEventListener('popstate', () => { leave(); followed = false; back = places.get(entry()) || null; lists = opened.get(entry()) || []; });
-  addEventListener('_dashprivate_pushstate', () => { leave(); followed = true; back = null; lists = []; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
+  addEventListener('popstate', () => { left(); leave(); followed = false; back = places.get(entry()) ?? null; lists = opened.get(entry()) || []; });
+  addEventListener('_dashprivate_pushstate', () => { left(); leave(); followed = true; back = null; lists = []; setTimeout(() => { if (followed) TV.arrive(); }); });       // also a link to a part of the page that is open
   /* A new page is there (called by app.py). The link that led to it is gone with the old page, or is another one now, because pages share their first elements.
      So the focus goes to the title, or to the part that the address names. A page that puts it into a field of its own keeps it there,
      and a choice that only changes the same page keeps the focus on its control. */
   TV.opened = () => requestAnimationFrame(() => {
-    nameChoices(); const y = back, open = lists, link = followed, part = y ? stay(() => { unfold(open); scrollTo({ top: y, behavior: 'instant' }); }) : TV.arrive(); followed = false; back = null; lists = [];
-    const named = document.querySelector('#content [data-title]'); if (named) setTimeout(() => { if (named.isConnected) document.title = named.dataset.title + ' | 果子狸のTennisVis'; }, 60);      // a moment after Dash has written the name of the page
+    nameChoices(); const y = back, list = lists, link = followed, part = y == null && !list.length ? TV.arrive() : stay(() => { unfold(list); if (y != null) scrollTo({ top: y, behavior: 'instant' }); }); followed = false; back = null; lists = [];
+    const named = document.querySelector('#content .stack[data-title]'); if (named) setTimeout(() => { if (named.isConnected) document.title = named.dataset.title + ' | 果子狸のTennisVis'; }, 60);      // a moment after Dash has written the name of the page
     const on = document.activeElement, same = shown === location.pathname && !part && held && document.querySelector(held), to = part || same || document.querySelector('#content h1'); shown = location.pathname;
     if (link && to && to !== on && (on === document.body || on.matches('#menu .find, #content :not(input, textarea)'))) { if (to.tabIndex < 0) to.tabIndex = -1; to.focus({ preventScroll: true }); }
   });
@@ -88,9 +92,8 @@
   document.addEventListener('click', e => {
     const b = e.target.closest && e.target.closest('.show-all, .fold-button'); if (!b) return;
     if (b.matches('.fold-button')) { const f = b.parentNode, to = f.dataset.open !== 'true'; f.dataset.open = String(to); b.setAttribute('aria-expanded', String(to)); return; }
-    turn(b); const box = b.previousElementSibling, same = [...document.querySelectorAll('#content .show-all')];
+    turn(b); const box = b.previousElementSibling;
     if (box.classList.contains('cut') && box.getBoundingClientRect().top < 0) box.scrollIntoView();
-    if (entry()) opened.set(entry(), same.filter(x => x.getAttribute('aria-expanded') === 'true').map(x => [near(x), same.filter(y => near(y) === near(x)).indexOf(x)]));
   });
   function turn(b) {
     const all = !b.previousElementSibling.classList.toggle('cut'); b.dataset.more = b.dataset.more || b.textContent;
@@ -280,22 +283,23 @@
     }
   };
   /* A page or a board that takes longer than a moment shows a moving line under the bar, and one that never came says so. Moving charts and the finder say it themselves. */
-  const waits = new Set();
-  const lost = yes => {
+  const waits = new Set(), gone = new Set();       // gone: the parts of this page that did not come
+  const lost = (part, yes) => {
+    if (yes) gone.add(part); else if (part.includes('_pages_content')) gone.clear(); else gone.delete(part);
     const said = document.querySelector('.tv-lost');
-    if (!yes) return said && said.remove();
+    if (!gone.size) return said && said.remove();
     if (said) return;
     const box = TV.el('div', 'tv-lost'), retry = TV.el('button', 'plain', 'Try again'); box.setAttribute('role', 'alert'); retry.onclick = () => location.reload();
     box.append(TV.el('p', '', 'No answer. Is there a connection?'), retry); document.body.append(box);
   };
   window.fetch = async (...given) => {
     if (!String(given[0].url || given[0]).includes('/_dash-update-component')) return again(...given);
-    const mine = {}, late = setTimeout(() => { waits.add(mine); root.dataset.waits = ''; }, 600);
+    const mine = {}, part = (/"output":"((?:[^"\\]|\\.)*)"/.exec(given[1] && given[1].body) || ['', ''])[1], late = setTimeout(() => { waits.add(mine); root.dataset.waits = ''; }, 600);
     try {
       const answer = await again(...given);
-      lost(answer.status >= 500); return answer;
+      lost(part, answer.status >= 500); return answer;
     } catch (e) {
-      if (e.name !== 'AbortError') lost(true);
+      if (e.name !== 'AbortError') lost(part, true);
       throw e;
     } finally {
       clearTimeout(late); waits.delete(mine); if (!waits.size) delete root.dataset.waits;

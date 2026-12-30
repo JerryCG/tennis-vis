@@ -150,7 +150,7 @@ def chance(pa, pb):
     rated = [queries.ratings(p).get("All") for p in (a, b)]
     if not all(r and r["played"] >= RATED for r in rated):
         return None
-    n, today = round(100 * queries.win_chance(a, b)), queries.playing(pa) and queries.playing(pb)
+    n, today = round(100 * queries.win_chance(a, b)), queries.recent(pa) and queries.recent(pb)
     full, rest = divmod(n, 4)
     dots = html.Div(className="hh-hundred", role="img", style={"--full": f"{4 * full}%", "--col": f"{100 * full / 24:.3f}%", "--rest": f"{25 * rest}%"}, **{"aria-label": f"{n} of 100 matches to {na}, {100 - n} to {nb}"})
 
@@ -160,7 +160,7 @@ def chance(pa, pb):
     groups = [html.Div([html.H3("Best of three sets"), *lines(3)])]
     if a[0] == "M":
         groups.append(html.Div([html.H3("Best of five, as at Grand Slams"), *lines(5)]))
-    old = [f"{p['name']}'s is from {r['last_date']:%b %Y}" for p, r in zip((pa, pb), rated, strict=True) if not queries.playing(p)]
+    old = [f"{p['name']}'s is from {r['last_date']:%b %Y}" for p, r in zip((pa, pb), rated, strict=True) if not queries.recent(p)]
     return ui.card(html.H2("Who would win now?" if today else "Who would win, by their last ratings?"),
                    html.Div([html.Div(f"{n}%", className="hh-chance a"), html.Div(f"{100 - n}%", className="hh-chance b"), dots], className="hh-today"),
                    html.P([f"In 100 matches {'today' if today else 'at their last ratings'}, best of three sets, ", html.Strong(na), f" would win about {n} and ", html.Strong(nb), f" about {100 - n}."], className="hh-means"),

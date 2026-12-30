@@ -298,6 +298,8 @@ def test_search_joins_names_and_invents_no_pairs():
     found = lambda q: [x["name"] for x in json.loads(feeds._feeds["search"](q=q))]      # noqa: E731
     assert found("xinyu wang") == ["Xin Yu Wang"] == [r["name"] for r in queries.people("W", text="xinyu wang", active=False)]
     assert queries.people("W", text="nadal", active=False) == []       # not Selina Dal...
+    assert [queries.people("M", text=q, active=False) for q in ("justine", "amanda")] == [[], []]     # not Justin Engel: a woman has this name
+    assert queries.search("a" * 100_000) == []                         # and quickly
     assert found("davis cup") == found("laver cup") == found("nobody has this name") == []
     assert found("graf seles") == ["Steffi Graf v Monica Seles"] and found("li na sharapova") == ["Na Li v Maria Sharapova"]
     assert found("sampras v alcaraz") == ["Pete Sampras v Carlos Alcaraz"]        # who never met needs the v
@@ -314,9 +316,24 @@ def test_a_player_below_the_tour_says_what_is_missing():
     for tour in "MW":
         text = " ".join(texts(page("about").layout()))
         assert not ui.missing(tour) or ui.missing(tour)[1][1:] in text
-    said = " ".join(texts(page("player").layout(pid="W260664")))
-    assert ("we have no results of WTA 125" in said) == bool(ui.missing("W"))
-    assert "we have no results" not in " ".join(texts(page("player").layout(pid="W216347")))      # Swiatek plays on the tour
+        if ui.missing(tour):
+            levels, note, end = ui.missing(tour)
+            below = f"""from players p where tour='{tour}' and rank_now is not null and wins+losses<0.3*(all_wins+all_losses) and
+                exists (select 1 from apps a where a.player_id=p.player_id and a.tier in {levels if len(levels) > 1 else f"('{levels[0]}')"} and a.start>date '{end}'-150)"""
+            some = [db.rows(f"select player_id {below} order by {by} limit 1")[0]["player_id"] for by in ("rank_now", "all_wins+all_losses")]       # a known one, and one with few matches
+            some += [r["player_id"] for r in db.rows(f"select player_id from players where tour='{tour}' and rank_now<600 and last_date<date '{end}'-200 and wins+losses<0.3*(all_wins+all_losses) limit 1")]
+            assert all(note in " ".join(texts(page("player").layout(pid=pid))) for pid in some), some
+    for pid in ("W216347", "W211701", "M111460", "M209259"):        # Swiatek and Siniakova play on the tour. Halys and Fery left the ITF events before 2026
+        assert "we have no results" not in " ".join(texts(page("player").layout(pid=pid)))
+
+
+def test_playing_now_means_the_same_everywhere():
+    """Somebody on the newest list whose last match we have is old: in the list of players and on their own page."""
+    for tour in "MW":
+        for r in db.rows("select player_id from players where tour=? and rank_now is not null and last_date<? order by rank_now limit 2", tour, queries.year_before(tour)):
+            p = queries.player(r["player_id"])
+            assert queries.playing(p) and not queries.recent(p) and queries.people(tour, text=p["name"], active=True)
+            assert f" {p['first_season']} to {p['last_season']}" not in " ".join(texts(page("player").band(p)))
 
 
 def test_every_match_of_a_big_draw_has_its_place():

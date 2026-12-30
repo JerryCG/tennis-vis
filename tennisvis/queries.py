@@ -79,27 +79,28 @@ _TYPED = str.maketrans({"-": " ", "'": "", "’": "", "‘": "", "`": "", "´": 
 _NAME = "' ' || strip_accents(lower(translate(name,'-''’',' '))) || ' ' n"
 
 
-def _ways(words):
-    """The two ways to look for typed words: the SQL for one of them, and the words to be found anywhere, at the beginning of a name and as a whole name.
-    The second way is asked only if nobody is found. It lets a typed word run over several names: "xinyu wang" is Xin Yu Wang here."""
-    yield "contains(n, strip_accents(lower(?)))", words, [f" {w}" for w in words], [f" {w} " for w in words]
+@cached
+def _typed(text):
+    """How to look for a typed text: the SQL for one word, and the words to be found anywhere, at the beginning of a name and as a whole name.
+    If no man and no woman has the words in their name, a word may run over several names: "xinyu wang" is Xin Yu Wang here."""
+    words, one = text[:80].translate(_TYPED).split(), "contains(n, strip_accents(lower(?)))"
+    if not words or db.rows(f"select 1 from (select {_NAME} from players) where {' and '.join([one] * len(words))} limit 1", *words):
+        return one, words, [f" {w}" for w in words], [f" {w} " for w in words]
     plain = ["".join(c for c in unicodedata.normalize("NFKD", w.lower()) if not unicodedata.combining(c)) for w in words]
     joined = [" " + " ?".join(map(re.escape, w)) for w in plain]
-    yield "regexp_matches(n, ?)", joined, joined, [f"{w} " for w in joined]
+    return "regexp_matches(n, ?)", joined, joined, [f"{w} " for w in joined]
 
 
 @cached
 def search(text="", tour=None, limit=40):
     """Players whose name contains every typed word. Accents do not matter. First those with a name that begins with each word, the best known on top,
     where a whole name counts ten times: "wu" finds Yibing Wu before Bart Wuyts, and "will" still finds Serena Williams before a Will nobody knows."""
-    words, found = text.translate(_TYPED).split() or [""], []
-    for one, inside, begins, whole in _ways(words):
-        has = [one] * len(words)
-        found = found or db.rows(f"""select player_id, tour, name, ioc, first_season, last_season from (select *, {_NAME} from players)
-            where {" and ".join([*has, "(?::text is null or tour=?)"])}
-            order by {" and ".join(has)} desc, weight * 10 ** ({" + ".join(f"{h}::int" for h in has)}) desc nulls last, name, player_id limit ?""",
-                                 *inside, tour, tour, *begins, *whole, limit)
-    return found
+    one, inside, begins, whole = _typed(text)
+    has = [one] * len(inside)
+    return db.rows(f"""select player_id, tour, name, ioc, first_season, last_season from (select *, {_NAME} from players)
+        where {" and ".join([*has, "(?::text is null or tour=?)"])}
+        order by {" and ".join(has) + " desc, " if has else ""}weight * 10 ** ({" + ".join(f"{h}::int" for h in has) or 0}) desc nulls last, name, player_id limit ?""",
+                   *inside, tour, tour, *begins, *whole, limit)
 
 
 OTHER_NAMES = {"french open": "roland garros", "montreal": "canad", "toronto": "canad", "tour finals": "finals", "masters cup": "atp finals"}
@@ -121,28 +122,30 @@ def find_events(text, limit=4):
 def people(tour, country=None, active=True, order="rank", text="", limit=25):
     """The list of all players, or of those with a match in the year before the newest result or a place on the newest ranking list. Typed words work as in search().
     order: rank, elo, titles or slams. Those who play now are ordered by today's ranking and Elo, everyone by their best. In each row `found` counts all who fit."""
-    words, rank, elo = text.translate(_TYPED).split(), *(("rank_now", "elo") if active else ("best_rank", "elo_peak"))
+    (one, inside, begins, _), rank, elo = _typed(text), *(("rank_now", "elo") if active else ("best_rank", "elo_peak"))
     by = {"rank": f"{rank} nulls last", "elo": f"{elo} desc nulls last", "titles": "titles desc, slams desc", "slams": "slams desc, titles desc"}[order]
-    found = []
-    for one, inside, begins, _ in _ways(words):
-        has = [one] * len(words)
-        found = found or db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')),
-              named as (select *, {_NAME} from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=? or rank_now is not null))
-            select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
-            from named left join newest using(player_id) where {" and ".join(["true", *has])}
-            order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name, player_id limit ?""",
-                                 tour, country, country, active, year_before(tour), *inside, *begins, limit)
-    return found
+    has = [one] * len(inside)
+    return db.rows(f"""with newest as (select player_id, kind from estimates where date=(select max(date) from estimates) and date>(select max(date) from top where tour='M')),
+          named as (select *, {_NAME} from players where tour=? and (?::text is null or ioc=?) and (not ? or last_date>=? or rank_now is not null))
+        select player_id, name, tour, ioc, first_season, last_season, slams, titles, {rank} rank, case when {active} then coalesce(kind, rank_kind) end kind, {elo} elo, count(*) over() found
+        from named left join newest using(player_id) where {" and ".join(["true", *has])}
+        order by {"".join(f"{h} desc, " for h in has)}{by}, weight desc nulls last, name, player_id limit ?""",
+                   tour, country, country, active, year_before(tour), *inside, *begins, limit)
 
 
 def year_before(tour):
-    """One year before the newest result: who had a match since then is playing now."""
+    """One year before the newest result."""
     return dt.date.fromisoformat(live.newest(tour)) - dt.timedelta(days=365)
 
 
-def playing(p):
-    """Had a match in the year before the newest result."""
+def recent(p):
+    """Had a match in the year before the newest result, so their Elo rating is of today."""
     return bool(p["last_date"]) and p["last_date"] >= year_before(p["tour"])
+
+
+def playing(p):
+    """Plays now, as in the list of all players: had a match in that year, or stands on the newest ranking list."""
+    return recent(p) or p["rank_now"] is not None
 
 
 @cached

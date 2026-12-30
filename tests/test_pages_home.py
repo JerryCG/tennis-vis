@@ -153,6 +153,64 @@ def test_typing_on_all_players_needs_no_click(visitor):
     page.wait_for_function("document.activeElement.matches('#content h1')")
 
 
+def test_a_tap_on_back_leads_to_the_lists_as_they_were(visitor):
+    """The Back button opens the lists again that were open when the visitor left, and no others."""
+    page, address = visitor(viewport={"width": 390, "height": 844}, has_touch=True, is_mobile=True)
+    lists = lambda: page.evaluate("[...document.querySelectorAll('#content .show-all')].map(b => b.getAttribute('aria-expanded'))")       # noqa: E731
+
+    page.goto(f"{address}/latest")              # opened without scrolling
+    page.wait_for_selector("#champions .show-all")
+    page.locator("#champions .show-all").evaluate("b => b.click()")
+    open_ones = lists()
+    page.evaluate("document.querySelector('#champions li:last-child a[href^=\"/player/\"]').click()")
+    page.wait_for_selector(".pl-grid")
+    page.go_back()
+    page.wait_for_function("document.querySelector('#champions .show-all')?.getAttribute('aria-expanded') === 'true'")
+    assert lists() == open_ones and open_ones.count("true") == 1
+
+    page.goto(f"{address}/dynamics")            # the weeks at No. 1 are opened, and closed again by a choice before leaving
+    page.wait_for_selector("#weeks-body .show-all")
+    page.locator("#weeks-body .show-all").evaluate("b => b.click()")
+    page.locator("#content label", has_text="Women").first.click()
+    page.wait_for_timeout(900)
+    link = page.evaluate("[...document.querySelectorAll('#content a[href^=\"/geotennis\"]')].at(-1).getAttribute('href')")
+    page.locator(f"#content a[href='{link}']").last.scroll_into_view_if_needed()
+    page.wait_for_timeout(300)
+    before, was = lists(), page.evaluate("scrollY")
+    page.locator(f"#content a[href='{link}']").last.evaluate("a => a.click()")
+    page.wait_for_function("location.pathname === '/geotennis' && !document.querySelector('#weeks-body')")
+    page.go_back()
+    page.wait_for_selector("#weeks-body .show-all")
+    page.wait_for_function(f"Math.abs(scrollY - {was}) < 3")
+    assert lists() == before and "true" not in before
+
+
+def test_a_tap_on_a_link_changes_the_title_of_the_window(visitor):
+    """Plotly gives its buttons the same attribute from which two pages take their title."""
+    page, address = visitor(viewport={"width": 1440, "height": 900})
+    page.goto(f"{address}/dynamics")
+    page.wait_for_selector(".js-plotly-plot .modebar-btn", state="attached", timeout=15000)
+    for href, title in (("/elo", "Elo"), ("/dynamics", "Dynamics"), ("/player/M104745", "Rafael Nadal"), ("/h2h?a=M104745&b=M103819", "Rafael Nadal v Roger Federer")):
+        page.evaluate(f"TV.go('{href}')")
+        page.wait_for_function(f"document.title.startsWith('{title}')")
+        page.wait_for_timeout(500)
+        assert page.title().startswith(title)
+
+
+def test_a_tap_that_gets_no_answer_says_so(visitor):
+    """One board is lost and the others come: the notice stays until this board is there or another page opens."""
+    page, address = visitor(viewport={"width": 1440, "height": 900})
+    lose = lambda r: r.fulfill(status=500) if "rec-table" in (r.request.post_data or "") else r.continue_()       # noqa: E731
+    page.route("**/_dash-update-component*", lose)
+    page.goto(f"{address}/records")
+    page.wait_for_selector(".tv-lost")
+    page.wait_for_timeout(900)
+    assert page.locator(".tv-lost").count() == 1
+    page.unroute("**/_dash-update-component*")
+    page.evaluate("TV.go('/about')")
+    page.wait_for_function("document.title.startsWith('About') && !document.querySelector('.tv-lost')")
+
+
 @pytest.fixture(scope="module")
 def latest():
     with site.server.test_request_context("/latest"):
@@ -178,7 +236,7 @@ def test_latest_dates_both_top_tens(latest):
 
 def test_latest_says_who_won_where_and_when(latest):
     news = queries.latest_champions(8)
-    assert [h for h in links(latest["champions"]) if "season=" in h] == [ui.url("/tournaments", tour=r["tour"], name=r["name"], season=r["start"].year) for r in news]
+    assert [h for h in links(latest["champions"]) if "season=" in h] == [ui.url("/tournaments", tour=r["tour"], name=r["name"], season=r["season"]) for r in news]
     text = words(latest["champions"])
     assert all(r["champion"] in text and ui.day(r["start"])[:-5] in text for r in news)
     assert "Men’s Finals" not in text and "’s Slam" not in text       # a level only where the name does not say it

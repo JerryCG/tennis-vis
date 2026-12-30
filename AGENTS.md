@@ -15,7 +15,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 | What data is served | `uv run python -m tennisvis status` |
 | Data checks | `uv run python -m tennisvis check` |
 | Rebuild the base (rare, 465 MB download the first time) | `uv run python -m tennisvis base` |
-| Tests and lint | `uv run pytest -q` and `uv run ruff check .`. Run the tests again with `TENNISVIS_DATA=base`: that is what visitors see when a new server could not build the newest data |
+| Tests and lint | `uv run pytest -q` and `uv run ruff check .`. Run the tests again with `TENNISVIS_DATA=base`: the committed data alone, the last resort of a new server |
 | Test a running site | `uv run python tests/visit.py http://127.0.0.1:8050` loads every page. `tests/browse.py` also asks for all that a browser asks for, and shows how fast the answers come |
 | Test in a real browser | `uv run --with playwright pytest -k "tap or typing"` (needs Microsoft Edge, otherwise skipped) |
 | After changing dependencies | `uv lock`, then `uv export --locked --no-dev --no-hashes -q -o requirements.txt` |
@@ -34,7 +34,7 @@ Everything runs through uv. On Windows, set `PYTHONUTF8=1` first.
 - **A player has a wrong country, name or birthplace.** Add a row to `maps/player_fixes.csv` or correct `maps/men_profiles.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
 - **Two people share one id, or matches at the age of twelve are missing from a career.** Add a row to `maps/player_moves.csv`: `new_id` is the player's own id, or starts with an N for an unknown namesake. It needs a new base, which adds about 95 MB to the repository, so collect such corrections.
 - **A tournament has a wrong name or level.** The rules are in `tennisvis/pipeline/tiers.py` and `maps/men_series.csv`. Then run `base --no-download` and `update --force --no-download`, and commit `data/base`.
-- **TennisMyLife is gone or has changed its files.** `pipeline/fetch.py` downloads and `pipeline/tml.py` merges. The site runs on the base alone if it must.
+- **TennisMyLife is gone or has changed its files.** `pipeline/fetch.py` downloads and `pipeline/tml.py` merges. Without them a new server shows results to June 2026 and all official lists (`update --lists-only`).
 - **The live site is old.** Open `/healthz`: `built` says when the data was made, `checked` when it was last compared with the sources. Then read the host's log for lines from `tennisvis.live`.
 
 ## Rules
@@ -76,7 +76,7 @@ The moving charts are drawn in the browser, not by Plotly: `network` (Home), `ra
 - A row of examples to try is `html.Div([html.Span("Try"), buttons or links], className="try")`.
 - `ui.tour_switch` stands in the heading. The browser remembers men or women and the menu carries it along (`TV.mine`), so a page must read `tour` from its address. A page without the switch links with `ui.mine(text, href)`, which keeps that choice.
 - Links to other pages carry the players, the tour and the date.
-- `/feed/search` answers the finder: players, tournaments, a tournament with a year, and two names with or without "v" between them. Pages come from the menu.
+- `/feed/search` answers the finder: players, tournaments, a tournament with a year, and two names with "v" between them, or without it if the two have met. Pages come from the menu.
 - Decide by the `kind` of a list whether it is estimated, never by its date: estimated weeks can lie between official ones. `ui.official_end(tour)` is the day of the newest official list and `ui.guessed_weeks()` names the estimated weeks. `ESTIMATES` in `tennisvis/config.py` holds the numbers of the tests of the estimated ones. `ui.how_sure()` and `ui.rank_text()` are built from them. After a change of the estimate test it again, also against the official lists of 2026, and write the new numbers there.
 - When a page opens, `TV.opened` puts the focus on its title, or on the part that the address names, and the Back button leads to the old place.
 

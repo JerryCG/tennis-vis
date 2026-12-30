@@ -293,7 +293,7 @@ details.table-view summary { cursor: pointer; color: var(--link); width: fit-con
 .tv-error { color: var(--muted); padding: 40px 0 0; text-align: center; }
 .tv-error + button { display: block; margin: 0 auto; }
 /* a page that takes its time, and one that never came (10-core.js) */
-[data-waits] body > div::before { content: ""; position: fixed; z-index: 41; left: 0; right: 0; top: var(--bar-height); height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent) no-repeat 0 0 / 40% 100%; animation: tv-waits 1.3s ease-in-out infinite; }
+[data-waits] #react-entry-point::before { content: ""; position: fixed; z-index: 41; left: 0; right: 0; top: var(--bar-height); height: 2px; background: linear-gradient(90deg, transparent, var(--gold), transparent) no-repeat 0 0 / 40% 100%; animation: tv-waits 1.3s ease-in-out infinite; }
 @keyframes tv-waits { from { background-position: -70% 0; } to { background-position: 170% 0; } }
 .tv-lost { position: fixed; z-index: 48; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 18px; width: max-content; max-width: calc(100vw - 28px); padding: 10px 12px 10px 22px; border: 1px solid var(--rim); border-radius: 99px; background: var(--card); box-shadow: var(--shade); }
 .tv-lost p { margin: 0; } .tv-lost button { flex: none; }
@@ -370,9 +370,9 @@ footer.site p { display: flex; flex-wrap: wrap; justify-content: space-between; 
 /* Paper: the browser goes to the day session first (10-core.js). Of every choice only the chosen one is printed, and nothing waits to move. */
 @media print {
   *, ::before, ::after { animation: none !important; transition: none !important; }
-  :root { --side: 0px; } html[data-theme] { --page: #fff; --card: #fff; background: none; } body { background: none; } body::before, body::after { display: none; }       /* white, up to the margins of the sheet */
+  :root { --side: 0px; } html[data-theme] { --page: #fff; --card: #fff; background: none; } body { background: none; } body::before, body::after, #react-entry-point::before { display: none; }       /* white, up to the margins of the sheet */
   .hall { display: block; } main { padding-bottom: 0; } main .stack > :last-child { margin-bottom: 0; }
-  #menu, .trail, footer.site, .onward, .try, .dash-dropdown-clear, .show-all, .fold-button, .tv-timeline, .tv-tip, button.primary, .switch label:not(:has(:checked)), details:not([open]), main .slider { display: none; }
+  #menu, .trail, footer.site, .onward, .try, .dash-dropdown-clear, .show-all, .fold-button, .tv-timeline, .tv-tip, .tv-lost, button.primary, .switch label:not(:has(:checked)), details:not([open]), main .slider { display: none; }
   .court { padding: 0 0 14px; }
   .card { padding-inline: 0; border: 0; box-shadow: none !important; break-inside: avoid; } .card * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
   .switch, .switch label { padding: 0; border: 0; background: none !important; }

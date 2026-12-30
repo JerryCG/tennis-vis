@@ -128,13 +128,14 @@ def build(limit, *options):
 
 
 def checked():
-    """When the newest build was made or confirmed, in UTC. None without one: then the site runs on the base."""
+    """When the newest build was compared with the source of the results, in UTC. None if it never was: then the site runs on what is committed."""
     newest = next(iter(builds()), None)
-    return dt.datetime.fromtimestamp((newest / READY).stat().st_mtime, dt.UTC).isoformat(timespec="seconds") if newest else None
+    when = (newest / READY).stat().st_mtime if newest else 0
+    return dt.datetime.fromtimestamp(when, dt.UTC).isoformat(timespec="seconds") if when else None
 
 
 def age():
-    """Seconds since then. Without a build, an update is due."""
+    """Seconds since then. If it never was, an update is due."""
     return time.time() - dt.datetime.fromisoformat(when).timestamp() if (when := checked()) else EVERY
 
 
@@ -169,7 +170,6 @@ def prepare(limit=600, *options):
             prune()     # what it left behind
             if not builds():
                 build(180, "--lists-only")
-                os.utime(builds()[0] / READY, (0, 0))       # not compared with the sources: the next try stays due
 
 
 def between_workers():
@@ -204,7 +204,7 @@ def due(quiet):
     late = age() - EVERY
     if late < 0 or _since(TRIED) < RETRY or _since(ROOM) < EVERY:       # a download may fail every hour, but a build that fails costs visitors a pause
         return False
-    return quiet >= QUIET or late >= EVERY or not builds() and _since(TRIED) >= EVERY       # visitors first. After another half day of waiting it goes ahead all the same
+    return quiet >= QUIET or late >= EVERY or not checked() and _since(TRIED) >= EVERY       # visitors first. After another half day of waiting it goes ahead all the same
 
 
 def _watch():

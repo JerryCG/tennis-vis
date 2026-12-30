@@ -143,6 +143,15 @@ def elo_places(p):
     return f"No. {everywhere} now" + (f", No. {best} on {surface.lower()}" if best < everywhere else "")
 
 
+def gap(p, f):
+    """A line for whoever still played below the tour when our results of these levels ended, or is ranked for matches that we do not have at all."""
+    if on_tour(p) or not queries.playing(p) or not (missing := ui.missing(p["tour"])):
+        return None
+    levels, text, end = missing
+    late = f.tier[f.day > pd.Timestamp(end) - pd.Timedelta(days=183)]
+    return html.P(text, className="note") if late.isin(levels).any() or late.empty and p["rank_now"] is not None else None
+
+
 def now_card(p, f, ranks, won):
     season = int(f.season.iloc[-1])
     g = f[(f.season == season) & (f.status != "W/O") & (f.tier.isin(queries.TOUR) | (not on_tour(p)))]
@@ -150,9 +159,8 @@ def now_card(p, f, ranks, won):
     rank, about = standing(p, ranks) or ("–", "Not on the last list")
     figures = [ui.tile("Ranking", big(rank), about), ui.tile("Elo rating", big(p["elo"]), elo_places(p)) if p["elo"] else None,
                ui.tile(f"Season {season}", big(ui.record(g.won.sum(), (~g.won).sum())), f"{len(names)} titles" if len(names) > 1 else f"Title: {names[0]}" if names else "No title" if on_tour(p) else "All levels")]
-    year, gap = charts.elo_year(f), None if on_tour(p) else ui.missing(p["tour"])
-    gap = gap and html.P(gap[1], className="note") if gap and f.tier[f.season >= season - 1].isin(gap[0]).any() else None
-    return ui.card(html.H2(f"Where {'he' if p['tour'] == 'M' else 'she'} stands now"), html.Div(figures, className="pl-now"), gap,
+    year = charts.elo_year(f)
+    return ui.card(html.H2(f"Where {'he' if p['tour'] == 'M' else 'she'} stands now"), html.Div(figures, className="pl-now"), gap(p, f),
                    *([html.Div([html.Span("Elo, last twelve months"), html.Span([html.I(style={"background": "var(--s1)"}), "Won"]), html.Span([html.I(style={"background": "var(--s2)"}), "Lost"])], className="tv-key pl-key"),
                       chart(year, 210)] if year else []))
 
@@ -319,15 +327,15 @@ def page(pid):
         return html.Div([ui.heading("Player not found", "Nobody in the data has this address.", "/players"), ui.onward(dcc.Link("All Players", href="/players"))], className="stack")
     f, won, ranks = queries.career(pid), queries.titles_of(pid), queries.rank_history(pid)
     small, got, met = len(f) <= FEW, charts.slam_results(f), charts.rivals(f, pid)
-    cards = few(f, ranks) if small else many(p, f, won, ranks, got, met)
+    cards = few(p, f, ranks) if small else many(p, f, won, ranks, got, met)
     return html.Div([band(p, links=not small), tiles(p, won, got), html.Div(cards, className="grid pl-grid"), onward(p, met, small),
                      dcc.Store(id="pl-seen", data={"id": pid, "name": p["name"], "tour": p["tour"], "ioc": p["ioc"], "from": p["first_season"], "to": p["last_season"]})], className="stack")
 
 
-def few(f, ranks):
+def few(p, f, ranks):
     """The page of somebody who played little: every match, and the ranking when that is all there is."""
     if len(f):
-        return [ui.card(html.H2("Every match" if len(f) > 1 else "The one match"), matches(f), wide=True)]
+        return [ui.card(html.H2("Every match" if len(f) > 1 else "The one match"), gap(p, f), matches(f), wide=True)]
     figure = charts.rank_line(ranks) if len(ranks) >= 10 else None
     return [ui.card(html.H2("Ranking"), html.P("No singles match of this player is in the data, only rankings.", className="note top"), chart(figure, 360), wide=True) if figure
             else ui.card(html.H2("No matches yet"), html.P("No singles match of this player is in the data.", className="note"), wide=True)]
@@ -349,7 +357,7 @@ def many(p, f, won, ranks, got, met):
     seasons = [ui.card(line("Season by season", dcc.Link(ALL, href=every), None if here else "All levels"), html.Div(seasons_table(f, ranks, won, not here), className="pl-seasons"), wide=True)]
     how = pair(ui.card(line("Matches won", dcc.Link("Compare", href=ui.url("/stats", players=pid)), "Tour level" if here else "All levels"), rate_bars(rates)) if any(rates) else None,
                ui.card(line("Main rivals", dcc.Link("Any opponent", href=ui.url("/h2h", a=pid))), ui.live("bars", data=met, height=48 * len(met["rows"]) + 30, label=f"The opponents {p['name']} met most, with wins and losses")) if met else None)
-    latest = ui.card(line("Latest matches" if now else "Last matches", dcc.Link(ALL, href=every)), matches(f.tail(7)))
+    latest = ui.card(line("Latest matches" if now else "Last matches", dcc.Link(ALL, href=every)), None if now else gap(p, f), matches(f.tail(7)))
     if now:
         return [now_card(p, f, ranks, won), latest, *slams, *lines, *seasons, *titles, *how]
     latest.className = "card wide"

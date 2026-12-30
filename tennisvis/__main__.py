@@ -45,7 +45,10 @@ def update(args):
         print("REJECTED, the old data stays:\n- " + "\n- ".join(bad), file=sys.stderr)
         return 1
     (out / live.READY).write_text(json.loads((BASE / "recent" / "meta.json").read_text(encoding="utf-8"))["built"])
-    if not args.lists_only:
+    if args.lists_only:         # never compared with the source of the results, so the next update stays due
+        os.utime(out / live.READY, (0, 0))
+        (LIVE / live.BUILT_FROM).unlink(missing_ok=True)
+    else:
         (LIVE / live.BUILT_FROM).write_text(sources, encoding="utf-8")      # last: rejected files are not old news, or /healthz would call them compared
     live.prune()
     say(f"PASS: {meta['matches']:,} matches, men through {meta['through']['M']['tour']}, women through {meta['through']['W']['tour']} "
