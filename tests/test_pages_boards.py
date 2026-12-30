@@ -112,6 +112,18 @@ def test_the_notes_are_true():
     assert "a little higher" in board("hours", years=(2018, 2025))["notes"]
 
 
+def test_stripes_are_explained_only_where_they_are_seen(monkeypatch):
+    """The only man with an estimated week can be far below the ten that are shown."""
+    men = [{"player_id": f"M{n}", "name": f"Man {n}", "ioc": "GER", "official": 90 - n, "guess": 0, "n": 90 - n} for n in range(20)]
+    monkeypatch.setattr(queries, "weeks_at_top", lambda *_: men)
+    men[15] |= {"guess": 1}
+    _, data, guessed = page("leaderboard").week_bars("M", ALL, {"show": 10})
+    assert not guessed and "keys" not in data and "parts" not in data["rows"][0]
+    men[2] |= {"guess": 1}
+    _, data, guessed = page("leaderboard").week_bars("M", ALL, {"show": 10})
+    assert guessed and data["rows"][2]["text"] == "88 + 1" and len(data["keys"]) == 2
+
+
 def test_an_empty_board_offers_a_way_out():
     early, strict = board("hours", years=(1877, 1900)), board("wins", surface="Carpet", years=(2023, 2025))
     assert early["rows"] == [] and not early["no_near"] and early["clears"] == "years" and "1991" in early["data"]
@@ -132,7 +144,7 @@ def title(layout):
 
 @pytest.mark.parametrize("tour", ["M", "W"])
 def test_tournaments_open_on_the_newest_grand_slam(tour):
-    newest = max(({"name": n} | queries.editions(tour, n)[0] for n in queries.SLAMS), key=lambda e: e["start"])
+    newest = max(({"name": n} | next(e for e in queries.editions(tour, n) if e["champion_id"]) for n in queries.SLAMS), key=lambda e: e["start"])
     shown = tournament(tour)
     assert title(shown) == f"{newest['name']} {newest['season']}"
     assert newest["champion"] in texts(shown)

@@ -328,7 +328,7 @@ def test_open_era_starts_on_its_first_day():
 
 def test_weeks_at_the_top_keep_estimates_apart():
     men = {w["player_id"]: w for w in queries.weeks_at_top("M")}
-    assert [men[p]["official"] for p in ("M104925", "M103819", "M206173")] == [428, 310, 75]
+    assert [men[p]["official"] for p in ("M104925", "M103819", "M101948")] == [428, 310, 286]
     assert all(w["official"] + w["guess"] == w["n"] for w in men.values()) and men["M104925"]["guess"] == 0
     women = {w["player_id"]: w["official"] for w in queries.weeks_at_top("W")}
     assert women["W200414"] == 377

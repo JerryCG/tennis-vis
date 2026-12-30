@@ -98,7 +98,7 @@ def main():
     u.set_defaults(run=update)
     sub.add_parser("status").set_defaults(run=status)
     c = sub.add_parser("rankings")
-    c.add_argument("--again", action="store_true", help="link the downloaded lists once more, after a change of official_links.csv")
+    c.add_argument("--again", action="store_true", help="read all files in data/raw/official once more: after a change of official_links.csv, or with a new saved page of the ATP")
     c.set_defaults(run=rankings)
     c = sub.add_parser("check")
     c.add_argument("--fresh-days", type=int, default=None, help="also fail if the newest result is older than this")

@@ -152,12 +152,13 @@ def title_bars(kind, tour, years, surface, more):
 
 
 def week_bars(tour, years, more):
-    """Weeks at No. 1. Those from estimated lists stand apart from the official ones."""
+    """Weeks at No. 1. Those from estimated lists stand apart from the official ones, and the last value says if a bar shown has some."""
     rows = queries.weeks_at_top(tour, *years)
-    if any(r["guess"] for r in rows):
-        more |= {"parts": {"official": ("Official lists", 4), "guess": ("Estimated", 4)},
-                 "text": lambda r: f"{r['official']} + {r['guess']}" if r["official"] and r["guess"] else f"{r['guess']} est." if r["guess"] else str(r["official"])}
-    return rows, moving.bars(rows, "n", tip=lambda r: [["official weeks", r["official"]], *([["estimated weeks", r["guess"]]] if r["guess"] else [])], **more)
+    more["tip"] = lambda r: [["official weeks", r["official"]], *([["estimated weeks", r["guess"]]] if r["guess"] else [])]
+    data = moving.bars(rows, "n", parts={"official": ("Official lists", 4), "guess": ("Estimated", 4)}, **more,
+                       text=lambda r: f"{r['official']} + {r['guess']}" if r["official"] and r["guess"] else f"{r['guess']} est." if r["guess"] else str(r["official"]))
+    guessed = any(r["parts"][1] for r in data["rows"])
+    return rows, data if guessed else moving.bars(rows, "n", **more), guessed
 
 
 def stat_bars(kind, tour, years, surface, level, least, n, more):
@@ -225,13 +226,13 @@ def notes(kind, tour, years, level, guessed=False):
 def board(kind, tour, years, surface, level, least, n):
     _, title, slot = BOARDS[kind]
     surface, level = surface if surface in SURFACES and kind != "weeks" else None, level if kind not in FIXED else None
-    (first, last), men, rate = years, ui.TOUR_NAMES[tour].lower(), None
+    (first, last), men, rate, guessed = years, ui.TOUR_NAMES[tour].lower(), None, False
     known = max(queries.played_seasons(tour)[0], STARTS.get(kind, {}).get(tour, FIRST), SINCE.get(level, {}).get(tour, FIRST))
     more = {"slot": slot, "step": 40 if n == 10 else 36, "numbered": True, "show": n}
     more["empty"] = (f"These numbers start in {known} for {men}." if last < known else "Nobody has played that many matches in this selection." if least != "auto"
                      else f"There were no such {'titles' if kind in GROUPS['Titles'] else 'matches'}.")
     if kind == "weeks":
-        rows, data = week_bars(tour, years, more)
+        rows, data, guessed = week_bars(tour, years, more)
     elif kind in TITLES or kind == "big":
         rows, data = title_bars(kind, tour, years, surface, more)
     else:
@@ -243,5 +244,5 @@ def board(kind, tour, years, surface, level, least, n):
     after = [dcc.Link("Compare the first five" if len(top) == 5 else "Compare them", href="/stats?players=" + ",".join(top))] if len(top) > 1 else []
     after += [dcc.Link("Their careers, year by year", href=ui.url("/dynamics", tour=tour, players=",".join(top)) + "#careers")] if len(top) > 1 else []
     after.append(dcc.Link("Every tournament and its champions", href=ui.url("/tournaments", tour=tour)))
-    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, level, kind == "weeks" and any(r["guess"] for r in rows)), ui.onward(*after),
+    return (ui.pack(data), title, ", ".join(filter(None, about)), notes(kind, tour, years, level, guessed), ui.onward(*after),
             kind == "weeks", kind in FIXED, rate is None, bool(rows), near[1], near[0])

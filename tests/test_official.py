@@ -1,6 +1,7 @@
 """The official lists that come from the tours: reading them, knowing who is who, and what the site makes of them."""
 
 import datetime as dt
+import gzip
 
 import duckdb
 import pandas as pd
@@ -15,7 +16,7 @@ MONDAY = dt.date(2026, 12, 28)
 
 
 def person(pid, name, ioc=None, dob=None, last=dt.date(2026, 11, 1), rank=None):
-    return {"player_id": pid, "name": name, "ioc": ioc, "dob": dob, "last_date": last, "rank_now": rank}
+    return {"player_id": pid, "name": name, "ioc": ioc, "dob": dob, "last_date": last, "ranked": rank is not None}
 
 
 def test_lines_of_the_atp():
@@ -25,6 +26,33 @@ def test_lines_of_the_atp():
             "2345 T Luo, Jun Hao (CHN) 1 0 0 090 1": ("2345", "Luo", "Jun Hao", "CHN", "1")}
     assert all(official.LINE.match(line).groups() == parts for line, parts in said.items())
     assert not any(official.LINE.match(x) for x in ("1000 Points", "Page 47 of 47 Rankings/ Numerical Order/ Complete/ Singles Report as of Dec 27, 2026", "Dec 28, 2026 Grand Slam"))
+
+
+PAGE = """<option value="Current Week">2026.09.14</option><option value="2026-08-31" {}>2026.08.31</option>
+<tr class="lower-row"><td class="rank bold heavy tiny-cell" colspan="2">5</td><use href="/flags.svg#flag-aus" /><a href="/en/players/alex-de-mi&#241;aur/dh58/overview">A.</a>
+<a href="/en/players/x/dh58/rankings-breakdown?team=singles"> 3,650 </a></td></tr>"""
+
+
+def test_a_saved_page_of_the_atp(tmp_path):
+    """Everybody is on it twice. A page of another week than its name says, or of an unknown one, is not taken."""
+    file, row = tmp_path / "2026-08-31.html", (5, 3650, "Alex De Miñaur", "AUS", None)
+    file.write_text(PAGE.format("selected") * 2, encoding="utf-8")
+    assert official.webpage(file) == (dt.date(2026, 8, 31), [row])
+    file.write_bytes(gzip.compress(PAGE.format("selected").encode()))
+    assert official.webpage(file)[1] == [row]
+    other = tmp_path / "2026-08-24.html"
+    for mark, week in (("selected", "2026.08.31"), ("", "an unknown week")):
+        other.write_text(PAGE.format(mark), encoding="utf-8")
+        with pytest.raises(ValueError, match=f"shows the list of {week}"):
+            official.webpage(other)
+
+
+def test_a_list_that_moved_between_two_pages_is_read_again(monkeypatch, tmp_path):
+    one, two = (1, 9, "A B", "AUS", None), (2, 8, "C D", "USA", None)
+    reads = [[one, one], [one, two]]
+    monkeypatch.setattr(official, "RAW_OFFICIAL", tmp_path)
+    monkeypatch.setattr(official, "_women", lambda day: reads.pop(0))
+    assert official.women(MONDAY) == [one, two] and not reads
 
 
 def test_who_is_who():
@@ -76,6 +104,16 @@ def test_women_get_the_rank_of_the_week():
     assert got == [(None,) * 4, (5, 50, None, None), (5, 50, None, None), (1, 100, None, None), (1, 100, 2, 90), (7, 70, 8, 80), (None,) * 4]
 
 
+def test_men_get_the_official_place_of_the_week():
+    """In weeks whose list we hold, also for qualifying. On a Monday without a list the one before counts, and a week whose list we lack keeps what the match file says."""
+    con = duckdb.connect()
+    con.execute("""create table events as select * from (values ('E1', 'G', 'Wimbledon', date '2026-06-29', 'M'), ('E1Q', 'Q', 'Wimbledon', date '2026-06-22', 'M'), ('E2', 'M', 'Canada', date '2026-08-02', 'M'), ('E3', 'C', 'Sion', date '2026-08-17', 'M')) t(event_id, tier, name, start, tour);
+        create table recent as select * from (values ('M', 'E1', date '2026-06-29', 'a', 'b', 29, 1680, 99, 658), ('M', 'E1Q', date '2026-06-22', 'b', 'a', 99, 658, 29, 1680), ('M', 'E2', date '2026-08-02', 'a', 'b', 29, 1680, 90, 700), ('M', 'E3', date '2026-08-17', 'a', 'b', 29, 1680, 90, 700))
+        t(tour, event_id, start, winner_id, loser_id, winner_rank, winner_points, loser_rank, loser_points)""")
+    ranks.correct(con, "select 'a' player_id, unnest([date '2026-06-29', date '2026-08-10']) date, 4 rank, 4390 points")
+    assert con.execute("select winner_rank, winner_points, loser_rank, loser_points from recent order by event_id").fetchall() == [(4, 4390, 99, 658), (99, 658, 4, 4390), (29, 1680, 90, 700), (4, 4390, 90, 700)]
+
+
 def test_dotted_lines_meet_the_solid_ones():
     days = pd.date_range("2026-06-01", periods=6, freq="7D")
     h = pd.DataFrame({"date": days, "rank": [3, 3, 2, 2, 1, 1], "kind": ["official", "official", "estimated", "observed", "official", "official"]})
@@ -95,7 +133,7 @@ def test_the_hover_names_every_player_once():
 
 
 def test_a_lonely_place_is_a_dot():
-    """Men below the Top 100 have the list of 8 June and the one of 28 December 2026, and nothing between them."""
+    """An official place far from any other list, as after a long pause."""
     h = pd.DataFrame({"date": pd.to_datetime(["2026-06-01", "2026-06-08", "2026-12-28"]), "rank": [160, 161, 105], "kind": "official"})
     assert list(metrics.rank_dots(h)["rank"]) == [105] and any(t.mode == "markers" and list(t.y) == [105] for t in career.rank_line(h).data)
 
@@ -117,17 +155,6 @@ def test_a_tour_that_fails_does_not_cost_the_other_its_list(tmp_path, monkeypatc
     assert saved == 1 and len(failed) == 1 and failed[0].startswith("WTA") and official.held().num_rows == 1200
     assert (tmp_path / "atp" / f"{MONDAY}.pdf").exists() and not (tmp_path / "atp" / "newest.pdf").exists()
     assert official.update(Store, MONDAY - official.WEEK, again=True, say=lambda text: None) == (1, [])
-
-
-def test_the_first_real_test_of_the_estimates():
-    """What pages/about.py says about it."""
-    store = live.open_store()
-    rows = store.rows("""select t.rank, e.rank guess from top t left join (select * from estimates where date=date '2026-12-14') e using(player_id)
-        where t.tour='M' and t.date=date '2026-12-28' order by 1""")
-    if not store.rows("select 1 from estimates limit 1"):
-        return
-    off = [abs(r["rank"] - (r["guess"] or 999)) for r in rows]
-    assert not any(off[:30]) and off.count(0) >= 75 and sum(x <= 3 for x in off) >= 95          # later results make an old estimate better
 
 
 def test_the_newest_official_list_is_the_rank_of_today():

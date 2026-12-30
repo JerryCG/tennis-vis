@@ -2,6 +2,7 @@
 
 Women: every list since the last one we hold, from the WTA's site. Men: the list in the ATP's ranking PDF, which only ever holds the newest one,
 so a week that nobody fetched is missing, and ranks.fill() estimates it. The rankings pages of the ATP refuse programs: do not work around that.
+A person can save such a page in a browser, though, and `rankings --again` reads it: the lists of 15 June to 21 December 2026 came that way.
 
 Run it on a computer with data/live, never on the server:  uv run --with pypdf python -m tennisvis rankings
 """
@@ -10,6 +11,8 @@ import collections
 import csv
 import datetime as dt
 import difflib
+import gzip
+import html
 import json
 import re
 import time
@@ -37,6 +40,16 @@ LINE = re.compile(r"^\s*(\d+)\s+(?:T\s+)?(\D+?),\s*(\D*?)\s*(?:\(([A-Z]{3})\))?\
 
 def women(day):
     """The WTA's list of a Monday, or None if none came out on it."""
+    for _ in range(3):
+        rows = _women(day)
+        if not rows or not any(n > 1 for who, n in collections.Counter(r[2:] for r in rows).items() if who[0]):
+            break
+        for file in (RAW_OFFICIAL / "wta").glob(f"{day}_*.json"):       # the end of a page moved between two requests: somebody is there twice, and somebody else not at all
+            file.unlink()
+    return rows
+
+
+def _women(day):
     rows, page = [], 0
     while True:
         file = RAW_OFFICIAL / "wta" / f"{day}_{page:02}.json"
@@ -65,6 +78,21 @@ def men(file):
     return day, [(int(m[1]), int(m[5]), f"{m[3]} {m[2]}".strip(), m[4], None) for m in found if m]
 
 
+def webpage(file):
+    """(the Monday, the rows) of a rankings page of the ATP ("All Rankings") that was saved in a browser as <Monday>.html."""
+    raw = file.read_bytes()
+    text = (gzip.decompress(raw) if raw[:2] == b"\x1f\x8b" else raw).decode("utf-8")
+    day, shown = dt.date.fromisoformat(file.name[:10]), re.search(r"<option[^>]*\bselected[^>]*>\s*(\d{4}\.\d\d\.\d\d)", text)
+    if not shown or shown[1] != f"{day:%Y.%m.%d}":
+        raise ValueError(f"{file.name} shows the list of {shown[1] if shown else 'an unknown week'}")
+    rows = {}           # everybody is on the page twice, for wide and for narrow screens
+    for row in re.findall(r"<tr\b.*?</tr>", text, re.S):
+        rank, name, land, points = (re.search(p, row) for p in (r'class="rank bold[^>]*>\s*(\d+)', r"/players/([^/\"]+)/\w{4}/overview", r"#flag-([a-z]{3})", r"rankings-breakdown[^>]*>\s*([\d,]+)\s*<"))
+        if rank and name and points:
+            rows[int(rank[1]), int(points[1].replace(",", "")), html.unescape(name[1]).replace("-", " ").title(), land and land[1].upper(), None] = True
+    return day, list(rows)
+
+
 # ---- who is who ----
 
 def _letters(name):
@@ -78,13 +106,13 @@ def _alike(a, b):
 
 
 class Link:
-    """From a name on an official list to a player id, or None. `people`: rows of player_id, name, dob, ioc, last_date, rank_now of one tour."""
+    """From a name on an official list to a player id, or None. `people`: rows of player_id, name, dob, ioc, last_date, ranked (on a list lately) of one tour."""
 
     def __init__(self, people, by_hand=()):
-        self.by_hand = dict(by_hand)
+        self.by_hand = {key(name): pid for name, pid in dict(by_hand).items()}
         self.name, self.letters, self.born, self.land = (collections.defaultdict(list) for _ in range(4))
         for p in people:
-            p = p | {"key": key(p["name"]), "now": bool(p["rank_now"] or p["last_date"] and p["last_date"].year >= 2023)}
+            p = p | {"key": key(p["name"]), "now": bool(p["ranked"] or p["last_date"] and p["last_date"].year >= 2023)}
             self.name[p["key"]].append(p)
             self.letters[_letters(p["name"])].append(p)
             self.land[p["ioc"]].append(p)
@@ -92,9 +120,10 @@ class Link:
                 self.born[p["dob"]].append(p)
 
     def __call__(self, name, ioc, dob):
-        if name in self.by_hand or not name:
-            return self.by_hand.get(name)
-        words, own = set(key(name).split()), key(name)
+        own = key(name)
+        if own in self.by_hand or not own:
+            return self.by_hand.get(own)
+        words = set(own.split())
 
         def one(found, strict=True):
             """The only one who fits: with the same birthday, or without one to compare, who played lately. Of namesakes, the one with the same country."""
@@ -149,16 +178,24 @@ def add(rows):
     table = pa.concat_tables([old, new]).sort_by([("tour", "ascending"), ("player_id", "ascending"), ("date", "ascending")])
     part = OFFICIAL.with_suffix(".part")
     pq.write_table(table, part, compression="zstd", compression_level=19)
-    part.replace(OFFICIAL)
+    for wait in (0.2, 1, 3, 0):
+        try:
+            part.replace(OFFICIAL)
+            break
+        except PermissionError:         # on Windows, while a virus scanner looks at the file
+            if not wait:
+                raise
+            time.sleep(wait)
 
 
 def update(store, since, again=False, say=print):
-    """Fetch the lists that came out after those we hold, or with `again` link the downloaded files once more, after a change of official_links.csv.
+    """Fetch the lists that came out after those we hold, or with `again` link all files in data/raw/official once more: after a change of official_links.csv,
+    or when somebody has put a saved rankings page of the ATP there (atp/<Monday>.html).
     store: the data being served, for the names. since: the last lists of the archive.
-    Each list is saved at once, and a tour that fails does not stop the other. Returns (number of lists saved, [what failed])."""
+    A tour that fails does not stop the other, and the lists read before the failure are saved. Returns (number of lists saved, [what failed])."""
     with open(MAPS / "official_links.csv", encoding="utf-8") as f:
         by_hand = list(csv.DictReader(f))
-    linker = {tour: Link(store.rows("select player_id, name, dob, ioc, last_date, rank_now from players where tour=?", [tour]),
+    linker = {tour: Link(store.rows("select player_id, name, dob, ioc, last_date, player_id in (select player_id from ranks where date>=?) ranked from players where tour=?", [since, tour]),
                          {r["name"]: tour + r["player_id"] for r in by_hand if r["tour"] == tour}) for tour in "MW"}
     have = held()
     days = {tour: set(have.filter(pc.equal(have["tour"], tour))["date"].to_pylist()) for tour in "MW"}
@@ -166,14 +203,15 @@ def update(store, since, again=False, say=print):
 
     def keep(tour, day, rows):
         got, lost = link(tour, day, rows, linker[tour])
-        add(got)
+        new.extend(got)
         saved.append((tour, day))
         say(f"{'ATP' if tour == 'M' else 'WTA'} {day}: {len(got):,} of {len(rows):,} players. Best one unknown: {lost[0][:3] if lost else 'none'}")
 
     def atp():
         if again:
-            for file in sorted((RAW_OFFICIAL / "atp").glob("20*.pdf")):
-                keep("M", *men(file))
+            lists = dict(read(file) for read, kind in ((webpage, "html"), (men, "pdf")) for file in (RAW_OFFICIAL / "atp").glob(f"20*.{kind}"))
+            for day in sorted(d for d in lists if d > since):
+                keep("M", day, lists[day])
             return
         file = RAW_OFFICIAL / "atp" / "newest.pdf"
         download(ATP_URL, file)
@@ -190,8 +228,11 @@ def update(store, since, again=False, say=print):
             day += WEEK
 
     for name, fetch in (("ATP", atp), ("WTA", wta)):
+        new = []
         try:
             fetch()
         except Exception as e:
             failed.append(f"{name}: {type(e).__name__}: {e}")
+        if new:         # what came before the failure is good
+            add(new)
     return len(saved), failed

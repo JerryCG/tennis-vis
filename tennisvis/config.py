@@ -28,7 +28,8 @@ ESTIMATES = {
     "sure": 5,                          # places that were right on every list. After them a ~ says "about", and after 50 a range is shown
     "lists": 39, "right": 38,           # lists, and those with a right Top 10
     "miss": "On the last one of 2025 two neighbours had changed places.",
-    "exact": 97, "few": 92,             # right places in the Top 100 on average: on all lists, and on those with hardly any printed rankings, as at the end of a season
+    "exact": 97,                        # right places in the Top 100 on average
+    "later": 23, "found": 91, "few": 79,        # the same for 15 June to 14 December 2026, estimated from the list of 8 June: lists, all with a right Top 10, right places on average, and on the worst at the end of the season
 }
 
 ATTRIBUTION = (

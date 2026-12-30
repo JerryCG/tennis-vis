@@ -176,6 +176,9 @@ def finish(con, base, out, fresh, source, calibration=None):
         tiers.events(con, tour, "one", f"events_{tour}")
         parts.append(f"select * from events_{tour}")
     con.execute(f"create or replace table events as {' union all '.join(parts)}")
+    newer = [OFFICIAL] if source != "archive" and OFFICIAL.exists() else []       # the base is the archive alone
+    for file in newer:
+        ranks.correct(con, f"select player_id, date, rank, points from {_pq(file)} where tour='M'")
     con.execute(f"""create or replace temp table before as select * from {_pq(s / 'ratings.parquet')}
         where player_id in (select winner_id from recent union select loser_id from recent)""")
     state = derive.rate(con, "recent", derive.read_state(con, "before"))
@@ -189,7 +192,6 @@ def finish(con, base, out, fresh, source, calibration=None):
     derive.seasons(con, "apps", "seasons")
     con.execute("drop table if exists elo_rows; drop table if exists score_parts; drop table if exists one; drop table if exists before")
 
-    newer = [OFFICIAL] if source != "archive" and OFFICIAL.exists() else []       # the base is the archive alone
     lists = [s / "ranks_m.parquet", s / "ranks_w.parquet", *newer]
     con.execute(f"create or replace view ranks as {' union all '.join(f'select tour, player_id, date, rank, points from {_pq(f)}' for f in lists)}")
     con.register("guess", ranks.fill(con))

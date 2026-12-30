@@ -15,7 +15,7 @@ VIEWS = {"titles": "Titles", "ranking": "Ranking"}
 SHOWS = {"scores": "Scores", "ranks": "Ranks"}
 COUNTS = {"slams": "Grand Slams", "big": "Big titles", "all": "All titles"}
 TIMES = {"year": "Year", "age": "Age"}
-NOTES = {"scores": "Each step up is a title.", "ranks": "On equal totals, the first to get there leads.", "ranking": "Week by week, with number 1 at the top. Dotted weeks are estimated."}
+NOTES = {"scores": "Each step up is a title.", "ranks": "On equal totals, the first to get there leads.", "ranking": "Week by week, with number 1 at the top."}
 # The first players there. Their careers follow closely, so a replay never waits long for the next name. The two best of the latest champions join them.
 GREATS = {"M": ["M104925", "M104745", "M103819", "M101948", "M101736"], "W": ["W200033", "W200414", "W200259", "W200293", "W200652"]}
 
@@ -50,7 +50,7 @@ def layout(tour=None, week=None, players=None, view=None, show=None, count=None,
             ui.card(html.Div(weeks_head, id="weeks-head"), html.Div(weeks, id="weeks-body"), id="weeks"),
         ], className="grid dyn-pair"),
         html.Section([
-            head("Careers compared", html.P(id="career-note", className="note"), switch("career-view", VIEWS, view)),
+            head("Careers compared", html.P(id="career-note", className="note", **{"data-dotted": " Dotted weeks are estimated." if ui.guessed_weeks() else ""}), switch("career-view", VIEWS, view)),
             ui.filters(ui.field("Players, up to eight", html.Div(career_picker(slots), id="career-pick"), "wide"),
                        ui.fold("What the lines show", ui.field("Count", switch("career-count", COUNTS, count), "auto"), ui.field("Compare by", switch("career-by", TIMES, by), "auto"),
                                ui.field("Show as", switch("career-show", SHOWS, show), "auto"), id="career-titles")),
@@ -158,8 +158,8 @@ clientside_callback(
     }""", Output("career-slots", "data"), Input(ui.pick("careers"), "value"), State("career-slots", "data"), prevent_initial_call=True)
 
 clientside_callback(        # which chart, which controls and which line about it
-    "(view, show) => [view, show, " + json.dumps(NOTES) + "[view === 'ranking' ? view : show]]",
-    Output("careers", "data-view"), Output("slam-count", "data-mode"), Output("career-note", "children"), Input("career-view", "value"), Input("career-show", "value"))
+    "(view, show, dotted) => [view, show, (" + json.dumps(NOTES) + ")[view === 'ranking' ? view : show] + (view === 'ranking' ? dotted : '')]",
+    Output("careers", "data-view"), Output("slam-count", "data-mode"), Output("career-note", "children"), Input("career-view", "value"), Input("career-show", "value"), State("career-note", "data-dotted"))
 
 clientside_callback(        # the race goes to a chosen week, and beside it stands the way to the whole list. The newest list is no choice
     """(date, newest) => {

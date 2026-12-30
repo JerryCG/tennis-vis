@@ -77,6 +77,8 @@ ROUNDS = ["R128", "R64", "R32", "R16", "QF", "SF", "F"]
 YEAR = 364
 DEPTH = 600                                          # so far down the official lists we look
 REPLACED = 3                                         # so many 1000 events can be replaced
+DOUBT = 200                                          # a printed rank whose points differ by more from what the results explain is somebody else's: in the archive never more than 140 since June 2025, but 400 when Sinner lost those of Indian Wells 2024
+NO_LIST = [pd.Timestamp("2026-08-17")]               # the ATP published none on this Monday, though matches of that week state other ranks
 DAY = itemgetter(0)                                  # lists that begin with a day are kept in order of it, and searched with bisect
 # The two weeks of Canada and Cincinnati 2025 were counted on these Mondays.
 COUNTED = {"M2025-421": "2025-08-04", "M2025-422": "2025-08-18"}
@@ -255,12 +257,16 @@ def _sizes(book, rows, known):
     return size
 
 
+# The Monday whose list an event of the men goes by. Qualifying goes with the main draw.
+MONDAYS = """r as (select event_id, tier, start,
+              date_trunc('week', start + case when tier='D' and name<>'United Cup' then 0 when tier='Q' then 2 else 3 end)::date monday from events where tour='M'),
+            main as (select r.event_id, r.tier, r.start, coalesce(m.monday,r.monday) monday from r left join r m on r.tier='Q' and m.event_id=left(r.event_id,length(r.event_id)-1))"""
+
+
 def _seen(con, since):
     """A player's rank and points as printed on their matches. At the tour finals only the first match counts,
     because later rows carry points won during the event. So do those of the Davis Cup right after it, for the players of the finals."""
-    seen = con.execute(f"""with r as (select event_id, tier, start,
-              date_trunc('week', start + case when tier='D' and name<>'United Cup' then 0 when tier='Q' then 2 else 3 end)::date monday from events where tour='M'),
-            main as (select r.event_id, r.tier, r.start, coalesce(m.monday,r.monday) monday from r left join r m on r.tier='Q' and m.event_id=left(r.event_id,length(r.event_id)-1)),
+    seen = con.execute(f"""with {MONDAYS},
             w as (select event_id, match_num, winner_id player_id, winner_rank rank, winner_points points from recent where tour='M'
               union all select event_id, match_num, loser_id, loser_rank, loser_points from recent where tour='M'),
             finals as (select distinct w.player_id, main.start from w join main using(event_id) where main.tier='F'),
@@ -308,6 +314,16 @@ def on_matches(con, lists):
     con.execute("drop table wl; drop table wd")
 
 
+def correct(con, lists):
+    """The official places on the men's matches of the weeks whose official list we hold after the archive. TennisMyLife now and then has those of somebody else:
+    in 2026 for a whole draw of the Canada Masters, and No. 29 for the No. 4 at Wimbledon. lists: SQL of (player_id, date, rank, points).
+    On a Monday of NO_LIST the list of the week before still counts. A week whose list we lack keeps what is printed: fill() builds on it."""
+    none = ", ".join(f"date '{d:%Y-%m-%d}'" for d in NO_LIST)
+    for w in ("winner", "loser"):
+        con.execute(f"""with {MONDAYS} update recent r set {w}_rank=l.rank, {w}_points=l.points from main join ({lists}) l on l.date=main.monday-case when main.monday in ({none}) then 7 else 0 end
+            where r.tour='M' and r.event_id=main.event_id and l.player_id=r.{w}_id and r.start>'{ARCHIVE_END}'""")
+
+
 def fill(con):
     """Estimated men's lists for the weeks after the archive whose official list we do not hold, as an Arrow table: after the newest one, and between two."""
     held = [d for d, in con.execute("select distinct date from ranks where tour='M' and date>=? order by 1", [ARCHIVE_END]).fetchall()]
@@ -327,28 +343,33 @@ def estimate(con, since, until=None, top=100):
     seen, and what the player's results add up to now compared with then.
     """
     seen = _seen(con, since)
+    seen = seen[~seen.date.isin(NO_LIST)]
     if seen.empty:
         return None
     lists = con.execute("select date, player_id, rank, points from ranks where tour='M' and date between ?::date-400 and ? and rank<=? and points is not null",
                         [since, since, DEPTH]).df()
     lists["date"] = pd.to_datetime(lists.date)
+    first = lists[lists.date == pd.Timestamp(since)]
     strong = pd.concat([lists, seen]).groupby("player_id").points.max()
     strong = strong[strong >= 300].index
-    mondays = pd.concat([lists[lists.date == pd.Timestamp(since)], seen])
+    mondays = pd.concat([first, seen])
     mondays = _published(mondays[mondays.player_id.isin(strong)])[1:]           # without `since` itself
     wanted = [m for m in mondays if until is None or m < pd.Timestamp(until)]
     if not wanted:
         return None
     seen, quiet = _on_lists(seen, mondays, lists.date)
+    quiet += NO_LIST
     known = pd.concat([lists, seen])
     rows = _results(con, since, quiet)
     book = Book(pd.concat([rows, _missed(rows, known)]))
     _sizes(book, rows, known)
 
-    sights = pd.concat([lists[lists.date == pd.Timestamp(since)], seen]).sort_values("date")
+    sights = pd.concat([first, seen]).sort_values("date")
     sights, of = sights[sights.player_id.isin(strong)], {}
     for pid, *sight in zip(sights.player_id, _day(sights.date), sights["rank"].tolist(), sights.points.tolist(), strict=True):
-        of.setdefault(pid, []).append(sight)
+        own = of.setdefault(pid, [])
+        if not own or abs(sight[2] - own[-1][2] - book.total(pid, sight[0]) + book.total(pid, own[-1][0])) <= DOUBT:
+            own.append(sight)
     out = []
     for monday, day in zip(wanted, _day(wanted), strict=True):
         fixed, loose = {}, []

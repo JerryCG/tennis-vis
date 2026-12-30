@@ -607,7 +607,8 @@
         const newest = d && near === d.last, before = d ? d.lists[near].date : el.dataset.date; d = prepare(raw); settings.clear(); live.clear(); d.players.forEach(p => { p.a = p.r = p.la = 0; p.named = false; }); now.data = d; now.focus = null; now.map = api;
         d.countries.forEach(o => { o.v = o.dim = undefined; o.dot = null; }); fits.clear(); if (world) join();
         let to = d.last;
-        if (!newest && before && before < d.lists[d.last].date) { to = d.lists.findIndex(l => l.date >= before); if (to < 0) to = d.last; }
+        const far = l => Math.abs(new Date(l.date) - new Date(before));
+        if (!newest && before && before < d.lists[d.last].date) to = d.lists.reduce((best, l, i) => far(l) < far(d.lists[best]) ? i : best, 0);        // the nearest: the other tour has other days
         near = -1; ran = false;
         const more = { frames: d.lists.length, marks: marks(), label: t => d.lists[Math.round(t)].long };
         if (!tl) { tl = TV.timeline(foot, { ...more, pace: 2.5, span: 4, key: 'map', name: 'Date of the ranking', onTime }); foot.prepend(tl.el); tl.el.querySelector('.tv-rail').addEventListener('pointerup', () => { if (!tl.playing) rest(); }); tl.set(to); }

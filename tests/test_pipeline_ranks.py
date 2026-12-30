@@ -111,6 +111,18 @@ def test_the_second_week_of_a_slam_has_no_list_of_its_own(season):
     assert ranks.estimate(con, since="2026-01-19") is None
 
 
+def test_a_rank_of_somebody_else_is_ignored(season):
+    """The match file gives the No. 3 of the US Open 1,680 points, as it did with the No. 4 at Wimbledon in 2026."""
+    con = season.cursor()
+    con.execute(f"""create or replace temp view events as select * from all_events where start<='2025-10-27'; create or replace temp view apps as select * from all_apps semi join events using(event_id);
+        create or replace temp table recent as from all_recent semi join events using(event_id); create or replace temp view ranks as select * from lists where date<='{JUNE}'""")
+    pid = con.execute("select player_id from lists where date='2025-08-25' and rank=3").fetchone()[0]
+    for w in ("winner", "loser"):
+        con.execute(f"update recent set {w}_rank=29, {w}_points=1680 where {w}_id=? and event_id=(select event_id from events where name='US Open' and tier='G' and start>'2025-08-01')", [pid])
+    got = {(str(d), r) for d, r in con.execute("select date, rank from g where player_id=?", [pid]).fetchall()} if con.register("g", ranks.estimate(con, since=JUNE)) else set()
+    assert ("2025-08-25", 3) in got and not any(r > 10 for _, r in got)
+
+
 def test_estimated_places_are_marked():
     """In the data that is served, no man of the estimated Top 100 is called official."""
     store = live.open_store()

@@ -64,12 +64,17 @@ def official_end(tour):
 
 
 def guessed_weeks():
-    """Which men's lists are estimated: "15 Jun to 14 Dec 2026", "since 4 Jan 2027", or nothing."""
-    def words(first, last):
+    """Which men's lists are estimated: "15 Jun and 27 Jul to 3 Aug 2026", "since 4 Jan 2027", or nothing."""
+    out, later = [], None        # from the end, because a year stands only once
+    for first, last in reversed(queries.guessed_weeks()):
         if last > queries.official_end("M"):
-            return f"since {day(first)}"
-        return f"{day(first)[:-5] if first.year == last.year else day(first)} to {day(last)}"
-    return " and ".join(words(*span) for span in queries.guessed_weeks())
+            out.append(f"since {day(first)}")
+            continue
+        end = day(last) if last.year != later else day(last)[:-5]
+        out.append(end if first == last else f"{day(first)[:-5] if first.year == last.year else day(first)} to {end}")
+        later = last.year
+    out.reverse()
+    return " and ".join([", ".join(out[:-1]), out[-1]] if len(out) > 1 else out)
 
 
 def rankings():

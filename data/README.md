@@ -20,14 +20,14 @@ TennisMyLife files, and anything built from them, must not be committed.
 
 `data/official` is not under the licence above. The lists belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. They are here only to draw tennis statistics, not for commercial use, and this project is not connected with the tours or endorsed by them.
 
-Women have every list since 15 June 2026. The ATP's document only holds the newest list, so men have the weeks in which somebody fetched it, the first being 28 December 2026.
+Both tours have every list since 15 June 2026. The ATP's document only holds the newest list. The men's lists before 28 December 2026 were read from the ATP's rankings pages in a browser, that of 14 September from a copy of the page in the Internet Archive.
 
 ## Main tables
 
 - `apps`: one row per player per match, so every match appears twice. Score is always written winner first. Statistics of the opponent start with `opp_`.
 - `events`: one row per tournament edition, with champion and final score.
 - `seasons`: totals per player, season, level and surface.
-- `ranks`, `top`, `estimates`: official lists, their Top 100, and estimated men's lists for the weeks without an official one.
+- `ranks`, `top`, `estimates`: official lists, their Top 100, and estimated men's lists for the weeks without an official one, if there are any.
 - `ratings`: latest and highest Elo per player, overall and by surface.
 - `players`: profile, totals and current rank.
 

@@ -147,7 +147,7 @@ def now_card(p, f, ranks, won):
     season = int(f.season.iloc[-1])
     g = f[(f.season == season) & (f.status != "W/O") & (f.tier.isin(queries.TOUR) | (not on_tour(p)))]
     names = [t["name"] for t in won if t["season"] == season]
-    rank, about = standing(p, ranks) or ("–", "Not in the Top 100" if p["tour"] == "M" else "Not on the last list")
+    rank, about = standing(p, ranks) or ("–", "Not on the last list")
     figures = [ui.tile("Ranking", big(rank), about), ui.tile("Elo rating", big(p["elo"]), elo_places(p)) if p["elo"] else None,
                ui.tile(f"Season {season}", big(ui.record(g.won.sum(), (~g.won).sum())), f"{len(names)} titles" if len(names) > 1 else f"Title: {names[0]}" if names else "No title" if on_tour(p) else "All levels")]
     year = charts.elo_year(f)

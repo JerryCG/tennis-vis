@@ -64,7 +64,7 @@ The code is under the [MIT licence](LICENSE). The fonts, flags, map shapes and D
 
 - Matches, players and rankings to June 2026 come from [Jeff Sackmann / Tennis Abstract](https://github.com/JeffSackmann), licensed [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). `data/base` is a changed version under the same licence ([details](data/README.md)).
 - Later results come from [TennisMyLife](https://stats.tennismylife.org). They are downloaded by each running copy and are not part of this repository.
-- The official rankings after 8 June 2026 come from the tours: the men's from the [ATP's ranking document](https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf), the women's from the [WTA's site](https://www.wtatennis.com/rankings/singles). They belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. This site is not connected with either tour or endorsed by them.
+- The official rankings after 8 June 2026 come from the tours: the men's from the [ATP's ranking document](https://www.protennislive.com/posting/ramr/singles_entry_numerical.pdf) and its [rankings pages](https://www.atptour.com/en/rankings/singles), the women's from the [WTA's site](https://www.wtatennis.com/rankings/singles). They belong to ATP Tour, Inc. and WTA Tour, Inc., and no open licence covers them. This site is not connected with either tour or endorsed by them.
 - Men's Top 100 lists that we could not get are estimated from results and marked as such.
 - Nothing here is sold and there are no ads. The site only draws tennis numbers for people who love tennis.
 
